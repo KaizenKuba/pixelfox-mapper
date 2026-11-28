@@ -66,6 +66,20 @@ class WledClient {
     await _udp.send(host, Ddp.port, Ddp.packets(rgb, sequence: _seq));
   }
 
+  /// Sends one frame of an animation (no keep-alive: the next frame
+  /// follows within a few ms).
+  Future<void> stream(Uint8List rgb) {
+    _keepAlive?.cancel();
+    _keepAlive = null;
+    return _push(rgb);
+  }
+
+  /// Downloads /ledmap.json from the board (null when there is none).
+  Future<String?> ledmap() async {
+    final r = await http.get(_u('/ledmap.json')).timeout(const Duration(seconds: 6));
+    return r.statusCode == 200 && r.body.contains('map') ? r.body : null;
+  }
+
   /// Stops live mode; WLED goes back to its normal effect.
   void release() {
     _keepAlive?.cancel();

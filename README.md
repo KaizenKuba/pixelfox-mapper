@@ -37,9 +37,20 @@ cd ../app && flutter test && flutter run # phone, Windows, or -d chrome (demo on
 Builds: `flutter build apk --release`, `flutter build windows --release`.
 `.github/workflows/build.yml` builds both on GitHub once the repo exists.
 
+## Pixel Fox effects (v0.3)
+
+`core/lib/src/effects.dart` draws effects on the real shape of the sign.
+The layout is cut into parts (each letter, each fox polygon) where the
+strip jumps between them. Effects: Sweep, Fire, Shape chase, Ripples and
+Auto show (all of them with cross-fades). The app shows a live preview
+and streams the frames to WLED over DDP (~30 fps), so they play while
+the app is open. Next step: the same effects inside our own WLED build,
+so the sign plays them on its own.
+
 ## Status
 
-- Done: core + tests, simulator, app screens, demo scan in the app.
+- Done: core + tests, simulator, app screens, demo scan in the app,
+  WLED effects screen, Pixel Fox effects (preview + live DDP).
 - To verify on real hardware: DDP live mode timing (`settle`), camera
   lock on Samsung A34, ledmap + matrix upload on WLED 0.15.
 - Next (phase 1): scan in parts for big signs, chain split (fox / text),

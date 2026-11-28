@@ -12,6 +12,7 @@ import '../strings.dart';
 import '../wled/wled_client.dart';
 import 'effects_screen.dart';
 import 'scan_screen.dart';
+import 'show_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -78,18 +79,50 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
   }
 
   Future<void> _scanDemo() async {
-    final raw = await rootBundle.loadString('assets/fox_map.json');
-    final j = jsonDecode(raw) as Map<String, dynamic>;
-    final pts = [
-      for (final p in j['leds'] as List)
-        math.Point((p[0] as num).toDouble(), (p[1] as num).toDouble())
-    ];
+    final pts = await _demoPoints();
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => ScanScreen(
         ledCount: pts.length,
         rig: SimRig.fromPoints(pts, hard: _hard),
       ),
+    ));
+  }
+
+  Future<List<math.Point<double>>> _demoPoints() async {
+    final raw = await rootBundle.loadString('assets/fox_map.json');
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    return [
+      for (final p in j['leds'] as List)
+        math.Point((p[0] as num).toDouble(), (p[1] as num).toDouble())
+    ];
+  }
+
+  Future<void> _showDemo() async {
+    final pts = await _demoPoints();
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ShowScreen(
+        ledCount: pts.length,
+        points: {for (var i = 0; i < pts.length; i++) i: pts[i]},
+      ),
+    ));
+  }
+
+  Future<void> _showBoard() async {
+    final msg = ScaffoldMessenger.of(context);
+    msg.showSnackBar(SnackBar(content: Text(S.of('loadingMap'))));
+    final m = await loadBoardMap(_wled!);
+    if (!mounted) return;
+    msg.hideCurrentSnackBar();
+    if (m == null) {
+      msg.showSnackBar(SnackBar(content: Text(S.of('noMap'))));
+      return;
+    }
+    final pts = pointsFromMap(m);
+    final n = math.max(_info?.ledCount ?? 0, pts.keys.fold<int>(0, math.max) + 1);
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ShowScreen(ledCount: n, points: pts, wled: _wled),
     ));
   }
 
@@ -163,8 +196,14 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
           ),
           if (_wled != null) ...[
             const SizedBox(height: 10),
-            OutlinedButton.icon(
+            FilledButton.tonalIcon(
               icon: const Icon(Icons.auto_awesome),
+              label: Text(S.of('pfEffects')),
+              onPressed: _showBoard,
+            ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.tune),
               label: Text(S.of('openEffects')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
@@ -187,6 +226,12 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             value: _hard,
             onChanged: (v) => setState(() => _hard = v),
             title: Text(S.of('demoHard')),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.auto_awesome),
+            label: Text(S.of('pfDemo')),
+            onPressed: _showDemo,
           ),
         ],
       ),

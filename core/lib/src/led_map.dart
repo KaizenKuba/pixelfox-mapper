@@ -33,6 +33,19 @@ class LedMap {
 
   int ledAt(int x, int y) => cells[y * width + x];
 
+  /// Read a WLED `ledmap.json` back (e.g. downloaded from the board).
+  factory LedMap.fromWledJson(String text) {
+    final j = jsonDecode(text) as Map<String, dynamic>;
+    final map = [for (final v in j['map'] as List) (v as num).toInt()];
+    var w = (j['width'] as num?)?.toInt() ?? 0;
+    var h = (j['height'] as num?)?.toInt() ?? 0;
+    if (w <= 0 || h <= 0 || w * h != map.length) {
+      w = map.length;
+      h = 1;
+    }
+    return LedMap('${j['n'] ?? 'ledmap'}', w, h, map);
+  }
+
   /// Grid position of each LED (null when not on the map).
   Map<int, math.Point<int>> positions() {
     final out = <int, math.Point<int>>{};

@@ -53,7 +53,49 @@ class S {
     'again': {'en': 'Scan again', 'es': 'Escanear de nuevo'},
     'error': {'en': 'Something went wrong', 'es': 'Algo salió mal'},
     'effects': {'en': 'Effects', 'es': 'Efectos'},
-    'openEffects': {'en': 'Choose effects', 'es': 'Elegir efectos'},
+    'openEffects': {'en': 'WLED effects (on the board)', 'es': 'Efectos WLED (de la placa)'},
+    'pfEffects': {'en': 'Pixel Fox effects', 'es': 'Efectos Pixel Fox'},
+    'pfDemo': {'en': 'Pixel Fox effects on the demo fox', 'es': 'Efectos Pixel Fox en el zorro demo'},
+    'fx_show': {'en': 'Auto show', 'es': 'Show automático'},
+    'fx_show_d': {
+      'en': 'Plays all effects one after another with soft fades.',
+      'es': 'Pasa por todos los efectos, uno tras otro, con fundidos suaves.'
+    },
+    'fx_sweep': {'en': 'Sweep', 'es': 'Barrido'},
+    'fx_sweep_d': {
+      'en': 'A band of light crosses the sign and slowly turns.',
+      'es': 'Una franja de luz cruza el letrero y va girando.'
+    },
+    'fx_fire': {'en': 'Fire', 'es': 'Fuego'},
+    'fx_fire_d': {
+      'en': 'Flames rise from the bottom of the real shape.',
+      'es': 'Llamas que suben desde abajo, sobre la forma real.'
+    },
+    'fx_chase': {'en': 'Shape chase', 'es': 'Formas en cadena'},
+    'fx_chase_d': {
+      'en': 'Each letter and each part of the fox lights up in turn.',
+      'es': 'Cada letra y cada parte del zorro se encienden por turno.'
+    },
+    'fx_ripple': {'en': 'Ripples', 'es': 'Ondas'},
+    'fx_ripple_d': {
+      'en': 'Rings of colour spread out from different parts.',
+      'es': 'Anillos de color que salen desde distintas partes.'
+    },
+    'live': {'en': 'Live on the sign', 'es': 'En vivo en el letrero'},
+    'liveHint': {
+      'en': 'The phone sends every frame to the sign. Keep this screen open.',
+      'es': 'El teléfono envía cada imagen al letrero. Deja esta pantalla abierta.'
+    },
+    'previewOnly': {
+      'en': 'Preview only (no sign connected).',
+      'es': 'Solo vista previa (no hay letrero conectado).'
+    },
+    'parts': {'en': 'parts', 'es': 'partes'},
+    'loadingMap': {'en': 'Reading the map from the sign…', 'es': 'Leyendo el mapa del letrero…'},
+    'noMap': {
+      'en': 'No ledmap.json on the sign yet. Scan and send a map first.',
+      'es': 'El letrero aún no tiene ledmap.json. Primero escanea y envía un mapa.'
+    },
     'loadingFx': {'en': 'Loading effects from WLED…', 'es': 'Cargando efectos de WLED…'},
     'retry': {'en': 'Try again', 'es': 'Reintentar'},
     'search': {'en': 'Search effect', 'es': 'Buscar efecto'},

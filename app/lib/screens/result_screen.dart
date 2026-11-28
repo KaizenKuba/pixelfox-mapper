@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
@@ -6,6 +8,7 @@ import '../main.dart' show fox;
 import '../strings.dart';
 import '../wled/wled_client.dart';
 import 'effects_screen.dart';
+import 'show_screen.dart';
 
 class ResultScreen extends StatefulWidget {
   final ScanResult result;
@@ -95,10 +98,21 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
             label: Text(S.of('send')),
             onPressed: _sending ? null : _send,
           ),
+        const SizedBox(height: 8),
+        FilledButton.tonalIcon(
+          icon: const Icon(Icons.auto_awesome),
+          label: Text(S.of('pfEffects')),
+          onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => ShowScreen(
+                    ledCount: r.ledCount,
+                    points: {for (final e in pts.entries) e.key: math.Point(e.value.x, e.value.y)},
+                    wled: widget.wled,
+                  ))),
+        ),
         if (_sent) ...[
           const SizedBox(height: 8),
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.auto_awesome),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.tune),
             label: Text(S.of('openEffects')),
             onPressed: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: widget.wled!))),
