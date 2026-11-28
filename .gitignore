@@ -1,0 +1,7 @@
+.dart_tool/
+build/
+sim-out/
+.packages
+pubspec_overrides.yaml
+local.properties
+.flutter-plugins-dependencies

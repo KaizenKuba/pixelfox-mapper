@@ -1,0 +1,119 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:pixelfox_core/pixelfox_core.dart';
+
+import 'udp_stub.dart' if (dart.library.io) 'udp_io.dart';
+
+/// What the sign told us about itself (GET /json/info).
+class WledInfo {
+  final String name;
+  final String version;
+  final int ledCount;
+  final String arch;
+  final bool is2D;
+
+  WledInfo(this.name, this.version, this.ledCount, this.arch, this.is2D);
+
+  factory WledInfo.fromJson(Map<String, dynamic> j) {
+    final leds = (j['leds'] as Map?) ?? const {};
+    return WledInfo(
+      j['name'] as String? ?? 'WLED',
+      j['ver'] as String? ?? '?',
+      (leds['count'] as num?)?.toInt() ?? 0,
+      j['arch'] as String? ?? '?',
+      leds['matrix'] != null,
+    );
+  }
+}
+
+/// Talks to stock WLED (0.14 / 0.15). No custom firmware needed.
+///
+/// - JSON API over HTTP for info, settings and file upload.
+/// - DDP over UDP (port 4048) for the scan frames.
+/// The ESP32 hotspot address is 4.3.2.1 by default.
+class WledClient {
+  final String host;
+  final UdpSender _udp = UdpSender();
+  Timer? _keepAlive;
+  int _seq = 1;
+
+  WledClient(this.host);
+
+  static bool get canStream => udpSupported;
+
+  Uri _u(String path) => Uri.parse('http://$host$path');
+
+  Future<WledInfo> info() async {
+    final r = await http.get(_u('/json/info')).timeout(const Duration(seconds: 4));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    return WledInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+  }
+
+  /// Shows one frame and keeps re-sending it, because WLED drops back to
+  /// its own effect when live data stops for ~2.5 s.
+  Future<void> show(Uint8List rgb) async {
+    _keepAlive?.cancel();
+    await _push(rgb);
+    _keepAlive = Timer.periodic(const Duration(milliseconds: 900), (_) => _push(rgb));
+  }
+
+  Future<void> _push(Uint8List rgb) async {
+    _seq = _seq % 15 + 1;
+    await _udp.send(host, Ddp.port, Ddp.packets(rgb, sequence: _seq));
+  }
+
+  /// Stops live mode; WLED goes back to its normal effect.
+  void release() {
+    _keepAlive?.cancel();
+    _keepAlive = null;
+  }
+
+  /// Uploads ledmap.json to the ESP32 file system.
+  Future<void> uploadLedmap(String json, {String fileName = '/ledmap.json'}) async {
+    final req = http.MultipartRequest('POST', _u('/upload'))
+      ..files.add(http.MultipartFile.fromBytes('data', utf8.encode(json),
+          filename: fileName));
+    final r = await req.send().timeout(const Duration(seconds: 10));
+    if (r.statusCode != 200) throw Exception('Upload failed (${r.statusCode})');
+  }
+
+  /// Turns the strip into one W x H matrix panel so 2D effects use the map.
+  Future<void> setMatrix(int width, int height) async {
+    final body = jsonEncode({
+      'hw': {
+        'led': {
+          'matrix': {
+            'mpc': 1,
+            'panels': [
+              {'b': false, 'r': false, 'v': false, 's': false, 'x': 0, 'y': 0, 'w': width, 'h': height}
+            ]
+          }
+        }
+      }
+    });
+    final r = await http
+        .post(_u('/json/cfg'), headers: {'Content-Type': 'application/json'}, body: body)
+        .timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+  }
+
+  /// WLED reads ledmap.json at boot.
+  Future<void> reboot() async {
+    try {
+      await http
+          .post(_u('/json/state'),
+              headers: {'Content-Type': 'application/json'}, body: '{"rb":true}')
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {
+      // The board restarts before answering; that's fine.
+    }
+  }
+
+  void close() {
+    release();
+    _udp.close();
+  }
+}

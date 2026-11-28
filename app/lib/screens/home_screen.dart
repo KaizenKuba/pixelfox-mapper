@@ -1,0 +1,191 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pixelfox_core/pixelfox_core.dart';
+
+import '../scan/rig.dart';
+import '../strings.dart';
+import '../wled/wled_client.dart';
+import 'scan_screen.dart';
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _host = TextEditingController(text: '4.3.2.1');
+  final _count = TextEditingController(text: '586');
+  WledClient? _wled;
+  WledInfo? _info;
+  String? _error;
+  bool _busy = false;
+  bool _hard = false;
+
+  bool get _cameraPlatform =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
+
+  int get _leds => int.tryParse(_count.text.trim()) ?? 0;
+
+  Future<void> _connect() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    _wled?.close();
+    final c = WledClient(_host.text.trim());
+    try {
+      final info = await c.info();
+      setState(() {
+        _wled = c;
+        _info = info;
+        if (info.ledCount > 0) _count.text = '${info.ledCount}';
+      });
+    } catch (e) {
+      setState(() => _error = '$e');
+    } finally {
+      setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _scanCamera() async {
+    final cams = await availableCameras();
+    final back = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back,
+        orElse: () => cams.first);
+    final cam = CameraController(back, ResolutionPreset.veryHigh,
+        enableAudio: false, imageFormatGroup: ImageFormatGroup.yuv420);
+    await cam.initialize();
+    await cam.lockCaptureOrientation(DeviceOrientation.landscapeLeft);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ScanScreen(
+        ledCount: _leds,
+        rig: CameraRig(cam, _wled!),
+        camera: cam,
+        wled: _wled,
+      ),
+    ));
+    await cam.dispose();
+  }
+
+  Future<void> _scanDemo() async {
+    final raw = await rootBundle.loadString('assets/fox_map.json');
+    final j = jsonDecode(raw) as Map<String, dynamic>;
+    final pts = [
+      for (final p in j['leds'] as List)
+        math.Point((p[0] as num).toDouble(), (p[1] as num).toDouble())
+    ];
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => ScanScreen(
+        ledCount: pts.length,
+        rig: SimRig.fromPoints(pts, hard: _hard),
+      ),
+    ));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final plan = _leds > 0 ? ScanPlan(_leds) : null;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(S.of('title')),
+        actions: [
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'es', label: Text('ES')),
+              ButtonSegment(value: 'en', label: Text('EN')),
+            ],
+            selected: {S.lang.value},
+            onSelectionChanged: (s) => S.lang.value = s.first,
+          ),
+          const SizedBox(width: 12),
+        ],
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(S.of('sign'), style: t.titleLarge),
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _host,
+                decoration: InputDecoration(
+                    labelText: S.of('address'), helperText: S.of('addressHint')),
+                keyboardType: TextInputType.url,
+              ),
+            ),
+            const SizedBox(width: 12),
+            FilledButton(
+              onPressed: _busy || !WledClient.canStream ? null : _connect,
+              child: _busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : Text(S.of('connect')),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          if (_info != null)
+            ListTile(
+              leading: const Icon(Icons.check_circle, color: Colors.green),
+              title: Text('${S.of('connected')}: ${_info!.name}'),
+              subtitle: Text('WLED ${_info!.version} · ${_info!.arch} · ${_info!.ledCount} LEDs'),
+            )
+          else
+            Text(_error ?? S.of('notConnected'),
+                style: t.bodyMedium?.copyWith(
+                    color: _error != null ? Theme.of(context).colorScheme.error : null)),
+          const SizedBox(height: 20),
+          TextField(
+            controller: _count,
+            decoration: InputDecoration(
+              labelText: S.of('ledCount'),
+              helperText: plan == null ? null : '${plan.bits} bits → ${plan.photoCount} ${S.of('photos')}',
+            ),
+            keyboardType: TextInputType.number,
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            icon: const Icon(Icons.camera_alt),
+            label: Text(S.of('scan')),
+            onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
+          ),
+          if (!_cameraPlatform)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(S.of('noCamera'), style: t.bodySmall),
+            ),
+          const SizedBox(height: 28),
+          const Divider(),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.pets),
+            label: Text(S.of('demo')),
+            onPressed: _scanDemo,
+          ),
+          SwitchListTile(
+            value: _hard,
+            onChanged: (v) => setState(() => _hard = v),
+            title: Text(S.of('demoHard')),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _wled?.close();
+    super.dispose();
+  }
+}

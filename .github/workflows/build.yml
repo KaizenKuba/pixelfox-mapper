@@ -1,0 +1,36 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  test-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get && dart test
+        working-directory: core
+  android:
+    needs: test-core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get && flutter test && flutter build apk --release
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with: { name: pixelfox-mapper-apk, path: app/build/app/outputs/flutter-apk/app-release.apk }
+  windows:
+    needs: test-core
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable }
+      - run: flutter pub get && flutter build windows --release
+        working-directory: app
+      - uses: actions/upload-artifact@v4
+        with: { name: pixelfox-mapper-windows, path: app/build/windows/x64/runner/Release }

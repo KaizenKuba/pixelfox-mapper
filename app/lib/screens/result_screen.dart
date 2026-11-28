@@ -1,0 +1,153 @@
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:pixelfox_core/pixelfox_core.dart';
+
+import '../main.dart' show fox;
+import '../strings.dart';
+import '../wled/wled_client.dart';
+
+class ResultScreen extends StatefulWidget {
+  final ScanResult result;
+  final GrayImage fullPhoto;
+  final WledClient? wled;
+
+  const ResultScreen({super.key, required this.result, required this.fullPhoto, this.wled});
+
+  @override
+  State<ResultScreen> createState() => _ResultScreenState();
+}
+
+class _ResultScreenState extends State<ResultScreen> {
+  int _turns = 0;
+  bool _mirror = false;
+  bool _sending = false;
+
+  ScanResult get r => widget.result;
+
+  (Map<int, LedPoint>, int, int) get _points {
+    final pts = turnPoints(r.found, r.imageWidth, r.imageHeight,
+        quarterTurns: _turns, mirror: _mirror);
+    final odd = _turns.isOdd;
+    return (pts, odd ? r.imageHeight : r.imageWidth, odd ? r.imageWidth : r.imageHeight);
+  }
+
+  LedMap get _map => const LedMapBuilder().build('Pixel Fox', _points.$1);
+
+  Future<void> _send() async {
+    final m = _map;
+    setState(() => _sending = true);
+    final msg = ScaffoldMessenger.of(context);
+    try {
+      await widget.wled!.uploadLedmap(m.toWledJson());
+      await widget.wled!.setMatrix(m.width, m.height);
+      await widget.wled!.reboot();
+      msg.showSnackBar(SnackBar(content: Text(S.of('sent'))));
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('${S.of('error')}: $e')));
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (pts, w, h) = _points;
+    final map = _map;
+    final missing = r.missing;
+    final t = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: Text(S.of('result'))),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        AspectRatio(
+          aspectRatio: w / h,
+          child: Container(
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B0908),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: CustomPaint(painter: _MapPainter(pts, w, h)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Text('${r.found.length} / ${r.ledCount} ${S.of('found')}', style: t.titleLarge),
+          const Spacer(),
+          IconButton(
+            tooltip: S.of('rotate'),
+            icon: const Icon(Icons.rotate_90_degrees_cw),
+            onPressed: () => setState(() => _turns = (_turns + 1) % 4),
+          ),
+          IconButton(
+            tooltip: S.of('mirror'),
+            icon: const Icon(Icons.flip),
+            onPressed: () => setState(() => _mirror = !_mirror),
+          ),
+        ]),
+        Text('${S.of('missing')}: ${missing.isEmpty ? S.of('none') : _ranges(missing)}'),
+        Text('${S.of('grid')}: ${map.width} × ${map.height}'),
+        const SizedBox(height: 20),
+        if (widget.wled != null)
+          FilledButton.icon(
+            icon: const Icon(Icons.upload),
+            label: Text(S.of('send')),
+            onPressed: _sending ? null : _send,
+          ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.copy),
+          label: Text(S.of('copy')),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: map.toWledJson()));
+            if (context.mounted) {
+              ScaffoldMessenger.of(context)
+                  .showSnackBar(SnackBar(content: Text(S.of('copied'))));
+            }
+          },
+        ),
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(S.of('again'))),
+      ]),
+    );
+  }
+
+  /// 3,4,5,9 -> "3-5, 9"
+  static String _ranges(List<int> v) {
+    final out = <String>[];
+    var a = v.first, b = v.first;
+    for (final x in v.skip(1)) {
+      if (x == b + 1) {
+        b = x;
+      } else {
+        out.add(a == b ? '$a' : '$a-$b');
+        a = b = x;
+      }
+    }
+    out.add(a == b ? '$a' : '$a-$b');
+    return out.join(', ');
+  }
+}
+
+class _MapPainter extends CustomPainter {
+  final Map<int, LedPoint> pts;
+  final int w, h;
+  _MapPainter(this.pts, this.w, this.h);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final sx = size.width / w, sy = size.height / h;
+    final n = pts.length;
+    final glow = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
+    final dot = Paint();
+    final keys = pts.keys.toList()..sort();
+    for (var k = 0; k < keys.length; k++) {
+      final p = pts[keys[k]]!;
+      // Colour runs along the strip so the wiring order is visible.
+      final c = HSVColor.fromAHSV(1, (k / n) * 300, 0.75, 1).toColor();
+      final o = Offset(p.x * sx, p.y * sy);
+      canvas.drawCircle(o, 3.5, glow..color = c.withValues(alpha: 0.6));
+      canvas.drawCircle(o, 1.6, dot..color = k == 0 ? fox : c);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MapPainter old) => old.pts != pts;
+}
