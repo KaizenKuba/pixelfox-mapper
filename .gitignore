@@ -5,3 +5,4 @@ sim-out/
 pubspec_overrides.yaml
 local.properties
 .flutter-plugins-dependencies
+app/windows/flutter/generated_plugin*

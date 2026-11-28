@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:pixelfox_core/pixelfox_core.dart';
 
+import 'effects.dart';
 import 'udp_stub.dart' if (dart.library.io) 'udp_io.dart';
 
 /// What the sign told us about itself (GET /json/info).
@@ -98,6 +99,40 @@ class WledClient {
         .post(_u('/json/cfg'), headers: {'Content-Type': 'application/json'}, body: body)
         .timeout(const Duration(seconds: 6));
     if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+  }
+
+  /// All effects with their 2D / audio flags.
+  Future<List<WledEffect>> effects() async {
+    final names = await http.get(_u('/json/effects')).timeout(const Duration(seconds: 5));
+    final data = await http.get(_u('/json/fxdata')).timeout(const Duration(seconds: 5));
+    return WledEffect.fromLists(
+        jsonDecode(names.body) as List, data.statusCode == 200 ? jsonDecode(data.body) as List : const []);
+  }
+
+  Future<List<String>> palettes() async {
+    final r = await http.get(_u('/json/palettes')).timeout(const Duration(seconds: 5));
+    return (jsonDecode(r.body) as List).map((e) => '$e').toList();
+  }
+
+  /// Changes the running effect on every segment.
+  Future<void> setEffect(
+      {int? fx, int? speed, int? intensity, int? palette, int? brightness, List<int>? color, bool on = true}) async {
+    release(); // leave live mode so WLED shows its own effect
+    final seg = <String, dynamic>{
+      'fx': ?fx,
+      'sx': ?speed,
+      'ix': ?intensity,
+      'pal': ?palette,
+      if (color != null) 'col': [color],
+    };
+    final body = jsonEncode({
+      'on': on,
+      'bri': ?brightness,
+      'seg': [seg],
+    });
+    await http
+        .post(_u('/json/state'), headers: {'Content-Type': 'application/json'}, body: body)
+        .timeout(const Duration(seconds: 4));
   }
 
   /// WLED reads ledmap.json at boot.

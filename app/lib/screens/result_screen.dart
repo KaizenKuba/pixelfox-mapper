@@ -5,6 +5,7 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 import '../main.dart' show fox;
 import '../strings.dart';
 import '../wled/wled_client.dart';
+import 'effects_screen.dart';
 
 class ResultScreen extends StatefulWidget {
   final ScanResult result;
@@ -21,6 +22,7 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
   int _turns = 0;
   bool _mirror = false;
   bool _sending = false;
+  bool _sent = false;
 
   ScanResult get r => widget.result;
 
@@ -42,6 +44,7 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
       await widget.wled!.setMatrix(m.width, m.height);
       await widget.wled!.reboot();
       msg.showSnackBar(SnackBar(content: Text(S.of('sent'))));
+      if (mounted) setState(() => _sent = true);
     } catch (e) {
       msg.showSnackBar(SnackBar(content: Text('${S.of('error')}: $e')));
     } finally {
@@ -92,6 +95,15 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
             label: Text(S.of('send')),
             onPressed: _sending ? null : _send,
           ),
+        if (_sent) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.auto_awesome),
+            label: Text(S.of('openEffects')),
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: widget.wled!))),
+          ),
+        ],
         const SizedBox(height: 8),
         OutlinedButton.icon(
           icon: const Icon(Icons.copy),

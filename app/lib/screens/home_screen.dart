@@ -10,6 +10,7 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 import '../scan/rig.dart';
 import '../strings.dart';
 import '../wled/wled_client.dart';
+import 'effects_screen.dart';
 import 'scan_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -127,7 +128,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             ),
             const SizedBox(width: 12),
             FilledButton(
-              onPressed: _busy || !WledClient.canStream ? null : _connect,
+              onPressed: _busy ? null : _connect,
               child: _busy
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : Text(S.of('connect')),
@@ -160,6 +161,15 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             label: Text(S.of('scan')),
             onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
           ),
+          if (_wled != null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.auto_awesome),
+              label: Text(S.of('openEffects')),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
+            ),
+          ],
           if (!_cameraPlatform)
             Padding(
               padding: const EdgeInsets.only(top: 6),

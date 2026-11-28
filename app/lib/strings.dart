@@ -52,6 +52,16 @@ class S {
     'copied': {'en': 'Copied', 'es': 'Copiado'},
     'again': {'en': 'Scan again', 'es': 'Escanear de nuevo'},
     'error': {'en': 'Something went wrong', 'es': 'Algo salió mal'},
+    'effects': {'en': 'Effects', 'es': 'Efectos'},
+    'openEffects': {'en': 'Choose effects', 'es': 'Elegir efectos'},
+    'loadingFx': {'en': 'Loading effects from WLED…', 'es': 'Cargando efectos de WLED…'},
+    'retry': {'en': 'Try again', 'es': 'Reintentar'},
+    'search': {'en': 'Search effect', 'es': 'Buscar efecto'},
+    'pickFx': {'en': 'Tap an effect', 'es': 'Toca un efecto'},
+    'brightness': {'en': 'Brightness', 'es': 'Brillo'},
+    'speed': {'en': 'Speed', 'es': 'Velocidad'},
+    'intensity': {'en': 'Intensity', 'es': 'Intensidad'},
+    'palette': {'en': 'Palette', 'es': 'Paleta'},
     'noCamera': {
       'en': 'Camera scan works on the phone app. Use the demo here.',
       'es': 'El escaneo con cámara funciona en el teléfono. Aquí usa el demo.'
