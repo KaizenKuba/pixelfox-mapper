@@ -60,3 +60,22 @@ class S {
 
   static String of(String key) => _t[key]?[lang.value] ?? _t[key]?['en'] ?? key;
 }
+
+/// Rebuilds a screen when the language changes.
+mixin LangAware<T extends StatefulWidget> on State<T> {
+  void _onLang() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    S.lang.addListener(_onLang);
+  }
+
+  @override
+  void dispose() {
+    S.lang.removeListener(_onLang);
+    super.dispose();
+  }
+}

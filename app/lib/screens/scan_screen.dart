@@ -23,7 +23,7 @@ class ScanScreen extends StatefulWidget {
   State<ScanScreen> createState() => _ScanScreenState();
 }
 
-class _ScanScreenState extends State<ScanScreen> {
+class _ScanScreenState extends State<ScanScreen> with LangAware {
   late final ScanPlan plan = ScanPlan(widget.ledCount);
   String _status = '';
   int _done = 0;

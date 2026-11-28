@@ -17,7 +17,7 @@ class ResultScreen extends StatefulWidget {
   State<ResultScreen> createState() => _ResultScreenState();
 }
 
-class _ResultScreenState extends State<ResultScreen> {
+class _ResultScreenState extends State<ResultScreen> with LangAware {
   int _turns = 0;
   bool _mirror = false;
   bool _sending = false;

@@ -19,7 +19,7 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with LangAware {
   final _host = TextEditingController(text: '4.3.2.1');
   final _count = TextEditingController(text: '586');
   WledClient? _wled;
