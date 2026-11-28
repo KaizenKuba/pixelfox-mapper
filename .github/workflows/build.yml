@@ -19,10 +19,12 @@ jobs:
         with: { distribution: temurin, java-version: '21' }
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
-      - run: flutter pub get && flutter test && flutter build apk --release
+      - run: flutter pub get && flutter test && flutter build apk --release && flutter build apk --release --split-per-abi
         working-directory: app
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-apk, path: app/build/app/outputs/flutter-apk/app-release.apk }
+      - uses: actions/upload-artifact@v4
+        with: { name: pixelfox-mapper-apk-arm64, path: app/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk }
   windows:
     needs: test-core
     runs-on: windows-latest
