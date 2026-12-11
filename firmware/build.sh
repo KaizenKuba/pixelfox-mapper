@@ -32,5 +32,8 @@ build_flags = \${env:esp32dev.build_flags} -D USERMOD_PIXELFOX
 INI
 npm ci --silent
 pio run -e pixelfox_esp32
+# Make sure our effects really are inside.
+grep -c "PF Auto show" .pio/build/pixelfox_esp32/firmware.bin >/dev/null || { echo "Pixel Fox usermod missing from the build"; exit 1; }
+echo "Pixel Fox effects found in firmware.bin"
 cp .pio/build/pixelfox_esp32/firmware.bin "$HERE/out/pixelfox-wled-$VER-esp32.bin"
 ls -la "$HERE/out"
