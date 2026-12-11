@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
@@ -29,6 +30,22 @@ class _ScanScreenState extends State<ScanScreen> with LangAware {
   int _done = 0;
   bool _running = false;
   ui.Image? _preview;
+
+  @override
+  void initState() {
+    super.initState();
+    // Keep the screen upright during the scan, so the preview and the
+    // map match how the phone stands.
+    if (widget.camera != null) {
+      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    }
+  }
+
+  @override
+  void dispose() {
+    SystemChrome.setPreferredOrientations([]);
+    super.dispose();
+  }
 
   Future<void> _run() async {
     setState(() {
@@ -98,7 +115,7 @@ class _ScanScreenState extends State<ScanScreen> with LangAware {
             color: Colors.black,
             alignment: Alignment.center,
             child: cam != null
-                ? AspectRatio(aspectRatio: cam.value.aspectRatio, child: CameraPreview(cam))
+                ? CameraPreview(cam)
                 : _preview != null
                     ? RawImage(image: _preview, fit: BoxFit.contain)
                     : const Icon(Icons.pets, size: 96, color: Colors.white24),

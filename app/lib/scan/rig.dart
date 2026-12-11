@@ -25,14 +25,22 @@ class CameraRig implements ScanRig {
   final Duration settle;
   final int downscale;
 
+  /// Clockwise quarter turns that make the camera frame match what the
+  /// user sees on the screen (the stream comes in the sensor's own,
+  /// usually sideways, orientation).
+  final int quarterTurns;
+
   CameraImage? _latest;
   int _frameNo = 0;
 
   CameraRig(this.camera, this.wled,
-      {this.settle = const Duration(milliseconds: 350), this.downscale = 2});
+      {this.settle = const Duration(milliseconds: 350), this.downscale = 2, this.quarterTurns = 0});
 
   @override
   Future<void> prepare() async {
+    // Live pixels must go straight to the LED number, even when an old
+    // map is still on the board (else a re-scan finds only a few LEDs).
+    await wled.prepareLive();
     // Light everything, let auto-exposure find a level, then lock it.
     await camera.setExposureMode(ExposureMode.auto);
     await camera.setFocusMode(FocusMode.auto);
@@ -58,7 +66,7 @@ class CameraRig implements ScanRig {
       if (sw.elapsedMilliseconds > 3000) throw TimeoutException('camera stalled');
       await Future<void>.delayed(const Duration(milliseconds: 15));
     }
-    return _toGray(_latest!).downscale(downscale);
+    return _toGray(_latest!).downscale(downscale).rotate(quarterTurns);
   }
 
   static GrayImage _toGray(CameraImage img) {

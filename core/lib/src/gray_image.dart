@@ -47,4 +47,24 @@ class GrayImage {
     }
     return GrayImage(w, h, out);
   }
+
+  /// Turns the image clockwise by [quarterTurns] x 90 degrees. Phone
+  /// camera streams come in the sensor's own (sideways) orientation.
+  GrayImage rotate(int quarterTurns) {
+    final q = quarterTurns % 4;
+    if (q == 0) return this;
+    final w = q.isOdd ? height : width, h = q.isOdd ? width : height;
+    final out = Uint8List(w * h);
+    for (var y = 0; y < height; y++) {
+      for (var x = 0; x < width; x++) {
+        final (nx, ny) = switch (q) {
+          1 => (height - 1 - y, x),
+          2 => (width - 1 - x, height - 1 - y),
+          _ => (y, width - 1 - x),
+        };
+        out[ny * w + nx] = data[y * width + x];
+      }
+    }
+    return GrayImage(w, h, out);
+  }
 }

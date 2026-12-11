@@ -104,6 +104,17 @@ class S {
     'speed': {'en': 'Speed', 'es': 'Velocidad'},
     'intensity': {'en': 'Intensity', 'es': 'Intensidad'},
     'palette': {'en': 'Palette', 'es': 'Paleta'},
+    'wipe': {'en': 'Delete map from sign', 'es': 'Borrar mapa del letrero'},
+    'wipeTitle': {'en': 'Start from zero?', 'es': '¿Empezar desde cero?'},
+    'wipeText': {
+      'en': 'This deletes the scanned map (ledmap.json) and the 2D grid on the ESP32. WLED and your other settings stay. The sign restarts. Then scan again.',
+      'es': 'Esto borra el mapa escaneado (ledmap.json) y la cuadrícula 2D del ESP32. WLED y tus otros ajustes se quedan. El letrero se reinicia. Luego escanea de nuevo.'
+    },
+    'wiped': {
+      'en': 'Map deleted. The sign is restarting (wait 10 s, then Connect).',
+      'es': 'Mapa borrado. El letrero se reinicia (espera 10 s y pulsa Conectar).'
+    },
+    'cancel': {'en': 'Cancel', 'es': 'Cancelar'},
     'noCamera': {
       'en': 'Camera scan works on the phone app. Use the demo here.',
       'es': 'El escaneo con cámara funciona en el teléfono. Aquí usa el demo.'

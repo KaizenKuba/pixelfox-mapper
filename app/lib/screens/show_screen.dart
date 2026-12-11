@@ -34,6 +34,8 @@ class _ShowScreenState extends State<ShowScreen> with LangAware, SingleTickerPro
   double _t = 0;
   Duration _last = Duration.zero;
   bool _sending = false;
+  Duration _lastSent = Duration.zero;
+  bool _ready = false;
 
   bool get _canLive => widget.wled != null && WledClient.canStream;
 
@@ -42,6 +44,19 @@ class _ShowScreenState extends State<ShowScreen> with LangAware, SingleTickerPro
     super.initState();
     _live = _canLive;
     _ticker = createTicker(_tick)..start();
+    _prepare();
+  }
+
+  /// Live pixels must not go through the board's ledmap (see
+  /// WledClient.prepareLive), else nothing shows on the sign.
+  Future<void> _prepare() async {
+    if (!_canLive) return;
+    try {
+      await widget.wled!.prepareLive();
+    } catch (_) {
+      // Old firmware or no answer: still try to stream.
+    }
+    _ready = true;
   }
 
   void _tick(Duration now) {
@@ -51,7 +66,9 @@ class _ShowScreenState extends State<ShowScreen> with LangAware, SingleTickerPro
     _rgb.fillRange(0, _rgb.length, 0);
     _effects[_sel].render(_layout, _t, _rgb);
     _frame.value++;
-    if (_live && !_sending) {
+    // ~30 frames per second is smooth and easy on the ESP32.
+    if (_live && _ready && !_sending && now - _lastSent >= const Duration(milliseconds: 33)) {
+      _lastSent = now;
       _sending = true;
       widget.wled!
           .stream(toRgbBytes(_rgb, brightness: _bri))
