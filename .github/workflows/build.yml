@@ -40,9 +40,30 @@ jobs:
         working-directory: app
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-windows, path: app/build/windows/x64/runner/Release }
+  firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Effects compile on PC (fast check)
+        run: g++ -O2 -Wall -Werror -std=c++17 -I firmware/usermod_pixelfox firmware/preview/preview.cpp -o pf-preview
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-wled-0.15.0
+      - run: pip install -q platformio
+      - name: Build WLED + Pixel Fox
+        run: |
+          V=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
+          firmware/build.sh "$V"
+      - uses: actions/upload-artifact@v4
+        with: { name: pixelfox-firmware, path: firmware/out/*.bin }
   release:
     if: github.ref == 'refs/heads/main'
-    needs: [android, windows]
+    needs: [android, windows, firmware]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -58,6 +79,7 @@ jobs:
           cp art/pixelfox-mapper-apk/app-release.apk out/pixelfox-mapper-$V-android.apk
           cp art/pixelfox-mapper-apk-arm64/app-arm64-v8a-release.apk out/pixelfox-mapper-$V-android-arm64-small.apk
           (cd art/pixelfox-mapper-windows && zip -qr ../../out/pixelfox-mapper-$V-windows.zip .)
+          cp art/pixelfox-firmware/*.bin out/
           ls -la out
       - name: Publish release
         env:
@@ -73,4 +95,5 @@ jobs:
 
           - Android (any phone): pixelfox-mapper-*-android.apk
           - Android, smaller file (most modern phones, e.g. Samsung A34): pixelfox-mapper-*-android-arm64-small.apk
-          - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe (demo mode; the camera scan runs on the phone)"
+          - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe (demo mode; the camera scan runs on the phone)
+          - ESP32 firmware (WLED 0.15 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin, install in WLED: Config > Security & Updates > Manual OTA update"
