@@ -157,7 +157,21 @@ class PixelFoxUsermod : public Usermod {
     }
   }
 
-  void loop() override {}
+  // After a new map the 2D grid can be bigger than the old segment, so part
+  // of the sign (e.g. the text at the bottom) stays frozen in every effect.
+  // With a single segment, keep it covering the whole grid.
+  void loop() override {
+    if (millis() - lastCheck_ < 3000 || realtimeMode) return;
+    lastCheck_ = millis();
+    if (!strip.isMatrix || strip.getSegmentsNum() != 1) return;
+    Segment& seg = strip.getSegment(0);
+    unsigned W = Segment::maxWidth, H = Segment::maxHeight;
+    if (seg.start != 0 || seg.startY != 0 || seg.stop != W || seg.stopY != H) {
+      strip.setSegment(0, 0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H);
+      pfwled::forceRebuild = true;
+      stateChanged = true;
+    }
+  }
 
   void addToJsonInfo(JsonObject& root) override {
     JsonObject user = root["u"];
@@ -187,6 +201,7 @@ class PixelFoxUsermod : public Usermod {
   uint16_t getId() override { return USERMOD_ID_UNSPECIFIED; }
 
  private:
+  uint32_t lastCheck_ = 0;
   uint8_t firstId_ = 255;
   uint8_t autoShowId_ = 255;
 };

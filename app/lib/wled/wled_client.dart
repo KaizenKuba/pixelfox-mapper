@@ -189,6 +189,22 @@ class WledClient {
         .timeout(const Duration(seconds: 4));
   }
 
+  /// Makes segment 0 cover the whole W x H grid and removes the others.
+  /// After a new map the old segment can be smaller than the new grid, and
+  /// the uncovered part of the sign (e.g. the text) stays frozen.
+  Future<void> fullSegment(int width, int height) async {
+    final body = jsonEncode({
+      'seg': [
+        {'id': 0, 'start': 0, 'stop': width, 'startY': 0, 'stopY': height},
+        for (var i = 1; i < 16; i++) {'id': i, 'stop': 0},
+      ]
+    });
+    final r = await http
+        .post(_u('/json/state'), headers: {'Content-Type': 'application/json'}, body: body)
+        .timeout(const Duration(seconds: 4));
+    if (r.statusCode != 200) throw Exception('Segment failed (${r.statusCode})');
+  }
+
   /// WLED reads ledmap.json at boot.
   Future<void> reboot() async {
     try {
