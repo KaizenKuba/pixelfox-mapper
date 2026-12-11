@@ -66,3 +66,35 @@ so the sign plays them on its own.
   lock on Samsung A34, ledmap + matrix upload on WLED 0.15.
 - Next (phase 1): scan in parts for big signs, chain split (fox / text),
   test pattern after upload, WLED flashing over USB.
+
+## Firmware: Pixel Fox effects on the ESP32 (v0.5)
+
+`firmware/` builds stock **WLED 0.15.0 + AudioReactive + the Pixel Fox
+usermod** for a classic ESP32. The sign then plays the effects on its own,
+without the phone. Install the `.bin` from the release in WLED:
+Config > Security & Updates > Manual OTA update (settings and map stay).
+
+- `usermod_pixelfox/pixelfox_fx.h`: the effects in plain C++ (no WLED).
+  LED positions come from the 2D map, parts are found where the strip jumps.
+- `usermod_pixelfox/usermod_pixelfox.h`: WLED glue. Adds 16 effects named
+  `PF ...` to the normal WLED effect list (app, WLED app, presets, playlists).
+  Usermod setting `PixelFox:textFrom` = first LED of the text (0 = auto).
+- `preview/preview.cpp`: renders any effect to video on a PC.
+- `build.sh`: clones WLED v0.15.0, adds the usermod, builds with PlatformIO.
+
+Effects: Auto show, Sweep, Fire, Shape chase, Ripples, Neon on, Trace,
+Plasma, Radar, Glitter, Heartbeat, Shockwave, Aurora, Typewriter,
+Fox & text, Sound shapes (INMP441 via AudioReactive; fake beat without mic).
+
+### Licences (product is sold)
+
+- WLED: EUPL-1.2. Our firmware is a modified WLED, so its source must stay
+  available under EUPL-1.2 to anyone who gets the firmware (this repo is
+  public; keep it that way or ship the source). Selling is allowed.
+- AudioReactive uses arduinoFFT (GPL-3.0); the same "give the source" rule
+  applies to the firmware binary. No extra cost, no restriction on price.
+- FastLED (inside WLED): MIT.
+- The Flutter app is a separate program talking over the network; these
+  licences don't apply to it.
+- The Pixel Fox effects are our own code (ideas common in LED art:
+  plasma, aurora, radar...), not copied from other projects.
