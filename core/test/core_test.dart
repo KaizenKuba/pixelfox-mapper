@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:pixelfox_core/pixelfox_core.dart';
 import 'package:test/test.dart';
@@ -127,7 +128,8 @@ void main() {
       expect(cells.length, j['width'] * j['height']);
       final leds = cells.where((c) => c >= 0).toList()..sort();
       expect(leds, List.generate(fox.length, (i) => i));
-      expect(map.width * map.height, lessThanOrEqualTo(16384));
+      expect(map.width * map.height, lessThanOrEqualTo(1800));
+      expect(math.max(map.width, map.height), lessThanOrEqualTo(128));
     });
   });
 
@@ -157,7 +159,22 @@ void main() {
     final r = runScan(sign, pts.length);
     expect(r.foundRatio, greaterThan(0.995));
     expect(maxError(r, sign), lessThan(0.8));
-    final map = const LedMapBuilder().build('Big', r.found);
+    // Stock WLED can't load a map this big; our own firmware will.
+    final map = const LedMapBuilder(maxCells: 16384).build('Big', r.found);
     expect(map.dropped, isEmpty);
+    final small = const LedMapBuilder().build('Big', r.found);
+    expect(small.width * small.height, lessThanOrEqualTo(1800));
   }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test('GrayImage.rotate turns clockwise', () {
+    // 3 x 2 image:  1 2 3
+    //               4 5 6
+    final g = GrayImage(3, 2, Uint8List.fromList([1, 2, 3, 4, 5, 6]));
+    final r = g.rotate(1);
+    expect([r.width, r.height], [2, 3]);
+    expect(r.data, [4, 1, 5, 2, 6, 3]);
+    expect(g.rotate(2).data, [6, 5, 4, 3, 2, 1]);
+    expect(g.rotate(3).data, [3, 6, 2, 5, 1, 4]);
+    expect(g.rotate(4).data, g.data);
+  });
 }

@@ -22,7 +22,7 @@ app/    Flutter app (ES / EN): connect, scan, result, send map
 4. Every lit pixel reads its own Gray code, so LEDs whose glow touches still
    split cleanly. Same-code spots merge (WS2811 = 3 LEDs per pixel), weak
    copies are dropped as glass reflections.
-5. Points go on a grid (step = 0.75 x typical LED spacing, max 16k cells)
+5. Points go on a grid (step = 0.75 x typical LED spacing, max 1800 cells and 128 per side, because stock WLED reads ledmap.json into a 32 KB JSON buffer)
    and become `ledmap.json` with `width` / `height`. The app uploads it
    (`POST /upload`), sets a W x H matrix (`POST /json/cfg`) and reboots WLED.
 
@@ -46,6 +46,17 @@ Auto show (all of them with cross-fades). The app shows a live preview
 and streams the frames to WLED over DDP (~30 fps), so they play while
 the app is open. Next step: the same effects inside our own WLED build,
 so the sign plays them on its own.
+
+## v0.4 fixes (first real-sign test, 190 LEDs, WLED 0.15)
+
+- Live pixels (scan + Pixel Fox effects) now ignore the board's ledmap:
+  the app turns off WLED's "Respect LED maps" (`if.live.rlm=false`).
+  With it on, DDP pixel N landed on grid cell N, so effects showed
+  nothing and a re-scan found only ~10 LEDs.
+- Camera stays upright during the scan (portrait), and frames are turned
+  by the sensor orientation, so the map is no longer sideways.
+- "Delete map from sign": uploads an empty ledmap.json, switches 2D off
+  and reboots. No reflash needed.
 
 ## Status
 

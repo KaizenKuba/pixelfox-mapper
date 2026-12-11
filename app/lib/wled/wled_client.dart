@@ -74,10 +74,50 @@ class WledClient {
     return _push(rgb);
   }
 
-  /// Downloads /ledmap.json from the board (null when there is none).
+  /// Downloads /ledmap.json from the board (null when there is none or
+  /// it was wiped).
   Future<String?> ledmap() async {
     final r = await http.get(_u('/ledmap.json')).timeout(const Duration(seconds: 6));
-    return r.statusCode == 200 && r.body.contains('map') ? r.body : null;
+    if (r.statusCode != 200 || !r.body.contains('map')) return null;
+    try {
+      final j = jsonDecode(r.body);
+      if (j is! Map || j['map'] is! List || (j['map'] as List).isEmpty) return null;
+    } catch (_) {
+      return null;
+    }
+    return r.body;
+  }
+
+  /// Makes live (DDP) pixels land on the physical LED number.
+  ///
+  /// WLED's default "Respect LED maps" option sends live pixels through
+  /// ledmap.json. Once a 2D map is on the board, pixel 5 of our frame then
+  /// lands on grid cell 5 (mostly empty), so the scan finds only a few
+  /// LEDs and the Pixel Fox effects show nothing. We always send LEDs in
+  /// strip order, so this must be off.
+  Future<void> prepareLive() async {
+    final r = await http
+        .post(_u('/json/cfg'),
+            headers: {'Content-Type': 'application/json'},
+            body: '{"if":{"live":{"rlm":false}}}')
+        .timeout(const Duration(seconds: 5));
+    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+  }
+
+  /// Removes the scanned map and the 2D matrix so the sign is back to a
+  /// plain strip, without reflashing. The board restarts.
+  Future<void> wipeMap() async {
+    release();
+    // An empty map = no mapping (WLED has no plain "delete file" call).
+    await uploadLedmap('{"n":"empty","map":[]}');
+    // 2D off (same as Config > 2D Configuration > 1D).
+    final r = await http
+        .post(_u('/settings/2D'),
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'SOMP=0')
+        .timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    await reboot();
   }
 
   /// Stops live mode; WLED goes back to its normal effect.

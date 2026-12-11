@@ -65,12 +65,16 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     final cam = CameraController(back, ResolutionPreset.veryHigh,
         enableAudio: false, imageFormatGroup: ImageFormatGroup.yuv420);
     await cam.initialize();
-    await cam.lockCaptureOrientation(DeviceOrientation.landscapeLeft);
+    // Phone stands upright on the stand: preview and photos stay upright.
+    await cam.lockCaptureOrientation(DeviceOrientation.portraitUp);
+    // The stream arrives in sensor orientation (Android back camera:
+    // usually 90 degrees); turn it so the map is not sideways.
+    final turns = defaultTargetPlatform == TargetPlatform.android ? (back.sensorOrientation ~/ 90) % 4 : 0;
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => ScanScreen(
         ledCount: _leds,
-        rig: CameraRig(cam, _wled!),
+        rig: CameraRig(cam, _wled!, quarterTurns: turns),
         camera: cam,
         wled: _wled,
       ),
@@ -107,6 +111,31 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
         points: {for (var i = 0; i < pts.length; i++) i: pts[i]},
       ),
     ));
+  }
+
+  Future<void> _wipe() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(S.of('wipeTitle')),
+        content: Text(S.of('wipeText')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(S.of('wipe'))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final msg = ScaffoldMessenger.of(context);
+    setState(() => _busy = true);
+    try {
+      await _wled!.wipeMap();
+      msg.showSnackBar(SnackBar(content: Text(S.of('wiped'))));
+    } catch (e) {
+      msg.showSnackBar(SnackBar(content: Text('${S.of('error')}: $e')));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _showBoard() async {
@@ -207,6 +236,12 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               label: Text(S.of('openEffects')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
+            ),
+            const SizedBox(height: 10),
+            TextButton.icon(
+              icon: const Icon(Icons.delete_sweep),
+              label: Text(S.of('wipe')),
+              onPressed: _busy ? null : _wipe,
             ),
           ],
           if (!_cameraPlatform)

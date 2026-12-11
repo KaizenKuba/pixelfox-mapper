@@ -57,9 +57,13 @@ class LedMap {
 }
 
 class LedMapBuilder {
-  /// Biggest grid allowed. WLED keeps the map in RAM (2 bytes per cell),
-  /// so a classic ESP32 should stay well under ~16k cells.
+  /// Biggest grid allowed. Stock WLED reads ledmap.json into a 32 KB
+  /// JSON buffer (about 16 bytes per number), so a map with more than
+  /// ~2000 cells silently fails to load. Keep a safety margin.
   final int maxCells;
+
+  /// WLED caps the matrix width and height at 128.
+  final int maxSide;
 
   /// Grid step as a share of the typical LED-to-LED distance. Below 1
   /// keeps neighbours in separate cells.
@@ -69,7 +73,10 @@ class LedMapBuilder {
   final int searchRadius;
 
   const LedMapBuilder(
-      {this.maxCells = 16384, this.stepFactor = 0.75, this.searchRadius = 3});
+      {this.maxCells = 1800,
+      this.maxSide = 128,
+      this.stepFactor = 0.75,
+      this.searchRadius = 6});
 
   LedMap build(String name, Map<int, LedPoint> points, {double? step}) {
     if (points.isEmpty) throw ArgumentError('no LEDs found');
@@ -86,7 +93,7 @@ class LedMapBuilder {
     if (s <= 0) s = 1;
     int gw(double s) => ((maxX - minX) / s).round() + 1;
     int gh(double s) => ((maxY - minY) / s).round() + 1;
-    while (gw(s) * gh(s) > maxCells) {
+    while (gw(s) * gh(s) > maxCells || gw(s) > maxSide || gh(s) > maxSide) {
       s *= 1.1;
     }
     final w = gw(s), h = gh(s);
