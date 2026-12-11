@@ -47,6 +47,14 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
       await widget.wled!.setMatrix(m.width, m.height);
       await widget.wled!.reboot();
       msg.showSnackBar(SnackBar(content: Text(S.of('sent'))));
+      // When the board is back, stretch the segment over the new grid.
+      for (var i = 0; i < 10; i++) {
+        await Future<void>.delayed(const Duration(seconds: 3));
+        try {
+          await widget.wled!.fullSegment(m.width, m.height);
+          break;
+        } catch (_) {}
+      }
       if (mounted) setState(() => _sent = true);
     } catch (e) {
       msg.showSnackBar(SnackBar(content: Text('${S.of('error')}: $e')));

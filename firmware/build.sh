@@ -28,7 +28,7 @@ default_envs = pixelfox_esp32
 
 [env:pixelfox_esp32]
 extends = env:esp32dev
-build_flags = \${env:esp32dev.build_flags} -D USERMOD_PIXELFOX
+build_flags = \${env:esp32dev.build_flags} -D USERMOD_PIXELFOX -D UM_AUDIOREACTIVE_ENABLE -D I2S_SDPIN=32 -D I2S_WSPIN=25 -D I2S_CKPIN=33
 INI
 npm ci --silent
 pio run -e pixelfox_esp32
