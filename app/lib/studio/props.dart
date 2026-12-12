@@ -1,4 +1,7 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
+
 import 'package:pixelfox_core/pixelfox_core.dart';
 
 import 'studio_common.dart';
@@ -126,13 +129,22 @@ class ClipPanel extends StatelessWidget {
                     ClipDirection.angular => tr('Angular (como un reloj)', 'Angular (like a clock)'),
                   },
               (v) => c.direction = v),
+          if (c.direction == ClipDirection.x ||
+              c.direction == ClipDirection.y ||
+              (c.direction == ClipDirection.auto && c.kind == ClipKind.color))
+            slider(tr('Ángulo', 'Angle'), c.amount, 255, (v) => c.amount = v,
+                show: (v) => '${((v - 128) * 360 / 256).round()}°'),
+          slider(tr('Tamaño', 'Size'), c.size, 255, (v) => c.size = v,
+              show: (v) => '${math.pow(2, (v - 128) / 64).toStringAsFixed(1)}x'),
           slider(tr('Posición', 'Position'), c.position, 255, (v) => c.position = v, show: pct),
+          toggle(tr('Espejo', 'Mirror'), c.mirror, (v) => c.mirror = v),
           choice<ClipMotion>(tr('Mover', 'Move'), c.motion, ClipMotion.values,
               (m) => switch (m) {
                     ClipMotion.none => tr('Quieto', 'Still'),
                     ClipMotion.sawtooth => tr('Avanzar (diente de sierra)', 'Run on (sawtooth)'),
                     ClipMotion.triangle => tr('Ida y vuelta', 'There and back'),
-                    ClipMotion.sine => tr('Ida y vuelta suave', 'Soft there and back'),
+                    ClipMotion.sine => tr('Ola (ida y vuelta suave)', 'Wave (soft there and back)'),
+                    ClipMotion.wiggle => tr('Temblor (wiggle)', 'Wiggle'),
                   },
               (v) => c.motion = v),
           if (c.motion != ClipMotion.none)
@@ -192,8 +204,19 @@ class ClipPanel extends StatelessWidget {
                     'The picture lies over the sign and scrolls left to right')
                 : tr('Cada fila = un LED (orden de la cinta), cada columna = un momento',
                     'Each row = one LED (strip order), each column = a moment')),
+        slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v,
+            show: (v) => '${math.pow(2, (v - 128) / 64).toStringAsFixed(1)}x'),
         slider(tr('Repetir', 'Repeat'), c.repeat, 20, (v) => c.repeat = v, min: 1, show: (v) => '${v}x'),
         toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
+        toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
+            hint: tr('Pinta la imagen con los colores A y B', 'Paint the picture with colours A and B')),
+        if (c.tint)
+          Row(children: [
+            colorButton('A', c.colorA, (v) => c.colorA = v),
+            const SizedBox(width: 8),
+            colorButton('B', c.colorB, (v) => c.colorB = v),
+          ]),
         if (!c.overSign) ...direction(),
       ],
       const Divider(),

@@ -47,7 +47,8 @@ enum ClipMotion : uint8_t {
   MOVE_NONE = 0,
   MOVE_SAW = 1,        // runs one way and starts again
   MOVE_TRIANGLE = 2,   // there and back
-  MOVE_SINE = 3,       // there and back, soft
+  MOVE_SINE = 3,       // there and back, soft (wave)
+  MOVE_WIGGLE = 4,     // restless, never quite the same
 };
 
 enum ClipFlag : uint8_t {
@@ -215,6 +216,29 @@ struct ShowPlayer {
     }
   }
 
+  // place() with the clip's angle (Amount: 128 = 0 degrees, X and Y only),
+  // size (Size: 128 = 1x, bigger = the picture / gradient spreads more)
+  // and mirror. May leave 0..1: callers wrap.
+  float placeFull(const Layout& L, int i, const ShowClip& k, uint8_t dir) const {
+    float u;
+    if ((dir == DIR_X || dir == DIR_Y) && k.amount != 128) {
+      int zi = k.zone == 2 ? 1 : 0;
+      float left = k.zone ? L.zoneLeft[zi] : 0, right = k.zone ? L.zoneRight[zi] : 1;
+      float top = k.zone ? L.zoneTop[zi] : 0, bottom = k.zone ? L.zoneBottom[zi] : L.aspect;
+      float a = (k.amount - 128) / 256.0f * 6.2831853f + (dir == DIR_Y ? 1.5707963f : 0);
+      float ca = cosf(a), sa = sinf(a);
+      float cx = (left + right) / 2, cy = (top + bottom) / 2;
+      // Half the zone's extent along the direction, so u stays 0..1.
+      float half = (fabsf(ca) * (right - left) + fabsf(sa) * (bottom - top)) / 2;
+      u = 0.5f + ((L.bx[i] - cx) * ca + (L.by[i] - cy) * sa) / (2 * fmaxf(half, 1e-3f));
+    } else {
+      u = place(L, i, k, dir);
+    }
+    if (k.flags & CF_MIRROR) u = u < 0.5f ? u * 2 : 2 - u * 2;
+    if (k.size != 128) u = (u - 0.5f) / powf(2.0f, (k.size - 128) / 64.0f) + 0.5f;
+    return u;
+  }
+
   // Shift of the position at a time inside the clip, 0..1.
   static float shift(const ShowClip& k, uint32_t local) {
     float p = k.pos / 256.0f;
@@ -222,6 +246,10 @@ struct ShowPlayer {
     float c = local / 1000.0f * (k.rate / 10.0f);
     c -= floorf(c);
     float m = c;
+    if (k.motion == MOVE_WIGGLE) {
+      float x = local / 1000.0f * (k.rate / 10.0f) * 6.2831853f;
+      return p + 0.5f + 0.22f * sinf(x) + 0.13f * sinf(x * 2.7f + 1.3f) + 0.08f * sinf(x * 5.3f + 2.1f);
+    }
     if (k.motion == MOVE_TRIANGLE) m = c < 0.5f ? c * 2 : 2 - c * 2;
     else if (k.motion == MOVE_SINE) m = 0.5f - 0.5f * cosf(c * 6.2831853f);
     return p + m;
@@ -268,12 +296,12 @@ struct ShowPlayer {
         uint8_t dir = k.dir == DIR_AUTO ? (uint8_t)DIR_X : k.dir;
         float sh = shift(k, local);
         // A moving or shifted gradient wraps round, so it runs A -> B -> A.
-        bool wrap = k.motion != MOVE_NONE || k.pos || dir == DIR_ANGULAR;
+        bool wrap = k.motion != MOVE_NONE || k.pos || dir == DIR_ANGULAR || k.size != 128;
         for (int i = 0; i < L.n; i++) {
           if (!inZone(L, i, k.zone)) continue;
           Rgb p = a;
           if (grad) {
-            float u = place(L, i, k, dir);
+            float u = placeFull(L, i, k, dir);
             if (k.flags & CF_REVERSE) u = 1 - u;
             if (wrap) {
               u += sh;
@@ -288,7 +316,8 @@ struct ShowPlayer {
         if (k.image >= imageCount || !column) continue;
         const ShowImage& m = images[k.image];
         if (!m.w || !m.h) continue;
-        float prog = (float)local / k.dur * k.repeat;
+        // Speed: 128 = as drawn, 0 = 4x slower, 255 = 4x faster.
+        float prog = (float)local / k.dur * k.repeat * powf(2.0f, (k.speed - 128) / 64.0f);
         prog -= floorf(prog);
         if (k.flags & CF_REVERSE) prog = 1 - prog;
         if (m.mode == 0) {
@@ -303,21 +332,23 @@ struct ShowPlayer {
           for (int i = 0; i < L.n; i++) {
             if (!inZone(L, i, k.zone)) continue;
             int row;
-            if (dir == DIR_SEQUENTIAL && sh == 0) {
+            bool plain = sh == 0 && k.size == 128 && !(k.flags & CF_MIRROR) && k.amount == 128;
+            if (dir == DIR_SEQUENTIAL && plain) {
               int r = k.zone ? rankZone[i] : rankAll[i];
               row = (int)((long)r * m.h / count);
             } else {
               // The picture's rows are laid along the direction (shifted).
-              float u = place(L, i, k, dir);
-              if (sh != 0) {
-                u += sh;
+              float u = placeFull(L, i, k, dir);
+              if (sh != 0 || k.size != 128) {
+                u += sh;           // moved or tiled: wrap round
                 u -= floorf(u);
               }
-              row = (int)(u * m.h);
+              row = (int)(clamp01(u) * m.h);
             }
             if (row >= m.h) row = m.h - 1;
+            if (row < 0) row = 0;
             const uint8_t* q = px + row * 3;
-            put(out[i], {q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, alpha, add);
+            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha, add);
           }
         } else {
           // Picture over the sign: its height fills the zone, and a wide
@@ -338,7 +369,7 @@ struct ShowPlayer {
             const uint8_t* px = column(ctx, k.image, col);
             if (!px) continue;
             const uint8_t* q = px + row * 3;
-            put(out[i], {q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, alpha, add);
+            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha, add);
           }
         }
       }
@@ -347,6 +378,13 @@ struct ShowPlayer {
   }
 
  private:
+  // Picture colours with the clip's colour shift and "my colours".
+  static Rgb look(Rgb p, const ShowClip& k) {
+    if (k.hue) p = shiftHue(p, k.hue / 256.0f);
+    if (k.flags & CF_TINT) p = tint(p, k);
+    return p;
+  }
+
   static void put(Rgb& o, const Rgb& p, float alpha, bool add) {
     if (add) {
       o.r = fminf(1.0f, o.r + p.r * alpha);
