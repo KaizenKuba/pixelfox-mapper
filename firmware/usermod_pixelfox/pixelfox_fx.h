@@ -270,6 +270,28 @@ struct Audio {
   uint8_t bands[16] = {0};
 };
 
+// Automatic gain for the sound effects: a quiet microphone (or music far
+// away) still drives the whole effect. Follows the loudest recent sound and
+// slowly forgets it (about 5 s), so loud and quiet rooms both work.
+struct AutoGain {
+  float peak = 0.15f;        // loudest recent level, 0..1
+  float lastT = 0;
+};
+static AutoGain autoGain;
+
+static void applyAutoGain(Audio& a, float t) {
+  float dt = t - autoGain.lastT;
+  autoGain.lastT = t;
+  if (dt < 0 || dt > 0.5f) dt = 0.03f;
+  float loud = a.volume;
+  for (int b = 0; b < 16; b++) loud = fmaxf(loud, a.bands[b] / 255.0f);
+  autoGain.peak = fmaxf(loud, autoGain.peak * expf(-dt / 5.0f));
+  if (autoGain.peak < 0.03f) autoGain.peak = 0.03f;   // noise floor: silence stays dark
+  float g = fminf(0.9f / autoGain.peak, 12.0f);
+  a.volume = clamp01(a.volume * g);
+  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * clamp01(a.bands[b] / 255.0f * g));
+}
+
 // Per-frame values shared by all LEDs.
 struct Frame {
   float t = 0;
@@ -296,13 +318,7 @@ static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame&
     f.rAx = L.partX[sa]; f.rAy = L.partY[sa];
     f.rBx = L.partX[sb]; f.rBy = L.partY[sb];
   }
-  if (!a.valid && fx == FX_SOUND) {
-    // No microphone: a soft fake beat at 120 bpm so the effect still lives.
-    float beat = expf(-fract(t * 2) * 6);
-    f.audio.volume = 0.25f + 0.6f * beat;
-    for (int b = 0; b < 16; b++)
-      f.audio.bands[b] = (uint8_t)(255 * clamp01(noise2(b * 0.7f, t * 1.5f) * (b < 4 ? 0.5f + beat : 0.9f)));
-  }
+  if (fx == FX_SOUND && a.valid) applyAutoGain(f.audio, t);
 }
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f);
@@ -497,6 +513,12 @@ static Rgb fxDuo(const Layout& L, int i, float t) {
 
 // Each part is tied to one sound band (left = bass, right = treble).
 static Rgb fxSound(const Layout& L, int i, const Frame& f) {
+  if (!f.audio.valid) {
+    // Microphone off (AudioReactive disabled): slow, dim blue breathing, so it
+    // is clear the sign is NOT hearing anything (no fake beat any more).
+    float b = 0.08f + 0.12f * (0.5f + 0.5f * sinf(f.t * 1.2f));
+    return Rgb{0.1f * b, 0.3f * b, b};
+  }
   int s = L.shape[i];
   int k = L.partRank[s];
   int band = L.parts > 1 ? (k * 15) / (L.parts - 1) : 0;
