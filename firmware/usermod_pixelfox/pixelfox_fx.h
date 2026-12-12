@@ -394,21 +394,38 @@ struct Audio {
 //   and loud music both use the whole brightness range, and the treble
 //   bands (the letters on the right) react as much as the bass.
 struct SoundLevel {
-  float floor = 0.05f, peak = 0.3f;
+  float floor = 0.02f, peak = 0.1f, fast = 0, slow = 0, p1 = 0, p2 = 0;
   float step(float x, float dt, float sens) {
+    // Median of the last 3 readings: a single glitchy reading of the mic
+    // (seen as "peak 100%" flashes in silence) is thrown away.
+    float m = fmaxf(fminf(x, p1), fminf(fmaxf(x, p1), p2));
+    p2 = p1;
+    p1 = x;
+    x = m;
+    // fast follows the sound in ~40 ms (one glitchy sample is softened);
+    // slow (~150 ms) feeds the loudest level, so a mic glitch can't make
+    // the music look quiet for the next seconds.
+    fast += (x - fast) * fminf(1.0f, dt / 0.04f);
+    slow += (x - slow) * fminf(1.0f, dt / 0.15f);
+    x = fast;
     if (x < floor) floor += (x - floor) * fminf(1.0f, dt / 0.3f);   // fall in ~0.3 s
-    else floor += (x - floor) * fminf(1.0f, dt / 45.0f);            // rise in ~45 s
-    peak = fmaxf(x, peak * expf(-dt / 8.0f));
-    if (floor > peak * 0.4f) floor = peak * 0.4f;
-    float range = fmaxf(peak - floor, 0.08f);                         // never blow up noise
-    float v = clamp01((x - floor - 0.04f) / range);
+    else floor += (x - floor) * fminf(1.0f, dt / 4.0f);             // rise in ~4 s
+    peak = fmaxf(slow, peak * expf(-dt / 8.0f));
+    if (floor > peak * 0.45f) floor = peak * 0.45f;
+    // The quieter the background, the smaller the gate and the range: after
+    // WLED's squelch, silence is 0, so even a weak microphone lights the
+    // whole sign; a hissing mic (high background) keeps a wide gate.
+    float gate = floor * 1.3f + 0.006f;
+    float range = fmaxf(peak - gate, 0.015f + floor * 1.5f);
+    float v = clamp01((x - gate) / range);
     return clamp01(v * (0.6f + 1.4f * sens));                         // sensitivity slider
   }
 };
 struct AutoGain {
   SoundLevel band[16], vol;
   float lastT = 0;
-  // Beat finder: bass energy clearly above its recent average.
+  // Beat finder: bass (after the levels above) jumps clearly above its
+  // recent average.
   float bassAvg = 0, lastBeat = -10;
 };
 static AutoGain autoGain;
@@ -417,12 +434,11 @@ static void applyAutoGain(Audio& a, float t, float sens, float& beatAge) {
   float dt = t - autoGain.lastT;
   autoGain.lastT = t;
   if (dt < 0 || dt > 0.5f) dt = 0.03f;
-  float bass = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
   a.volume = autoGain.vol.step(a.volume, dt, sens);
   for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * autoGain.band[b].step(a.bands[b] / 255.0f, dt, sens));
   float nb = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
-  bool hit = (bass > autoGain.bassAvg * 1.22f + 0.03f && nb > 0.35f) || (a.peak && a.volume > 0.25f);
-  autoGain.bassAvg += (bass - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
+  bool hit = (nb > autoGain.bassAvg * 1.25f + 0.08f && nb > 0.35f) || (a.peak && a.volume > 0.25f);
+  autoGain.bassAvg += (nb - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
   if (t < autoGain.lastBeat) autoGain.lastBeat = -10;  // clock restarted
   if (hit && t - autoGain.lastBeat > 0.28f) autoGain.lastBeat = t;
   beatAge = t - autoGain.lastBeat;

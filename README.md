@@ -130,3 +130,15 @@ a picture / logo zone and a text zone (Config > Usermods > PixelFox > textFrom =
 first LED of the text; 0 = guess: lower part is text). Renamed "PF Fox & text" ->
 "PF Logo & text" and "PF Fox wink" -> "PF Logo wink" (the app maps old show steps
 to the new names).
+
+## v0.8: colours, mic robustness, manual
+- PF effects: any palette other than Default recolours them; WLED's colour
+  pickers are shown, so "* Color 1" / "* Colors 1&2" / "* Color Gradient" use
+  the picked colours. The app switches a PF step to "* Color 1" when a colour
+  is tapped with the Default palette.
+- Sound: median-of-3 removes single mic glitches; background level rises in
+  ~4 s but stays under 45 % of the recent peak; gate and range scale with the
+  background, so a weak but squelched mic still drives the sign.
+- App: removed the old phone-streamed "Pixel Fox effects" screen (effects run
+  on the ESP32 now); "Effects (PF + WLED)" is the main effects button.
+- Spanish user manual: [docs/MANUAL-ES.md](docs/MANUAL-ES.md).

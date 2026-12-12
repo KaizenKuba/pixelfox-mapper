@@ -167,7 +167,10 @@ class _EffectsScreenState extends State<EffectsScreen> with LangAware {
                         for (var i = 0; i < _colors.length; i++)
                           GestureDetector(
                             onTap: () {
-                              setState(() => _color = i);
+                              setState(() {
+                                _color = i;
+                                _palette = paletteForPickedColor(cur?.name ?? '', _palette, _palettes);
+                              });
                               _send();
                             },
                             child: Container(

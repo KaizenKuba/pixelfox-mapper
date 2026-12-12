@@ -53,7 +53,7 @@ class S {
     'again': {'en': 'Scan again', 'es': 'Escanear de nuevo'},
     'error': {'en': 'Something went wrong', 'es': 'Algo salió mal'},
     'effects': {'en': 'Effects', 'es': 'Efectos'},
-    'openEffects': {'en': 'WLED effects (on the board)', 'es': 'Efectos WLED (de la placa)'},
+    'openEffects': {'en': 'Effects (PF + WLED, on the sign)', 'es': 'Efectos (PF + WLED, en el letrero)'},
     'pfEffects': {'en': 'Pixel Fox effects', 'es': 'Efectos Pixel Fox'},
     'pfDemo': {'en': 'Pixel Fox effects on the demo fox', 'es': 'Efectos Pixel Fox en el zorro demo'},
     'fx_show': {'en': 'Auto show', 'es': 'Show automático'},

@@ -1,0 +1,176 @@
+# Manual de Pixel Fox (versión 0.8)
+
+Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
+
+**Resumen en 5 pasos:**
+1. Instalar el firmware Pixel Fox en el ESP32 (una vez).
+2. Instalar la app en el teléfono.
+3. Escanear el letrero con la cámara y enviar el mapa.
+4. Decir dónde empieza el texto (`textFrom`).
+5. Elegir efectos o armar un show, y guardarlo en el letrero.
+
+---
+
+## 1. Lo que necesitas
+
+- ESP32 (ESP-WROOM-32) con la tira LED en un pin (por ejemplo GPIO 2).
+- Fuente de poder adecuada (ver punto 9, límite de corriente).
+- Teléfono Android (o PC con Windows para el editor).
+- Opcional: micrófono INMP441 para efectos con música.
+
+Todos los archivos están en: https://github.com/KaizenKuba/pixelfox-mapper/releases (la versión más nueva arriba).
+
+| Archivo | Para qué |
+|---|---|
+| `pixelfox-wled-X-esp32.bin` | Firmware del ESP32 (WLED + efectos Pixel Fox) |
+| `pixelfox-mapper-X-android-arm64-small.apk` | App del teléfono |
+| `pixelfox-mapper-X-windows.zip` | App para PC |
+
+## 2. Firmware del ESP32
+
+**Si el ESP32 ya tiene WLED** (como el tuyo):
+1. Conecta el teléfono o el PC al Wi-Fi del letrero (`WLED-AP`) y abre `4.3.2.1` en el navegador.
+2. **Config > Security & Updates > Manual OTA Update**.
+3. Elige `pixelfox-wled-X-esp32.bin` y toca **Update**. Espera 1 minuto.
+4. En **Info** debe aparecer la línea **Pixel Fox**.
+
+El mapa y los ajustes se mantienen al actualizar.
+
+**Primera configuración de WLED (solo letreros nuevos):**
+- **Config > LED Preferences**: número total de LEDs, tipo de LED y pin de datos. Guardar.
+- No configures 2D / matriz: la app lo hace sola al enviar el mapa.
+
+## 3. La app del teléfono
+
+1. Instala el `.apk` (si Android avisa, "Instalar de todas formas").
+2. Conecta el teléfono al Wi-Fi `WLED-AP`.
+3. Abre la app, elige **ES**, toca **Conectar**.
+
+La pantalla principal tiene:
+- **Escanear letrero**: crea el mapa con la cámara.
+- **Editor de show (línea de tiempo)**: arma la secuencia de efectos que el letrero repite solo.
+- **Efectos (PF + WLED, en el letrero)**: prueba cualquier efecto con colores y paletas.
+- **Borrar mapa del letrero**: empieza de cero sin formatear el ESP32.
+- **Demo**: prueba la app sin letrero.
+
+## 4. Escanear un letrero
+
+1. Escribe el número total de LEDs.
+2. Pon el teléfono **fijo** (trípode o caja), en vertical, con todo el letrero en la imagen.
+3. Mejor en una pieza oscura.
+4. Toca **Escanear** y no muevas el teléfono hasta que termine (unos 20 s).
+5. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190).
+6. Toca **Enviar mapa al letrero**. El letrero se reinicia (espera 10 s y vuelve a conectar).
+
+Si el resultado sale mal: **Borrar mapa del letrero**, y escanea otra vez.
+
+## 5. Logo y texto (`textFrom`)
+
+Los efectos Pixel Fox dividen cualquier letrero en dos zonas: **logo / imagen** y **texto**.
+
+- En WLED: **Config > Usermods > PixelFox > textFrom** = número del primer LED del texto (cuenta desde 0).
+- Ejemplo del letrero PIXEL FOX: zorro = LEDs 0 a 115, texto empieza en **116**.
+- Letrero sin texto, o si no sabes: deja **0** (adivina: la parte de abajo es texto).
+
+## 6. Efectos
+
+Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales de WLED. Los PF siguen la forma real del letrero.
+
+| Efecto | Qué hace |
+|---|---|
+| PF Auto show | Pasa por muchos efectos PF con fundidos |
+| PF Neon on | Se enciende parte por parte como un neón |
+| PF Shape chase / Typewriter | Las partes se encienden una tras otra |
+| PF Spell | Deletrea el texto letra por letra |
+| PF Logo wink | El logo parpadea o guiña |
+| PF Logo & text | Logo cálido que respira, texto con brillo que pasa |
+| PF Outline scan | Dibuja el contorno de cada parte |
+| PF Trace | Cometas que recorren cada contorno |
+| PF Rainbow parts | Cada parte de un color, los colores giran |
+| PF Fire, Plasma, Aurora, Sweep, Radar, Ripples, Shockwave, Glitter, Heartbeat, Glitch | Fondos animados |
+| PF Rain, Snow, Fireworks, Lightning | Lluvia, nieve, fuegos artificiales, rayos |
+| PF Chile | Bandera chilena ondeando |
+| PF Sound shapes, PF Music heart | Reaccionan a la música (micrófono) |
+
+### Ajustes de cada efecto PF (en WLED, pestaña Effects)
+
+| Control | Qué hace |
+|---|---|
+| Speed | Velocidad |
+| Intensity (o Amount, Sensitivity...) | Cantidad, sensibilidad o frecuencia, según el efecto |
+| Color shift | Gira todos los colores del efecto |
+| Size | Efecto más grande o más pequeño |
+| Zone logo - all - text | Izquierda = solo logo, centro = todo, derecha = solo texto |
+| Mirror | Cambia izquierda y derecha |
+| Reverse | El efecto corre al revés |
+
+### Colores y paletas
+
+- Paleta **Default**: el efecto usa sus propios colores.
+- Cualquier otra paleta (Rainbow, Lava, Ocean...): el efecto se pinta con esa paleta.
+- Para usar **tus propios colores**: elige el color en la rueda de colores de WLED (Color 1, 2 y 3) y la paleta **"\* Color 1"**, **"\* Colors 1&2"** o **"\* Color Gradient"**.
+- En la app: si tocas un color en un efecto PF con paleta Default, la app cambia sola a "\* Color 1".
+
+## 7. Editor de show (línea de tiempo)
+
+1. **Efectos listos**: toca el botón de estrellas (arriba a la derecha) para cargar un show de temporada: Fiestas Patrias, Navidad, Año Nuevo, Halloween, San Valentín, Fiesta (con música).
+2. **Agregar paso**: elige el efecto, el tiempo (segundos), el fundido, el brillo, la velocidad, el color y la paleta.
+3. **Probar en el letrero**: muestra ese paso al tiro.
+4. Arrastra los pasos para cambiar el orden. Menú de cada paso: duplicar o borrar. Máximo 40 pasos.
+5. **Iniciar al encender**: el show arranca solo cuando se enciende el letrero.
+6. **Guardar en el letrero y reproducir**: el show queda guardado en el ESP32 y se repite, también después de un corte de luz. El teléfono ya no hace falta.
+
+## 8. Micrófono (efectos con música)
+
+**Conexión del INMP441:**
+
+| INMP441 | ESP32 |
+|---|---|
+| VDD | 3.3V (no 5V) |
+| GND | GND |
+| L/R | GND (obligatorio, no dejar suelto) |
+| SD | GPIO 32 |
+| WS | GPIO 25 |
+| SCK | GPIO 33 |
+
+**Importante:** el agujero del micrófono está en el lado de la placa **sin componentes**. No lo pegues contra el letrero ni lo tapes con cinta o silicona: déjalo mirando hacia afuera, hacia el sonido.
+
+**Ajustes** (Config > Usermods > AudioReactive), los recomendados de WLED:
+- Enabled: sí. Type: Generic I2S. Pines 32 / 25 / 33, MCLK unused.
+- **AGC: Normal** (ajusta solo el volumen).
+- **Squelch: 10** (silencia el ruido de fondo).
+- **Gain: 60**.
+
+**Prueba:** pon música, abre **Info** y toca **Refresh** varias veces (la página no se actualiza sola).
+- "Audio Source: I2S digital - peak ..%" y "Pixel Fox mic: level" que sube con la música: funciona.
+- "I2S digital - quiet" con música alta: el micrófono casi no escucha. Revisa el agujero del micrófono, L/R a GND, y sube Gain (hasta 150).
+- Destellos con "peak 100 %" en silencio: cable suelto o largo en SD/WS/SCK. Cables cortos y firmes.
+
+Efectos con música: **PF Sound shapes** (cada parte = una banda: izquierda graves, derecha agudos, destello en cada golpe) y **PF Music heart** (late con el ritmo). Su deslizador **Sensitivity** ajusta la sensibilidad. También los efectos de WLED con nota musical.
+
+## 9. Límite de corriente (proteger la fuente)
+
+**Config > LED Preferences**:
+- Marca **Enable automatic brightness limiter**.
+- **Maximum PSU Current** = corriente de la fuente en mA menos 20 % (fuente de 5 A: 4000).
+
+Cada LED WS2812B usa hasta 60 mA en blanco total: 190 LEDs = 11 A al máximo. El limitador baja el brillo solo para no pasarse.
+
+## 10. Letrero nuevo: lista rápida
+
+1. Instalar firmware (punto 2) y configurar número de LEDs.
+2. Conectar la app, escanear, enviar mapa (punto 4).
+3. `textFrom` (punto 5).
+4. Límite de corriente (punto 9).
+5. Cargar un show listo o armar uno, con **Iniciar al encender** (punto 7).
+
+## 11. Problemas frecuentes
+
+| Problema | Solución |
+|---|---|
+| Parte del letrero queda congelada en efectos WLED | Envía el mapa otra vez desde la app |
+| El escaneo encuentra pocos LEDs | Pieza más oscura, teléfono fijo, "Borrar mapa" y escanear de nuevo |
+| Los efectos PF no siguen la forma | Falta el mapa: escanear y enviar |
+| El texto y el logo están cambiados | Revisa `textFrom` |
+| El color que elijo no cambia el efecto PF | Elige una paleta "\* Color 1" / "\* Colors 1&2" (punto 6) |
+| La música no hace nada | Punto 8: AGC Normal, Gain 60, agujero del micrófono libre |

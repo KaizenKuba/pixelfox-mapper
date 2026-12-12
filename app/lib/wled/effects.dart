@@ -41,3 +41,13 @@ class WledEffect {
     return out;
   }
 }
+
+
+/// PF effects use their own colours unless a palette is chosen. When the
+/// user taps a colour on a PF effect with the "Default" palette, switch to
+/// the "* Color 1" palette so the picked colour shows on the sign.
+int paletteForPickedColor(String fxName, int palette, List<String> palettes) {
+  if (palette != 0 || !fxName.startsWith('PF ')) return palette;
+  final i = palettes.indexWhere((p) => p.trim() == '* Color 1');
+  return i > 0 ? i : palette;
+}
