@@ -79,6 +79,19 @@ void main() {
     final on = [for (var i = 0; i < leds.length; i++) if (z[i] != 255) i];
     expect(on.every((i) => at(first, i) == 0xFF0000), isTrue);
     expect(on.every((i) => at(second, i) == 0x0000FF), isTrue);
+
+    // Speed 192 = 2x: at 1.5 s of 4 s the picture is already in its second half.
+    p.clips.single.speed = 192;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    expect(on.every((i) => at(e.render(1500), i) == 0x0000FF), isTrue);
+    // My colours: red becomes colour A... after the shift, never plain red.
+    p.clips.single
+      ..speed = 128
+      ..tint = true
+      ..colorA = 0xFF00FF00
+      ..colorB = 0xFF00FF00;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    expect(on.every((i) => at(e.render(500), i) == 0x00FF00), isTrue);
   });
 
   test('picture over the sign and project file round trip', () {
@@ -137,6 +150,21 @@ void main() {
     final a = e.render(0), b = e.render(1000);
     final changed = on.where((i) => (a[i * 3] - b[i * 3]).abs() > 60).length;
     expect(changed, greaterThan(on.length ~/ 3));
+    clip.motion = ClipMotion.wiggle;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final w1 = e.render(300), w2 = e.render(1300);
+    expect(on.where((i) => (w1[i * 3] - w2[i * 3]).abs() > 30).length, greaterThan(on.length ~/ 5));
+
+    // Angle 90 degrees on X = top to bottom, like Y.
+    clip
+      ..motion = ClipMotion.none
+      ..amount = 192;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final r90 = e.render(500);
+    final byY = [...on]..sort((a, b) => leds[a]!.y.compareTo(leds[b]!.y));
+    expect(r90[byY.first * 3], greaterThan(r90[byY.first * 3 + 2]));
+    expect(r90[byY.last * 3 + 2], greaterThan(r90[byY.last * 3]));
+    clip.amount = 128;
 
     // Picture rows along X: left LEDs get the top row, right LEDs the bottom row.
     final im = img.Image(width: 1, height: 2);

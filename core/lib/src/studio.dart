@@ -20,7 +20,7 @@ enum Zone { all, logo, text }
 enum ClipDirection { auto, sequential, x, y, circular, angular }
 
 /// How the position moves during the clip.
-enum ClipMotion { none, sawtooth, triangle, sine }
+enum ClipMotion { none, sawtooth, triangle, sine, wiggle }
 
 class StudioClip {
   String id;

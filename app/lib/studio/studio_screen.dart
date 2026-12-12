@@ -41,6 +41,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   List<String> _fxNames = [];
   final Map<int, ui.Image> _fxThumbs = {};
   final Map<String, ui.Image> _imgThumbs = {};
+
+  /// The installer's own picture library, kept on this PC between sessions
+  /// (all imported pictures; a project only stores the ones it uses).
+  final List<StudioImage> _library = [];
   ui.Image? _photo;
   List<int> _zoneCounts = const [0, 0, 0];
   int _parts = 0;
@@ -79,8 +83,82 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _example(_p);
     _state = _stateText();
     _saved = _dirtyText;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadSign());
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      await _loadLibrary();
+      await _loadSign();
+    });
   }
+
+  // ------------------------------------------------------------ picture library
+
+  /// %APPDATA%\PixelFox\Biblioteca on Windows, ~/.pixelfox/biblioteca elsewhere.
+  static Directory get _libraryDir {
+    final env = Platform.environment;
+    final base = Platform.isWindows
+        ? '${env['APPDATA'] ?? env['USERPROFILE'] ?? '.'}\\PixelFox\\Biblioteca'
+        : '${env['HOME'] ?? '.'}/.pixelfox/biblioteca';
+    return Directory(base);
+  }
+
+  static String _safeName(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9 _\-áéíóúñÁÉÍÓÚÑ]'), '_');
+
+  Future<void> _loadLibrary() async {
+    try {
+      final dir = _libraryDir;
+      if (!dir.existsSync()) return;
+      final files = dir.listSync().whereType<File>().where((f) => f.path.toLowerCase().endsWith('.png')).toList()
+        ..sort((a, b) => a.path.compareTo(b.path));
+      for (final f in files) {
+        final file = f.uri.pathSegments.last.replaceAll('.png', '');
+        final cut = file.indexOf('__');
+        if (cut < 0) continue;
+        final im = StudioImage.decode(file.substring(0, cut), file.substring(cut + 2), await f.readAsBytes());
+        if (im == null || _library.any((l) => l.id == im.id)) continue;
+        _library.add(im);
+        await _imageThumb(im);
+      }
+      if (mounted) setState(() {});
+    } catch (_) {}
+  }
+
+  Future<void> _saveToLibrary(StudioImage im) async {
+    try {
+      final dir = _libraryDir;
+      await dir.create(recursive: true);
+      await File('${dir.path}${Platform.pathSeparator}${im.id}__${_safeName(im.name)}.png').writeAsBytes(im.png());
+      if (!_library.any((l) => l.id == im.id)) _library.add(im);
+    } catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  Future<void> _removeFromLibrary(StudioImage im) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('¿Quitar de Mis imágenes?', 'Remove from My pictures?')),
+        content: Text(tr('Los shows que ya la usan la conservan.', 'Shows that already use it keep it.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Quitar', 'Remove'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      for (final f in _libraryDir.listSync().whereType<File>()) {
+        if (f.uri.pathSegments.last.startsWith('${im.id}__')) f.deleteSync();
+      }
+    } catch (_) {}
+    setState(() => _library.removeWhere((l) => l.id == im.id));
+  }
+
+  /// Pictures shown in the palette: this show's own plus the library.
+  List<StudioImage> get _allImages => [
+        ..._p.images,
+        for (final l in _library)
+          if (_p.image(l.id) == null) l,
+      ];
 
   @override
   void dispose() {
@@ -363,6 +441,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   String _newId() => 'c${DateTime.now().microsecondsSinceEpoch}';
 
   void _add(PaletteItem item, int track, int ms) {
+    if (item.kind == ClipKind.image && _p.image(item.imageId) == null) {
+      final lib = _library.where((l) => l.id == item.imageId);
+      if (lib.isNotEmpty) _p.images.add(lib.first);
+    }
     final c = StudioClip(
       id: _newId(),
       track: track,
@@ -514,6 +596,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         _imgThumbs.clear();
       });
       await _applyMap();
+      // Pictures of an opened show also go into My pictures.
+      for (final im in p.images) {
+        if (!_library.any((l) => l.id == im.id)) await _saveToLibrary(im);
+      }
     } catch (e) {
       _snack('${S.of('error')}: $e');
     }
@@ -547,10 +633,11 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       _snack(tr('No se pudo leer la imagen.', 'Could not read the picture.'));
       return;
     }
-    _p.images.add(im);
+    await _saveToLibrary(im);
     await _imageThumb(im);
     setState(() {});
-    _snack(tr('Imagen lista: arrástrala a una pista.', 'Picture ready: drag it onto a track.'));
+    _snack(tr('Imagen guardada en Mis imágenes: arrástrala a una pista.',
+        'Picture saved in My pictures: drag it onto a track.'));
   }
 
   Future<void> _signSettings() async {
@@ -816,14 +903,28 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
         child: Text(tr('Mis imágenes', 'My pictures'), style: t.titleSmall),
       ),
-      for (final im in _p.images)
-        item(
-          PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
-          _imgThumbs[im.id] == null
-              ? const ColoredBox(color: Colors.black)
-              : RawImage(image: _imgThumbs[im.id], fit: BoxFit.fill),
-          '${im.name} (${im.width}×${im.height})',
-        ),
+      for (final im in _allImages)
+        Stack(children: [
+          item(
+            PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
+            _imgThumbs[im.id] == null
+                ? const ColoredBox(color: Colors.black)
+                : RawImage(image: _imgThumbs[im.id], fit: BoxFit.fill),
+            '${im.name} (${im.width}×${im.height})',
+          ),
+          if (_library.any((l) => l.id == im.id))
+            Positioned(
+              right: 2,
+              top: 0,
+              child: IconButton(
+                visualDensity: VisualDensity.compact,
+                iconSize: 16,
+                tooltip: tr('Quitar de Mis imágenes', 'Remove from My pictures'),
+                icon: const Icon(Icons.close),
+                onPressed: () => _removeFromLibrary(im),
+              ),
+            ),
+        ]),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: OutlinedButton.icon(
