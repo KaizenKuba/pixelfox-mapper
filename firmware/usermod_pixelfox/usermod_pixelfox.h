@@ -100,13 +100,16 @@ static uint16_t run(uint8_t fx) {
   // Same options for every PF effect (sliders and checkboxes in WLED):
   // Custom 1 = colour shift (middle = none), Custom 2 = size (middle = 1x),
   // Custom 3 = zone (left = logo only, middle = all, right = text only),
-  // Check 1 = palette colours, Check 2 = mirror, Check 3 = reverse.
+  // Palette (not Default) = recolour, Check 2 = mirror, Check 3 = reverse.
   pixelfox::Options opt;
   opt.hueShift = (SEGMENT.custom1 - 128) / 256.0f;
   if (opt.hueShift < 0) opt.hueShift += 1;
   opt.zone = SEGMENT.custom3 < 10 ? 1 : SEGMENT.custom3 > 21 ? 2 : 0;
   layout.view(SEGMENT.check2, SEGMENT.check3, powf(2.0f, (SEGMENT.custom2 - 128) / 64.0f));
-  const bool usePalette = SEGMENT.check1;
+  // Any palette other than "Default" recolours the effect; the "* Color 1",
+  // "* Colors 1&2", "* Color Gradient" palettes use the colours picked in
+  // WLED's colour wheel. "Default" keeps the effect's own colours.
+  const bool usePalette = SEGMENT.check1 || SEGMENT.palette != 0;
 
   pixelfox::Frame frame;
   pixelfox::prepare(fx, layout, *t, audio, frame, SEGMENT.intensity / 255.0f);
@@ -147,7 +150,7 @@ PF_MODE(24) PF_MODE(25) PF_MODE(26)
 // WLED effect metadata: name@sliders;colours;palette;flags (1 = 1D, 2 = 2D,
 // v = sound). Every PF effect gets the same options (see run()), so the
 // installer can change size, mirror, direction, colours and zone of each.
-#define PF_OPTS(ix) "@!," ix ",Color shift,Size,Zone logo - all - text,Palette colors,Mirror,Reverse;;!;"
+#define PF_OPTS(ix) "@!," ix ",Color shift,Size,Zone logo - all - text,,Mirror,Reverse;!,!,!;!;"
 static const char d0[] PROGMEM = "PF Auto show" PF_OPTS("!") "12";
 static const char d1[] PROGMEM = "PF Sweep" PF_OPTS("!") "12";
 static const char d2[] PROGMEM = "PF Fire" PF_OPTS("!") "12";

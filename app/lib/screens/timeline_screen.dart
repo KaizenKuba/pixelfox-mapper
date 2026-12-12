@@ -523,7 +523,10 @@ class _StepEditorState extends State<_StepEditor> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final c in _colors)
                 GestureDetector(
-                  onTap: () => setState(() => s.color = List.of(c)),
+                  onTap: () => setState(() {
+                    s.color = List.of(c);
+                    s.palette = paletteForPickedColor(s.fxName, s.palette, widget.palettes);
+                  }),
                   child: Container(
                     width: 30,
                     height: 30,

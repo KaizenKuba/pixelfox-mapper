@@ -139,23 +139,6 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     }
   }
 
-  Future<void> _showBoard() async {
-    final msg = ScaffoldMessenger.of(context);
-    msg.showSnackBar(SnackBar(content: Text(S.of('loadingMap'))));
-    final m = await loadBoardMap(_wled!);
-    if (!mounted) return;
-    msg.hideCurrentSnackBar();
-    if (m == null) {
-      msg.showSnackBar(SnackBar(content: Text(S.of('noMap'))));
-      return;
-    }
-    final pts = pointsFromMap(m);
-    final n = math.max(_info?.ledCount ?? 0, pts.keys.fold<int>(0, math.max) + 1);
-    await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ShowScreen(ledCount: n, points: pts, wled: _wled),
-    ));
-  }
-
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
@@ -227,20 +210,14 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
           if (_wled != null) ...[
             const SizedBox(height: 10),
             FilledButton.tonalIcon(
-              icon: const Icon(Icons.auto_awesome),
-              label: Text(S.of('pfEffects')),
-              onPressed: _showBoard,
-            ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
               icon: const Icon(Icons.view_timeline),
               label: Text(S.of('show')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.tune),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.auto_awesome),
               label: Text(S.of('openEffects')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
