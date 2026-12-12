@@ -1,0 +1,405 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
+
+/// Pixel Fox Studio: a show made of clips on tracks (Bekonix style),
+/// edited on the PC and played by the ESP32 on its own ("PF Studio show").
+///
+/// The project file (.pfstudio, JSON) keeps everything to edit it again,
+/// also offline: tracks, clips, pictures (PNG) and the sign map. [encode]
+/// makes the compact /pfstudio.bin for the board (see pixelfox_show.h).
+
+enum ClipKind { effect, image, color }
+
+/// Zone of a track: whole sign, logo (picture) only, text only.
+enum Zone { all, logo, text }
+
+class StudioClip {
+  String id;
+  int track;
+  int startMs;
+  int durMs;
+  ClipKind kind;
+
+  /// PF effect number (kind effect) and its name.
+  int fx;
+  String name;
+  int speed;
+  int amount;
+  int hue;
+  int size;
+  bool mirror;
+  bool reverse;
+
+  /// Effect: recolour with colour A -> B. Colour: gradient A -> B.
+  bool tint;
+
+  /// Light up on top of the tracks below (black parts see-through).
+  bool add;
+  int fadeInMs;
+  int fadeOutMs;
+  int bright;
+
+  /// ARGB colours.
+  int colorA;
+  int colorB;
+
+  /// Picture (kind image).
+  String? imageId;
+
+  /// Picture over the sign (scrolling) instead of rows = LEDs.
+  bool overSign;
+
+  /// Picture: how many times it runs during the clip.
+  int repeat;
+
+  StudioClip({
+    required this.id,
+    required this.track,
+    required this.startMs,
+    required this.durMs,
+    this.kind = ClipKind.effect,
+    this.fx = 0,
+    this.name = '',
+    this.speed = 128,
+    this.amount = 128,
+    this.hue = 0,
+    this.size = 128,
+    this.mirror = false,
+    this.reverse = false,
+    this.tint = false,
+    this.add = false,
+    this.fadeInMs = 0,
+    this.fadeOutMs = 0,
+    this.bright = 255,
+    this.colorA = 0xFFFF7A1E,
+    this.colorB = 0xFF1E64FF,
+    this.imageId,
+    this.overSign = false,
+    this.repeat = 1,
+  });
+
+  int get endMs => startMs + durMs;
+
+  StudioClip copy() => StudioClip.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'track': track,
+        'start': startMs,
+        'dur': durMs,
+        'kind': kind.name,
+        'fx': fx,
+        'name': name,
+        'speed': speed,
+        'amount': amount,
+        'hue': hue,
+        'size': size,
+        'mirror': mirror,
+        'reverse': reverse,
+        'tint': tint,
+        'add': add,
+        'fadeIn': fadeInMs,
+        'fadeOut': fadeOutMs,
+        'bright': bright,
+        'colorA': colorA,
+        'colorB': colorB,
+        'image': ?imageId,
+        'over': overSign,
+        'repeat': repeat,
+      };
+
+  factory StudioClip.fromJson(Map<String, dynamic> j) {
+    int i(String k, int d) => (j[k] as num?)?.toInt() ?? d;
+    bool b(String k) => j[k] == true;
+    return StudioClip(
+      id: '${j['id'] ?? 'c${DateTime.now().microsecondsSinceEpoch}'}',
+      track: i('track', 0),
+      startMs: i('start', 0),
+      durMs: math.max(100, i('dur', 5000)),
+      kind: ClipKind.values.firstWhere((k) => k.name == j['kind'], orElse: () => ClipKind.effect),
+      fx: i('fx', 0),
+      name: '${j['name'] ?? ''}',
+      speed: i('speed', 128),
+      amount: i('amount', 128),
+      hue: i('hue', 0),
+      size: i('size', 128),
+      mirror: b('mirror'),
+      reverse: b('reverse'),
+      tint: b('tint'),
+      add: b('add'),
+      fadeInMs: i('fadeIn', 0),
+      fadeOutMs: i('fadeOut', 0),
+      bright: i('bright', 255),
+      colorA: i('colorA', 0xFFFF7A1E),
+      colorB: i('colorB', 0xFF1E64FF),
+      imageId: j['image'] as String?,
+      overSign: b('over'),
+      repeat: math.max(1, i('repeat', 1)),
+    );
+  }
+}
+
+class StudioTrack {
+  String name;
+  Zone zone;
+  bool visible;
+
+  StudioTrack(this.name, this.zone, {this.visible = true});
+
+  Map<String, dynamic> toJson() => {'name': name, 'zone': zone.name, 'visible': visible};
+
+  factory StudioTrack.fromJson(Map<String, dynamic> j) => StudioTrack(
+        '${j['name'] ?? ''}',
+        Zone.values.firstWhere((z) => z.name == j['zone'], orElse: () => Zone.all),
+        visible: j['visible'] != false,
+      );
+}
+
+/// A picture made in any design program (PNG, BMP, JPG, GIF).
+class StudioImage {
+  final String id;
+  String name;
+  final img.Image pixels;
+
+  StudioImage(this.id, this.name, this.pixels);
+
+  /// Decodes a picture file; null when the format is not known.
+  static StudioImage? decode(String id, String name, Uint8List bytes) {
+    final p = img.decodeImage(bytes);
+    if (p == null) return null;
+    return StudioImage(id, name, p.convert(numChannels: 3, format: img.Format.uint8));
+  }
+
+  int get width => pixels.width;
+  int get height => pixels.height;
+
+  /// Resized copy, as RGB columns one after another (the file layout).
+  Uint8List columns(int w, int h) {
+    final r = (w == width && h == height)
+        ? pixels
+        : img.copyResize(pixels, width: w, height: h, interpolation: img.Interpolation.average);
+    final out = Uint8List(w * h * 3);
+    var k = 0;
+    for (var x = 0; x < w; x++) {
+      for (var y = 0; y < h; y++) {
+        final p = r.getPixel(x, y);
+        out[k++] = p.r.toInt();
+        out[k++] = p.g.toInt();
+        out[k++] = p.b.toInt();
+      }
+    }
+    return out;
+  }
+
+  Map<String, dynamic> toJson() =>
+      {'id': id, 'name': name, 'png': base64Encode(img.encodePng(pixels))};
+
+  static StudioImage? fromJson(Map<String, dynamic> j) =>
+      decode('${j['id']}', '${j['name'] ?? ''}', base64Decode('${j['png']}'));
+}
+
+/// The sign: LED positions as the ESP32 sees them (2D map cells, strip
+/// order), where the text starts, and optionally a photo of the sign with
+/// the LED positions on it (from the phone scan) for the preview.
+class SignMap {
+  final List<math.Point<double>?> leds;
+  int textFrom;
+  final Uint8List? photo;
+  final List<math.Point<double>?>? photoLeds;
+
+  SignMap(this.leds, {this.textFrom = 0, this.photo, this.photoLeds});
+
+  int get length => leds.length;
+
+  Map<String, dynamic> toJson() => {
+        'leds': [for (final p in leds) p == null ? null : [p.x, p.y]],
+        'textFrom': textFrom,
+        if (photo != null) 'photo': base64Encode(photo!),
+        if (photoLeds != null)
+          'photoLeds': [for (final p in photoLeds!) p == null ? null : [p.x, p.y]],
+      };
+
+  static List<math.Point<double>?> _points(List l) => [
+        for (final v in l)
+          v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble())
+      ];
+
+  factory SignMap.fromJson(Map<String, dynamic> j) => SignMap(
+        _points(j['leds'] as List? ?? const []),
+        textFrom: (j['textFrom'] as num?)?.toInt() ?? 0,
+        photo: j['photo'] == null ? null : base64Decode('${j['photo']}'),
+        photoLeds: j['photoLeds'] == null ? null : _points(j['photoLeds'] as List),
+      );
+}
+
+class StudioProject {
+  String name;
+  final List<StudioTrack> tracks;
+  final List<StudioClip> clips;
+  final List<StudioImage> images;
+  SignMap? map;
+
+  /// Extra time after the last clip before the show starts again.
+  int tailMs;
+
+  StudioProject({
+    this.name = 'Show',
+    List<StudioTrack>? tracks,
+    List<StudioClip>? clips,
+    List<StudioImage>? images,
+    this.map,
+    this.tailMs = 0,
+  })  : tracks = tracks ?? defaultTracks(),
+        clips = clips ?? [],
+        images = images ?? [];
+
+  /// Top track is drawn on top: text, logo, then the whole sign.
+  static List<StudioTrack> defaultTracks() => [
+        StudioTrack('Texto', Zone.text),
+        StudioTrack('Logo', Zone.logo),
+        StudioTrack('Todo el letrero', Zone.all),
+      ];
+
+  int get lengthMs => clips.fold(0, (m, c) => math.max(m, c.endMs)) + tailMs;
+
+  StudioImage? image(String? id) {
+    for (final i in images) {
+      if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  Map<String, dynamic> toJson() => {
+        'format': 'pixelfox-studio',
+        'version': 1,
+        'name': name,
+        'tail': tailMs,
+        'tracks': [for (final t in tracks) t.toJson()],
+        'clips': [for (final c in clips) c.toJson()],
+        'images': [for (final i in images) i.toJson()],
+        if (map != null) 'map': map!.toJson(),
+      };
+
+  String toJsonText() => jsonEncode(toJson());
+
+  factory StudioProject.fromJson(Map<String, dynamic> j) {
+    if (j['format'] != 'pixelfox-studio') throw const FormatException('Not a Pixel Fox Studio file');
+    return StudioProject(
+      name: '${j['name'] ?? 'Show'}',
+      tailMs: (j['tail'] as num?)?.toInt() ?? 0,
+      tracks: [for (final t in j['tracks'] as List? ?? const []) StudioTrack.fromJson(t as Map<String, dynamic>)],
+      clips: [for (final c in j['clips'] as List? ?? const []) StudioClip.fromJson(c as Map<String, dynamic>)],
+      images: [
+        for (final i in j['images'] as List? ?? const [])
+          ?StudioImage.fromJson(i as Map<String, dynamic>)
+      ],
+      map: j['map'] == null ? null : SignMap.fromJson(j['map'] as Map<String, dynamic>),
+    );
+  }
+
+  factory StudioProject.fromJsonText(String s) =>
+      StudioProject.fromJson(jsonDecode(s) as Map<String, dynamic>);
+
+  StudioProject copy() => StudioProject.fromJson(toJson());
+
+  /// The /pfstudio.bin file for the board. [zoneLeds] = LEDs on the map
+  /// for the whole sign, the logo and the text (pictures get one row per
+  /// LED, up to [maxRows]). Hidden tracks are left out.
+  Uint8List encode({List<int> zoneLeds = const [300, 300, 300], int maxRows = 300, int maxColumns = 600}) {
+    final n = tracks.length;
+    final out = <StudioClip>[];
+    for (final c in clips) {
+      if (c.track < 0 || c.track >= n || !tracks[c.track].visible) continue;
+      if (c.kind == ClipKind.image && image(c.imageId) == null) continue;
+      out.add(c);
+    }
+    // Lower layer first; the top track (index 0) is drawn last.
+    out.sort((a, b) {
+      final t = b.track.compareTo(a.track);
+      return t != 0 ? t : a.startMs.compareTo(b.startMs);
+    });
+
+    // One picture in the file per (picture, mode, zone).
+    final keys = <String, int>{};
+    final pics = <(StudioImage, int, int, int)>[]; // image, mode, w, h
+    int pictureFor(StudioClip c, Zone zone) {
+      final im = image(c.imageId)!;
+      final mode = c.overSign ? 1 : 0;
+      final key = '${im.id}/$mode/${mode == 0 ? zone.index : 0}';
+      return keys.putIfAbsent(key, () {
+        int w, h;
+        if (mode == 0) {
+          h = math.max(1, math.min(maxRows, zoneLeds[zone.index]));
+          w = math.max(1, math.min(maxColumns, im.width));
+        } else {
+          // Kept in the ESP32's RAM: at most 32 rows and 128 columns.
+          h = math.max(1, math.min(32, im.height));
+          w = math.max(1, math.min(128, (im.width * h / im.height).round()));
+        }
+        pics.add((im, mode, w, h));
+        return pics.length - 1;
+      });
+    }
+
+    final b = BytesBuilder();
+    final clipBytes = <Uint8List>[];
+    for (final c in out) {
+      final zone = tracks[c.track].zone;
+      final d = ByteData(32);
+      d.setUint32(0, c.startMs, Endian.little);
+      d.setUint32(4, c.durMs, Endian.little);
+      d.setUint8(8, (n - 1 - c.track).clamp(0, 255));
+      d.setUint8(9, zone.index);
+      d.setUint8(10, c.kind.index);
+      d.setUint8(11, c.fx.clamp(0, 255));
+      d.setUint8(12, c.speed.clamp(0, 255));
+      d.setUint8(13, c.amount.clamp(0, 255));
+      d.setUint8(14, c.hue.clamp(0, 255));
+      d.setUint8(15, c.size.clamp(0, 255));
+      d.setUint8(16, (c.mirror ? 1 : 0) | (c.reverse ? 2 : 0) | (c.tint ? 4 : 0) | (c.add ? 8 : 0));
+      d.setUint8(17, (c.fadeInMs / 100).round().clamp(0, 255));
+      d.setUint8(18, (c.fadeOutMs / 100).round().clamp(0, 255));
+      d.setUint8(19, c.bright.clamp(0, 255));
+      for (var k = 0; k < 3; k++) {
+        d.setUint8(20 + k, (c.colorA >> (16 - 8 * k)) & 255);
+        d.setUint8(23 + k, (c.colorB >> (16 - 8 * k)) & 255);
+      }
+      d.setUint16(26, c.kind == ClipKind.image ? pictureFor(c, zone) : 0, Endian.little);
+      d.setUint8(28, c.repeat.clamp(1, 255));
+      clipBytes.add(d.buffer.asUint8List());
+    }
+
+    final header = ByteData(16);
+    for (var k = 0; k < 4; k++) {
+      header.setUint8(k, 'PFS1'.codeUnitAt(k));
+    }
+    header.setUint16(4, 1, Endian.little);
+    header.setUint16(6, clipBytes.length, Endian.little);
+    header.setUint16(8, pics.length, Endian.little);
+    header.setUint32(12, math.max(1000, lengthMs), Endian.little);
+    b.add(header.buffer.asUint8List());
+    for (final c in clipBytes) {
+      b.add(c);
+    }
+    var offset = 16 + clipBytes.length * 32 + pics.length * 12;
+    final data = <Uint8List>[];
+    for (final (im, mode, w, h) in pics) {
+      final t = ByteData(12);
+      t.setUint16(0, w, Endian.little);
+      t.setUint16(2, h, Endian.little);
+      t.setUint8(4, mode);
+      t.setUint32(8, offset, Endian.little);
+      b.add(t.buffer.asUint8List());
+      final px = im.columns(w, h);
+      data.add(px);
+      offset += px.length;
+    }
+    for (final d in data) {
+      b.add(d);
+    }
+    return b.toBytes();
+  }
+}

@@ -10,7 +10,7 @@
 #pragma once
 
 #include "wled.h"
-#include "pixelfox_fx.h"
+#include "pixelfox_show.h"
 
 namespace pfwled {
 
@@ -72,6 +72,20 @@ static void rebuild() {
   free(py);
 }
 
+// Puts the colour of physical LED i into the running segment.
+static void setLed(int i, uint32_t col) {
+  const bool twoD = strip.isMatrix && SEGMENT.is2D();
+  if (twoD) {
+    int x = (int)(cellOf[i] % layoutW) - (int)SEGMENT.start;
+    int y = (int)(cellOf[i] / layoutW) - (int)SEGMENT.startY;
+    if (x >= 0 && y >= 0 && x < (int)SEGMENT.virtualWidth() && y < (int)SEGMENT.virtualHeight())
+      SEGMENT.setPixelColorXY(x, y, col);
+  } else {
+    int x = (int)cellOf[i] - (int)SEGMENT.start;
+    if (x >= 0 && x < (int)SEGLEN) SEGMENT.setPixelColor(x, col);
+  }
+}
+
 static uint16_t run(uint8_t fx) {
   // Rebuild when the map, the LED count or the settings changed.
   if (forceRebuild || SEGENV.call == 0 || (SEGENV.call % 600) == 0) {
@@ -114,9 +128,6 @@ static uint16_t run(uint8_t fx) {
   pixelfox::Frame frame;
   pixelfox::prepare(fx, layout, *t, audio, frame, SEGMENT.intensity / 255.0f);
 
-  const bool twoD = strip.isMatrix && SEGMENT.is2D();
-  const int segW = twoD ? SEGMENT.virtualWidth() : SEGLEN;
-  const int segH = twoD ? SEGMENT.virtualHeight() : 1;
   for (int i = 0; i < layout.n; i++) {
     if (!layout.has(i) || cellOf[i] == 0xFFFF) continue;
     pixelfox::Rgb c = pixelfox::render(fx, layout, i, frame, opt);
@@ -128,17 +139,146 @@ static uint16_t run(uint8_t fx) {
     } else {
       col = RGBW32(pixelfox::toByte(c.r), pixelfox::toByte(c.g), pixelfox::toByte(c.b), 0);
     }
-    if (twoD) {
-      int x = (int)(cellOf[i] % layoutW) - (int)SEGMENT.start;
-      int y = (int)(cellOf[i] / layoutW) - (int)SEGMENT.startY;
-      if (x >= 0 && y >= 0 && x < segW && y < segH) SEGMENT.setPixelColorXY(x, y, col);
-    } else {
-      int x = (int)cellOf[i] - (int)SEGMENT.start;
-      if (x >= 0 && x < segW) SEGMENT.setPixelColor(x, col);
-    }
+    setLed(i, col);
   }
   return FRAMETIME;
 }
+
+// ------------------------------------------------------------ Studio show
+// "PF Studio show" plays /pfstudio.bin (made in the Pixel Fox Studio on
+// the PC) in a loop: several tracks of PF effects, pictures and colours.
+// Small pictures are kept in RAM; big ones are read column by column.
+
+static const char STUDIO_FILE[] = "/pfstudio.bin";
+static const uint32_t STUDIO_RAM = 40000;   // bytes of pictures kept in RAM
+static pixelfox::ShowPlayer player;
+static pixelfox::ShowClip* sClips = nullptr;
+static pixelfox::ShowImage sImages[pixelfox::SHOW_MAX_IMAGES];
+static uint8_t* sImageRam[pixelfox::SHOW_MAX_IMAGES] = {nullptr};
+static uint8_t* sColumn = nullptr;            // one column of a big picture
+static int sColImage = -1, sColIndex = -1;
+static File sFile;
+static pixelfox::Rgb* sOut = nullptr;
+static int sOutN = 0;
+static bool sLoaded = false;
+
+static void unloadStudio() {
+  if (sFile) sFile.close();
+  free(sClips); sClips = nullptr;
+  for (int i = 0; i < pixelfox::SHOW_MAX_IMAGES; i++) { free(sImageRam[i]); sImageRam[i] = nullptr; }
+  free(sColumn); sColumn = nullptr;
+  sColImage = sColIndex = -1;
+  player.clips = nullptr; player.clipCount = 0;
+  player.images = sImages; player.imageCount = 0;
+  player.length = 0;
+  sLoaded = false;
+}
+
+static const uint8_t* studioColumn(void*, int image, int col) {
+  if (image < 0 || image >= player.imageCount) return nullptr;
+  const pixelfox::ShowImage& m = sImages[image];
+  if (col < 0 || col >= m.w) return nullptr;
+  if (sImageRam[image]) return sImageRam[image] + (size_t)col * m.h * 3;
+  if (image == sColImage && col == sColIndex) return sColumn;
+  if (!sFile || !sColumn) return nullptr;
+  if (!sFile.seek(m.offset + (size_t)col * m.h * 3)) return nullptr;
+  if (sFile.read(sColumn, (size_t)m.h * 3) != (size_t)m.h * 3) return nullptr;
+  sColImage = image;
+  sColIndex = col;
+  return sColumn;
+}
+
+static bool loadStudio() {
+  unloadStudio();
+  sFile = WLED_FS.open(STUDIO_FILE, "r");
+  if (!sFile) return false;
+  uint8_t head[pixelfox::SHOW_HEADER];
+  int clips, images;
+  uint32_t length;
+  if (sFile.read(head, sizeof head) != sizeof head ||
+      !pixelfox::showHeader(head, sizeof head, clips, images, length) || !length) {
+    unloadStudio();
+    return false;
+  }
+  sClips = (pixelfox::ShowClip*)malloc(sizeof(pixelfox::ShowClip) * (clips ? clips : 1));
+  if (!sClips) { unloadStudio(); return false; }
+  uint8_t buf[pixelfox::SHOW_CLIP];
+  for (int i = 0; i < clips; i++) {
+    if (sFile.read(buf, pixelfox::SHOW_CLIP) != (size_t)pixelfox::SHOW_CLIP) { unloadStudio(); return false; }
+    sClips[i] = pixelfox::ShowClip();
+    pixelfox::showClip(buf, sClips[i]);
+  }
+  uint16_t tallest = 1;
+  for (int i = 0; i < images; i++) {
+    if (sFile.read(buf, pixelfox::SHOW_IMAGE) != (size_t)pixelfox::SHOW_IMAGE) { unloadStudio(); return false; }
+    pixelfox::showImage(buf, sImages[i]);
+    if (sImages[i].h > tallest) tallest = sImages[i].h;
+  }
+  // Keep small pictures in RAM (pictures over the sign need many columns
+  // per frame), the rest is read from the file when needed.
+  uint32_t used = 0;
+  for (int i = 0; i < images; i++) {
+    uint32_t size = (uint32_t)sImages[i].w * sImages[i].h * 3;
+    if (!size || used + size > STUDIO_RAM) continue;
+    uint8_t* p = (uint8_t*)malloc(size);
+    if (!p) continue;
+    if (!sFile.seek(sImages[i].offset) || sFile.read(p, size) != size) { free(p); continue; }
+    sImageRam[i] = p;
+    used += size;
+  }
+  sColumn = (uint8_t*)malloc((size_t)tallest * 3);
+  player.clips = sClips;
+  player.clipCount = clips;
+  player.images = sImages;
+  player.imageCount = images;
+  player.length = length;
+  player.column = studioColumn;
+  sLoaded = true;
+  return true;
+}
+
+static uint16_t runStudio() {
+  if (forceRebuild || SEGENV.call == 0 || (SEGENV.call % 600) == 0) {
+    if (forceRebuild || currentSignature() != signature) rebuild();
+  }
+  SEGMENT.fill(BLACK);
+  if (!layout.n || !cellOf) return FRAMETIME;
+  if (!SEGENV.allocateData(sizeof(float))) return FRAMETIME;
+  float* t = (float*)SEGENV.data;
+  // A new show file is read when the effect starts (the studio selects it
+  // again after sending).
+  if (SEGENV.call == 0) { *t = 0; SEGENV.step = strip.now; loadStudio(); }
+  if (!sLoaded || !player.length) return FRAMETIME;
+  if (sOutN != layout.n) {
+    free(sOut);
+    sOut = (pixelfox::Rgb*)malloc(sizeof(pixelfox::Rgb) * layout.n);
+    sOutN = sOut ? layout.n : 0;
+    player.prepareLayout(layout);
+  }
+  if (!sOut) return FRAMETIME;
+  float dt = (strip.now - SEGENV.step);
+  SEGENV.step = strip.now;
+  if (dt < 0 || dt > 200) dt = 30;
+  *t += dt * (SEGMENT.speed / 128.0f);  // Speed slider: 128 = real time
+  if (*t >= player.length) *t = fmodf(*t, (float)player.length);
+
+  pixelfox::Audio audio;
+  um_data_t* um = nullptr;
+  if (UsermodManager::getUMData(&um, USERMOD_ID_AUDIOREACTIVE) && um) {
+    audio.valid = true;
+    audio.volume = *(float*)um->u_data[0] / 255.0f;
+    memcpy(audio.bands, (uint8_t*)um->u_data[2], 16);
+    if (um->u_size > 3 && um->u_data[3]) audio.peak = *(uint8_t*)um->u_data[3] != 0;
+  }
+  player.render(layout, (uint32_t)*t, audio, sOut);
+  for (int i = 0; i < layout.n; i++) {
+    if (!layout.has(i) || cellOf[i] == 0xFFFF) continue;
+    const pixelfox::Rgb& c = sOut[i];
+    setLed(i, RGBW32(pixelfox::toByte(c.r), pixelfox::toByte(c.g), pixelfox::toByte(c.b), 0));
+  }
+  return FRAMETIME;
+}
+static uint16_t mode_pf_studio() { return runStudio(); }
 
 #define PF_MODE(n) static uint16_t mode_pf_##n() { return run(n); }
 PF_MODE(0) PF_MODE(1) PF_MODE(2) PF_MODE(3) PF_MODE(4) PF_MODE(5) PF_MODE(6) PF_MODE(7)
@@ -178,6 +318,8 @@ static const char d23[] PROGMEM = "PF Rainbow parts" PF_OPTS("Colors") "12";
 static const char d24[] PROGMEM = "PF Music heart" PF_OPTS("Sensitivity") "12v";
 static const char d25[] PROGMEM = "PF Glitch" PF_OPTS("How often") "12";
 static const char d26[] PROGMEM = "PF Chile" PF_OPTS("!") "12";
+// The studio show: Speed = play speed (middle = real time).
+static const char dStudio[] PROGMEM = "PF Studio show@Play speed;;;12v";
 #undef PF_OPTS
 
 }  // namespace pfwled
@@ -198,6 +340,8 @@ class PixelFoxUsermod : public Usermod {
       firstId_ = strip.addEffect(255, fns[i], data[i]);
       if (i == 0) autoShowId_ = firstId_;
     }
+    // After the 27 effects, so their WLED numbers stay the same.
+    studioId_ = strip.addEffect(255, mode_pf_studio, dStudio);
   }
 
   // After a new map the 2D grid can be bigger than the old segment, so part
@@ -241,6 +385,7 @@ class PixelFoxUsermod : public Usermod {
     top[F("textFrom")] = pfwled::textFrom;
     top[F("micOn")] = micOn_;
     top[F("autoShowFx")] = autoShowId_;  // read-only info for the app
+    top[F("studioFx")] = studioId_;      // read-only info for the app
   }
 
   bool readFromConfig(JsonObject& root) override {
@@ -283,4 +428,5 @@ class PixelFoxUsermod : public Usermod {
   bool micChecked_ = false;
   uint8_t firstId_ = 255;
   uint8_t autoShowId_ = 255;
+  uint8_t studioId_ = 255;
 };
