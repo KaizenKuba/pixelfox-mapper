@@ -142,6 +142,17 @@ class S {
     'total': {'en': 'Total', 'es': 'Total'},
     'emptyShow': {'en': 'No steps yet. Tap "Add step".', 'es': 'Aún no hay pasos. Toca "Agregar paso".'},
     'tooMany': {'en': 'Maximum 40 steps.', 'es': 'Máximo 40 pasos.'},
+    'templates': {'en': 'Ready-made shows', 'es': 'Shows listos'},
+    'tplPatrias': {'en': 'Fiestas Patrias (Chile)', 'es': 'Fiestas Patrias'},
+    'tplXmas': {'en': 'Christmas', 'es': 'Navidad'},
+    'tplNewYear': {'en': 'New Year', 'es': 'Año Nuevo'},
+    'tplHalloween': {'en': 'Halloween', 'es': 'Halloween'},
+    'tplLove': {'en': "Valentine's Day", 'es': 'San Valentín'},
+    'tplParty': {'en': 'Party (with music)', 'es': 'Fiesta (con música)'},
+    'tplOld': {
+      'en': 'These effects need firmware 0.7 or newer on the ESP32.',
+      'es': 'Estos efectos necesitan el firmware 0.7 o más nuevo en el ESP32.'
+    },
     'noCamera': {
       'en': 'Camera scan works on the phone app. Use the demo here.',
       'es': 'El escaneo con cámara funciona en el teléfono. Aquí usa el demo.'

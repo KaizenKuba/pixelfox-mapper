@@ -95,17 +95,36 @@ static uint16_t run(uint8_t fx) {
     audio.valid = true;
     audio.volume = *(float*)um->u_data[0] / 255.0f;
     memcpy(audio.bands, (uint8_t*)um->u_data[2], 16);
+    if (um->u_size > 3 && um->u_data[3]) audio.peak = *(uint8_t*)um->u_data[3] != 0;
   }
+  // Same options for every PF effect (sliders and checkboxes in WLED):
+  // Custom 1 = colour shift (middle = none), Custom 2 = size (middle = 1x),
+  // Custom 3 = zone (left = fox only, middle = all, right = text only),
+  // Check 1 = palette colours, Check 2 = mirror, Check 3 = reverse.
+  pixelfox::Options opt;
+  opt.hueShift = (SEGMENT.custom1 - 128) / 256.0f;
+  if (opt.hueShift < 0) opt.hueShift += 1;
+  opt.zone = SEGMENT.custom3 < 10 ? 1 : SEGMENT.custom3 > 21 ? 2 : 0;
+  layout.view(SEGMENT.check2, SEGMENT.check3, powf(2.0f, (SEGMENT.custom2 - 128) / 64.0f));
+  const bool usePalette = SEGMENT.check1;
+
   pixelfox::Frame frame;
-  pixelfox::prepare(fx, layout, *t, audio, frame);
+  pixelfox::prepare(fx, layout, *t, audio, frame, SEGMENT.intensity / 255.0f);
 
   const bool twoD = strip.isMatrix && SEGMENT.is2D();
   const int segW = twoD ? SEGMENT.virtualWidth() : SEGLEN;
   const int segH = twoD ? SEGMENT.virtualHeight() : 1;
   for (int i = 0; i < layout.n; i++) {
     if (!layout.has(i) || cellOf[i] == 0xFFFF) continue;
-    pixelfox::Rgb c = pixelfox::pixel(fx, layout, i, frame);
-    uint32_t col = RGBW32(pixelfox::toByte(c.r), pixelfox::toByte(c.g), pixelfox::toByte(c.b), 0);
+    pixelfox::Rgb c = pixelfox::render(fx, layout, i, frame, opt);
+    uint32_t col;
+    if (usePalette) {
+      float h, v;
+      pixelfox::hueValue(c, h, v);
+      col = SEGMENT.color_from_palette((uint8_t)(h * 255), false, true, 0, pixelfox::toByte(v));
+    } else {
+      col = RGBW32(pixelfox::toByte(c.r), pixelfox::toByte(c.g), pixelfox::toByte(c.b), 0);
+    }
     if (twoD) {
       int x = (int)(cellOf[i] % layoutW) - (int)SEGMENT.start;
       int y = (int)(cellOf[i] / layoutW) - (int)SEGMENT.startY;
@@ -121,25 +140,42 @@ static uint16_t run(uint8_t fx) {
 #define PF_MODE(n) static uint16_t mode_pf_##n() { return run(n); }
 PF_MODE(0) PF_MODE(1) PF_MODE(2) PF_MODE(3) PF_MODE(4) PF_MODE(5) PF_MODE(6) PF_MODE(7)
 PF_MODE(8) PF_MODE(9) PF_MODE(10) PF_MODE(11) PF_MODE(12) PF_MODE(13) PF_MODE(14) PF_MODE(15)
+PF_MODE(16) PF_MODE(17) PF_MODE(18) PF_MODE(19) PF_MODE(20) PF_MODE(21) PF_MODE(22) PF_MODE(23)
+PF_MODE(24) PF_MODE(25) PF_MODE(26)
 #undef PF_MODE
 
-// WLED effect metadata: name@sliders;colours;palette;flags (1 = 1D, 2 = 2D, v = sound).
-static const char d0[] PROGMEM = "PF Auto show@!;;;12";
-static const char d1[] PROGMEM = "PF Sweep@!;;;12";
-static const char d2[] PROGMEM = "PF Fire@!;;;12";
-static const char d3[] PROGMEM = "PF Shape chase@!;;;12";
-static const char d4[] PROGMEM = "PF Ripples@!;;;12";
-static const char d5[] PROGMEM = "PF Neon on@!;;;12";
-static const char d6[] PROGMEM = "PF Trace@!;;;12";
-static const char d7[] PROGMEM = "PF Plasma@!;;;12";
-static const char d8[] PROGMEM = "PF Radar@!;;;12";
-static const char d9[] PROGMEM = "PF Glitter@!;;;12";
-static const char d10[] PROGMEM = "PF Heartbeat@!;;;12";
-static const char d11[] PROGMEM = "PF Shockwave@!;;;12";
-static const char d12[] PROGMEM = "PF Aurora@!;;;12";
-static const char d13[] PROGMEM = "PF Typewriter@!;;;12";
-static const char d14[] PROGMEM = "PF Fox & text@!;;;12";
-static const char d15[] PROGMEM = "PF Sound shapes@!;;;12v";
+// WLED effect metadata: name@sliders;colours;palette;flags (1 = 1D, 2 = 2D,
+// v = sound). Every PF effect gets the same options (see run()), so the
+// installer can change size, mirror, direction, colours and zone of each.
+#define PF_OPTS(ix) "@!," ix ",Color shift,Size,Zone fox - all - text,Palette colors,Mirror,Reverse;;!;"
+static const char d0[] PROGMEM = "PF Auto show" PF_OPTS("!") "12";
+static const char d1[] PROGMEM = "PF Sweep" PF_OPTS("!") "12";
+static const char d2[] PROGMEM = "PF Fire" PF_OPTS("!") "12";
+static const char d3[] PROGMEM = "PF Shape chase" PF_OPTS("!") "12";
+static const char d4[] PROGMEM = "PF Ripples" PF_OPTS("!") "12";
+static const char d5[] PROGMEM = "PF Neon on" PF_OPTS("!") "12";
+static const char d6[] PROGMEM = "PF Trace" PF_OPTS("!") "12";
+static const char d7[] PROGMEM = "PF Plasma" PF_OPTS("!") "12";
+static const char d8[] PROGMEM = "PF Radar" PF_OPTS("!") "12";
+static const char d9[] PROGMEM = "PF Glitter" PF_OPTS("!") "12";
+static const char d10[] PROGMEM = "PF Heartbeat" PF_OPTS("!") "12";
+static const char d11[] PROGMEM = "PF Shockwave" PF_OPTS("!") "12";
+static const char d12[] PROGMEM = "PF Aurora" PF_OPTS("!") "12";
+static const char d13[] PROGMEM = "PF Typewriter" PF_OPTS("!") "12";
+static const char d14[] PROGMEM = "PF Fox & text" PF_OPTS("!") "12";
+static const char d15[] PROGMEM = "PF Sound shapes" PF_OPTS("Sensitivity") "12v";
+static const char d16[] PROGMEM = "PF Fox wink" PF_OPTS("!") "12";
+static const char d17[] PROGMEM = "PF Spell" PF_OPTS("!") "12";
+static const char d18[] PROGMEM = "PF Rain" PF_OPTS("Amount") "12";
+static const char d19[] PROGMEM = "PF Snow" PF_OPTS("Amount") "12";
+static const char d20[] PROGMEM = "PF Fireworks" PF_OPTS("Amount") "12";
+static const char d21[] PROGMEM = "PF Lightning" PF_OPTS("How often") "12";
+static const char d22[] PROGMEM = "PF Outline scan" PF_OPTS("!") "12";
+static const char d23[] PROGMEM = "PF Rainbow parts" PF_OPTS("Colors") "12";
+static const char d24[] PROGMEM = "PF Music heart" PF_OPTS("Sensitivity") "12v";
+static const char d25[] PROGMEM = "PF Glitch" PF_OPTS("How often") "12";
+static const char d26[] PROGMEM = "PF Chile" PF_OPTS("!") "12";
+#undef PF_OPTS
 
 }  // namespace pfwled
 
@@ -149,8 +185,12 @@ class PixelFoxUsermod : public Usermod {
     using namespace pfwled;
     uint16_t (*fns[])() = {mode_pf_0, mode_pf_1, mode_pf_2, mode_pf_3, mode_pf_4, mode_pf_5,
                            mode_pf_6, mode_pf_7, mode_pf_8, mode_pf_9, mode_pf_10, mode_pf_11,
-                           mode_pf_12, mode_pf_13, mode_pf_14, mode_pf_15};
-    const char* data[] = {d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15};
+                           mode_pf_12, mode_pf_13, mode_pf_14, mode_pf_15, mode_pf_16, mode_pf_17,
+                           mode_pf_18, mode_pf_19, mode_pf_20, mode_pf_21, mode_pf_22, mode_pf_23,
+                           mode_pf_24, mode_pf_25, mode_pf_26};
+    const char* data[] = {d0,  d1,  d2,  d3,  d4,  d5,  d6,  d7,  d8,  d9,  d10, d11, d12, d13,
+                          d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26};
+    static_assert(sizeof(data) / sizeof(data[0]) == pixelfox::FX_COUNT, "one entry per PF effect");
     for (int i = 0; i < pixelfox::FX_COUNT; i++) {
       firstId_ = strip.addEffect(255, fns[i], data[i]);
       if (i == 0) autoShowId_ = firstId_;
@@ -189,7 +229,7 @@ class PixelFoxUsermod : public Usermod {
     } else {
       m.add(F("level "));
       m.add((int)(*(float*)um->u_data[0] * 100.0f / 255.0f + 0.5f));
-      m.add(F("% (clap: it should jump)"));
+      m.add(F("% (press Refresh to update)"));
     }
   }
 

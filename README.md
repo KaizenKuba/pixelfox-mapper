@@ -108,3 +108,18 @@ presets: step i = preset 201+i, the looping playlist = preset 200 (set as
 boot preset), plus the editable copy in `/pfshow.json`. The board then
 plays the show alone, also after a power cut. Old steps from a longer show
 are deleted (`pdel`).
+
+## v0.7: 11 new PF effects, options for every PF effect, better sound
+
+- New effects (27 PF effects in total): Fox wink, Spell, Rain, Snow, Fireworks,
+  Lightning, Outline scan, Rainbow parts, Music heart, Glitch, Chile.
+  Preview: [docs/pf-effects-v0.7.mp4](docs/pf-effects-v0.7.mp4).
+- Same options on every PF effect (WLED sliders / checkboxes): Intensity
+  (amount, sensitivity), Color shift, Size, Zone (fox / all / text), Palette
+  colors, Mirror, Reverse. "Expand 1D FX" stays hidden: it is only for 1D
+  effects; PF effects already use the real 2D shape.
+- Sound: noise floor rises in ~45 s and never above 40 % of the recent peak,
+  so long loud music stays bright; whole sign glows with volume and flashes on
+  beats (bass onset + AudioReactive's peak flag).
+- App: "Ready-made shows" in the show editor (Fiestas Patrias, Christmas, New
+  Year, Halloween, Valentine's, Party with music).

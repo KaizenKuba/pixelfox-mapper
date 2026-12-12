@@ -100,6 +100,53 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
     return Show(steps: steps);
   }
 
+  /// Ready-made seasonal shows (names in both languages, steps by effect name).
+  static const _templates = <String, List<(String, double, int)>>{
+    'tplPatrias': [
+      ('PF Chile', 15, 1), ('PF Fireworks', 12, 7), ('PF Spell', 10, 0),
+      ('PF Chile', 15, 1), ('PF Fox wink', 8, 0),
+    ],
+    'tplXmas': [
+      ('PF Snow', 15, 7), ('PF Spell', 10, 1), ('PF Glitter', 10, 3),
+      ('PF Fox wink', 8, 0), ('PF Snow', 12, 7), ('PF Rainbow parts', 10, 1),
+    ],
+    'tplNewYear': [
+      ('PF Fireworks', 15, 7), ('PF Shockwave', 10, 2), ('PF Spell', 10, 2),
+      ('PF Glitter', 10, 7), ('PF Fireworks', 12, 7),
+    ],
+    'tplHalloween': [
+      ('PF Lightning', 12, 7), ('PF Glitch', 8, 6), ('PF Fire', 12, 0),
+      ('PF Fox wink', 8, 0), ('PF Lightning', 10, 7),
+    ],
+    'tplLove': [
+      ('PF Heartbeat', 12, 1), ('PF Spell', 10, 1), ('PF Rainbow parts', 8, 6),
+      ('PF Heartbeat', 12, 1),
+    ],
+    'tplParty': [
+      ('PF Music heart', 20, 1), ('PF Sound shapes', 30, 4), ('PF Glitch', 8, 6),
+      ('PF Sound shapes', 30, 4),
+    ],
+  };
+
+  void _useTemplate(String key) {
+    final fx = _fx ?? const <WledEffect>[];
+    final steps = <ShowStep>[];
+    for (final (name, sec, col) in _templates[key]!) {
+      final e = fx.where((x) => x.name == name).firstOrNull;
+      if (e != null) steps.add(ShowStep(fx: e.id, fxName: e.name, seconds: sec, color: _colors[col]));
+    }
+    if (steps.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(S.of('tplOld'))));
+      return;
+    }
+    setState(() {
+      _show.steps
+        ..clear()
+        ..addAll(steps);
+      _name.text = S.of(key);
+    });
+  }
+
   Future<void> _save() async {
     _show.name = _name.text.trim().isEmpty ? 'Pixel Fox show' : _name.text.trim();
     setState(() => _progress = 0);
@@ -189,7 +236,17 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
     final steps = _show.steps;
     final total = _show.totalSeconds;
     return Scaffold(
-      appBar: AppBar(title: Text(S.of('showTitle'))),
+      appBar: AppBar(title: Text(S.of('showTitle')), actions: [
+        PopupMenuButton<String>(
+          tooltip: S.of('templates'),
+          icon: const Icon(Icons.auto_awesome),
+          enabled: _progress == null,
+          onSelected: _useTemplate,
+          itemBuilder: (c) => [
+            for (final k in _templates.keys) PopupMenuItem(value: k, child: Text(S.of(k))),
+          ],
+        ),
+      ]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _progress == null ? _add : null,
         icon: const Icon(Icons.add),
