@@ -153,6 +153,11 @@ class S {
       'en': 'These effects need firmware 0.7 or newer on the ESP32.',
       'es': 'Estos efectos necesitan el firmware 0.7 o más nuevo en el ESP32.'
     },
+    'studio': {'en': 'Pixel Fox Studio (show designer)', 'es': 'Estudio Pixel Fox (diseñar shows)'},
+    'studioDemo': {
+      'en': 'Not connected: the studio opens with the demo fox. Connect first to use your sign.',
+      'es': 'Sin conexión: el estudio abre con el zorro demo. Conecta primero para usar tu letrero.'
+    },
     'noCamera': {
       'en': 'Camera scan works on the phone app. Use the demo here.',
       'es': 'El escaneo con cámara funciona en el teléfono. Aquí usa el demo.'

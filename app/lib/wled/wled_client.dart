@@ -135,6 +135,69 @@ class WledClient {
     if (r.statusCode != 200) throw Exception('Upload failed (${r.statusCode})');
   }
 
+  /// Uploads any file to the ESP32 file system.
+  Future<void> uploadFile(Uint8List bytes, String fileName,
+      {Duration timeout = const Duration(seconds: 60)}) async {
+    final req = http.MultipartRequest('POST', _u('/upload'))
+      ..files.add(http.MultipartFile.fromBytes('data', bytes, filename: fileName));
+    final r = await req.send().timeout(timeout);
+    if (r.statusCode != 200) throw Exception('Upload failed (${r.statusCode})');
+  }
+
+  /// A file from the ESP32 file system (null when it is not there).
+  Future<Uint8List?> file(String path) async {
+    final r = await http.get(_u(path)).timeout(const Duration(seconds: 20));
+    return r.statusCode == 200 ? r.bodyBytes : null;
+  }
+
+  /// Pixel Fox settings from the firmware (textFrom, studioFx, ...).
+  Future<Map<String, dynamic>> pixelFoxConfig() async {
+    final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    return ((j['um'] as Map?)?['PixelFox'] as Map?)?.cast<String, dynamic>() ?? const {};
+  }
+
+  /// Stores where the text starts (PixelFox:textFrom).
+  Future<void> setTextFrom(int led) async {
+    final r = await http
+        .post(_u('/json/cfg'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({
+              'um': {
+                'PixelFox': {'textFrom': led}
+              }
+            }))
+        .timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+  }
+
+  /// Studio preset: plays /pfstudio.bin, also after a power cut.
+  static const int studioPreset = 199;
+
+  /// Sends a studio show (/pfstudio.bin), stores it as the boot preset and
+  /// starts it. [fx] = WLED number of "PF Studio show".
+  Future<void> sendStudio(Uint8List show, int fx, {void Function(String)? onStep}) async {
+    release();
+    onStep?.call('upload');
+    await uploadFile(show, '/pfstudio.bin');
+    onStep?.call('preset');
+    // Another effect first, so the player starts again and reads the new file.
+    await _state({'on': true, 'seg': [{'id': 0, 'fx': 0}]});
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await _state({
+      'psave': studioPreset,
+      'n': 'Pixel Fox Studio',
+      'o': true,
+      'on': true,
+      'seg': [
+        {'id': 0, 'fx': fx, 'sx': 128}
+      ],
+      'bootps': studioPreset,
+    });
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    await _state({'ps': studioPreset});
+  }
+
   /// Turns the strip into one W x H matrix panel so 2D effects use the map.
   Future<void> setMatrix(int width, int height) async {
     final body = jsonEncode({

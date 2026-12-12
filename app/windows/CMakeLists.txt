@@ -52,6 +52,15 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 # Application build; see runner/CMakeLists.txt.
 add_subdirectory("runner")
 
+# Pixel Fox effects + Studio show player (the same C++ as on the ESP32),
+# used by the PC studio preview through Dart FFI.
+set(PF_FIRMWARE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../firmware")
+add_library(pf_engine SHARED "${PF_FIRMWARE_DIR}/preview/pf_engine.cpp")
+target_include_directories(pf_engine PRIVATE "${PF_FIRMWARE_DIR}/usermod_pixelfox")
+target_compile_features(pf_engine PRIVATE cxx_std_17)
+target_compile_definitions(pf_engine PRIVATE _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
+add_dependencies(${BINARY_NAME} pf_engine)
+
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
@@ -79,6 +88,9 @@ install(FILES "${FLUTTER_ICU_DATA_FILE}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}
   COMPONENT Runtime)
 
 install(FILES "${FLUTTER_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+  COMPONENT Runtime)
+
+install(TARGETS pf_engine RUNTIME DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
 
 if(PLUGIN_BUNDLED_LIBRARIES)

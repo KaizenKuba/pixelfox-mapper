@@ -142,3 +142,23 @@ to the new names).
 - App: removed the old phone-streamed "Pixel Fox effects" screen (effects run
   on the ESP32 now); "Effects (PF + WLED)" is the main effects button.
 - Spanish user manual: [docs/MANUAL-ES.md](docs/MANUAL-ES.md).
+
+## v0.9: Estudio Pixel Fox (PC show designer, Bekonix style)
+- Windows app → **Estudio Pixel Fox**: side palette of all PF effects drawn as
+  colour strips, plain colours/gradients and the installer's own pictures
+  (PNG/BMP/JPG/GIF), dragged onto a multi-track timeline (default tracks:
+  Text, Logo, Whole sign; upper tracks are drawn on top). Move clips (also to
+  another track), stretch their edges, snap to edges/playhead, fades, speed,
+  amount, size, colour shift, mirror/reverse, own colours A→B, "add light"
+  (see-through) layers, undo/redo, projects saved as `.pfstudio` files.
+- Live preview uses the **same C++ code as the ESP32** (`firmware/preview/pf_engine.cpp`
+  → `pf_engine.dll`, Dart FFI in `core/lib/engine.dart`), on the scan photo
+  of the sign when there is one, with simulated test music; optional live
+  view on the real sign (DDP).
+- Pictures: each row = one LED in strip order, each column = a moment
+  (resized automatically), or "picture over the sign" (scrolls left to right).
+- "Send to sign" uploads `/pfstudio.bin` (format in
+  `firmware/usermod_pixelfox/pixelfox_show.h`), stores preset 199 as boot
+  preset, and the new effect **PF Studio show** plays it on its own.
+- The phone app now also stores the scan photo (`/pfphoto.jpg` + `/pfphoto.json`)
+  when it sends the map, for the studio preview.

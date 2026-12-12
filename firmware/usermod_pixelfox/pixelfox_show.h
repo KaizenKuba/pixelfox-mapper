@@ -1,0 +1,265 @@
+// Pixel Fox Studio shows: a timeline of clips (PF effects, pictures,
+// plain colours) on several tracks, played by the ESP32 on its own.
+//
+// Pure C++ (no WLED, no Arduino), so the same code runs on the ESP32
+// (usermod "PF Studio show") and in the PC studio preview (pf_engine,
+// through Dart FFI). What the installer sees on the PC is what the sign
+// plays.
+//
+// File /pfstudio.bin (little endian):
+//   header 16 bytes: "PFS1", u16 version, u16 clips, u16 images, u16 0,
+//                    u32 show length in ms
+//   clips:  32 bytes each (ShowClip below), sorted by track
+//   images: 12 bytes each: u16 width (columns), u16 height (rows),
+//           u8 mode (0 = rows are LEDs / columns are time,
+//                    1 = picture over the sign, scrolling left to right),
+//           u8 0, u16 0, u32 offset of the pixels in the file
+//   pixels: column by column, each column = height x RGB
+//
+// Copyright (c) 2026 Quba Laser Lab. EUPL-1.2 (same as WLED).
+#pragma once
+
+#include "pixelfox_fx.h"
+
+namespace pixelfox {
+
+static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
+static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 32;
+
+enum ClipKind : uint8_t { CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2 };
+
+enum ClipFlag : uint8_t {
+  CF_MIRROR = 1,
+  CF_REVERSE = 2,
+  CF_TINT = 4,    // recolour the effect with colour A -> B
+  CF_ADD = 8,     // light up on top of the tracks below (black = see-through)
+};
+
+struct ShowClip {
+  uint32_t start = 0, dur = 1000;  // ms
+  uint8_t track = 0;               // higher tracks are drawn on top
+  uint8_t zone = 0;                // 0 = whole sign, 1 = logo, 2 = text
+  uint8_t kind = CLIP_EFFECT;
+  uint8_t fx = 0;                  // PF effect number (kind effect)
+  uint8_t speed = 128, amount = 128, hue = 0, size = 128;
+  uint8_t flags = 0;
+  uint8_t fadeIn = 0, fadeOut = 0; // tenths of a second
+  uint8_t bright = 255;
+  uint8_t colA[3] = {255, 255, 255}, colB[3] = {0, 0, 0};
+  uint16_t image = 0;
+  uint8_t repeat = 1;              // picture: times it runs during the clip
+};
+
+struct ShowImage {
+  uint16_t w = 0, h = 0;
+  uint8_t mode = 0;
+  uint32_t offset = 0;
+};
+
+static inline uint16_t rd16(const uint8_t* p) { return p[0] | (p[1] << 8); }
+static inline uint32_t rd32(const uint8_t* p) {
+  return p[0] | (p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+// Reads the header (16 bytes); false when it is not a show file.
+static inline bool showHeader(const uint8_t* p, int len, int& clips, int& images, uint32_t& lengthMs) {
+  if (len < SHOW_HEADER || memcmp(p, "PFS1", 4) != 0 || rd16(p + 4) != 1) return false;
+  clips = rd16(p + 6);
+  images = rd16(p + 8);
+  lengthMs = rd32(p + 12);
+  return clips <= SHOW_MAX_CLIPS && images <= SHOW_MAX_IMAGES;
+}
+
+static inline void showClip(const uint8_t* p, ShowClip& c) {
+  c.start = rd32(p);
+  c.dur = rd32(p + 4);
+  c.track = p[8];
+  c.zone = p[9];
+  c.kind = p[10];
+  c.fx = p[11];
+  c.speed = p[12];
+  c.amount = p[13];
+  c.hue = p[14];
+  c.size = p[15];
+  c.flags = p[16];
+  c.fadeIn = p[17];
+  c.fadeOut = p[18];
+  c.bright = p[19];
+  memcpy(c.colA, p + 20, 3);
+  memcpy(c.colB, p + 23, 3);
+  c.image = rd16(p + 26);
+  c.repeat = p[28] ? p[28] : 1;
+}
+
+static inline void showImage(const uint8_t* p, ShowImage& m) {
+  m.w = rd16(p);
+  m.h = rd16(p + 2);
+  m.mode = p[4];
+  m.offset = rd32(p + 8);
+}
+
+// Gives the pixels of one column of a picture (h x RGB), or nullptr.
+typedef const uint8_t* (*ImageColumnFn)(void* ctx, int image, int column);
+
+// Plays a show on a layout. Owns small per-LED helper arrays.
+struct ShowPlayer {
+  const ShowClip* clips = nullptr;
+  int clipCount = 0;
+  const ShowImage* images = nullptr;
+  int imageCount = 0;
+  uint32_t length = 0;
+  ImageColumnFn column = nullptr;
+  void* ctx = nullptr;
+
+  // LED number inside its zone (strip order), for pictures as "rows = LEDs".
+  int n = 0;
+  int16_t* rankAll = nullptr;
+  int16_t* rankZone = nullptr;
+  int zoneCount[3] = {0, 0, 0};  // all, logo, text
+
+  ~ShowPlayer() { freeRanks(); }
+
+  void freeRanks() {
+    free(rankAll); free(rankZone);
+    rankAll = rankZone = nullptr;
+    n = 0;
+  }
+
+  void prepareLayout(const Layout& L) {
+    freeRanks();
+    if (!L.n) return;
+    rankAll = (int16_t*)malloc(sizeof(int16_t) * L.n);
+    rankZone = (int16_t*)malloc(sizeof(int16_t) * L.n);
+    if (!rankAll || !rankZone) { freeRanks(); return; }
+    n = L.n;
+    zoneCount[0] = zoneCount[1] = zoneCount[2] = 0;
+    for (int i = 0; i < n; i++) {
+      if (!L.has(i)) { rankAll[i] = rankZone[i] = -1; continue; }
+      rankAll[i] = zoneCount[0]++;
+      int z = L.zone[i] ? 2 : 1;
+      rankZone[i] = zoneCount[z]++;
+    }
+  }
+
+  static bool inZone(const Layout& L, int i, uint8_t zone) {
+    if (!L.has(i)) return false;
+    if (zone == 1) return L.zone[i] == 0;
+    if (zone == 2) return L.zone[i] == 1;
+    return true;
+  }
+
+  static Rgb tint(const Rgb& c, const ShowClip& k) {
+    float h, v;
+    hueValue(c, h, v);
+    float m = h < 0.5f ? h * 2 : 2 - h * 2;  // A -> B -> A around the wheel
+    Rgb a = {k.colA[0] / 255.0f, k.colA[1] / 255.0f, k.colA[2] / 255.0f};
+    Rgb b = {k.colB[0] / 255.0f, k.colB[1] / 255.0f, k.colB[2] / 255.0f};
+    Rgb t = mix(a, b, m);
+    return {t.r * v, t.g * v, t.b * v};
+  }
+
+  // Strength of a clip at a time inside it (fades).
+  static float fade(const ShowClip& k, uint32_t local) {
+    float a = 1;
+    float in = k.fadeIn * 100.0f, out = k.fadeOut * 100.0f;
+    if (in > 0 && local < in) a = fminf(a, local / in);
+    if (out > 0 && local + out > k.dur) a = fminf(a, (k.dur - local) / out);
+    return clamp01(a);
+  }
+
+  // Renders time tMs (already inside 0..length) into out[n] (0..1 colours).
+  void render(Layout& L, uint32_t tMs, const Audio& audio, Rgb* out) {
+    if (n != L.n) prepareLayout(L);
+    for (int i = 0; i < L.n; i++) out[i] = {0, 0, 0};
+    if (!n) return;
+    for (int c = 0; c < clipCount; c++) {
+      const ShowClip& k = clips[c];
+      if (tMs < k.start || tMs >= k.start + k.dur) continue;
+      uint32_t local = tMs - k.start;
+      float alpha = fade(k, local) * (k.bright / 255.0f);
+      if (alpha <= 0.002f) continue;
+      const bool add = k.flags & CF_ADD;
+      if (k.kind == CLIP_EFFECT) {
+        if (k.fx >= FX_COUNT) continue;
+        L.view(k.flags & CF_MIRROR, k.flags & CF_REVERSE, powf(2.0f, (k.size - 128) / 64.0f));
+        float t = local / 1000.0f * (0.1f + k.speed / 128.0f);
+        Frame f;
+        prepare(k.fx, L, t, audio, f, k.amount / 255.0f);
+        float shift = k.hue / 256.0f;
+        for (int i = 0; i < L.n; i++) {
+          if (!inZone(L, i, k.zone)) continue;
+          Rgb p = shiftHue(pixel(k.fx, L, i, f), shift);
+          if (k.flags & CF_TINT) p = tint(p, k);
+          put(out[i], p, alpha, add);
+        }
+      } else if (k.kind == CLIP_COLOR) {
+        Rgb a = {k.colA[0] / 255.0f, k.colA[1] / 255.0f, k.colA[2] / 255.0f};
+        Rgb b = {k.colB[0] / 255.0f, k.colB[1] / 255.0f, k.colB[2] / 255.0f};
+        bool grad = (k.flags & CF_TINT) != 0;  // gradient left -> right
+        for (int i = 0; i < L.n; i++) {
+          if (!inZone(L, i, k.zone)) continue;
+          Rgb p = grad ? mix(a, b, clamp01(L.bx[i])) : a;
+          put(out[i], p, alpha, add);
+        }
+      } else if (k.kind == CLIP_IMAGE) {
+        if (k.image >= imageCount || !column) continue;
+        const ShowImage& m = images[k.image];
+        if (!m.w || !m.h) continue;
+        float prog = (float)local / k.dur * k.repeat;
+        prog -= floorf(prog);
+        if (k.flags & CF_REVERSE) prog = 1 - prog;
+        if (m.mode == 0) {
+          int col = (int)(prog * m.w);
+          if (col >= m.w) col = m.w - 1;
+          const uint8_t* px = column(ctx, k.image, col);
+          if (!px) continue;
+          int count = zoneCount[k.zone];
+          if (!count) continue;
+          for (int i = 0; i < L.n; i++) {
+            if (!inZone(L, i, k.zone)) continue;
+            int r = k.zone ? rankZone[i] : rankAll[i];
+            int row = (int)((long)r * m.h / count);
+            if (row >= m.h) row = m.h - 1;
+            const uint8_t* q = px + row * 3;
+            put(out[i], {q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, alpha, add);
+          }
+        } else {
+          // Picture over the sign: its height fills the zone, and a wide
+          // picture scrolls through it during the clip.
+          int z = k.zone == 2 ? 1 : 0;
+          float top = k.zone ? L.zoneTop[z] : 0, bottom = k.zone ? L.zoneBottom[z] : L.aspect;
+          float left = k.zone ? L.zoneLeft[z] : 0, right = k.zone ? L.zoneRight[z] : 1;
+          float hgt = fmaxf(bottom - top, 1e-3f), wid = fmaxf(right - left, 1e-3f);
+          float visible = m.h * wid / hgt;  // picture columns that fit
+          float off = fmaxf(0.0f, m.w - visible) * prog;
+          for (int i = 0; i < L.n; i++) {
+            if (!inZone(L, i, k.zone)) continue;
+            float u = (L.bx[i] - left) / wid, v = (L.by[i] - top) / hgt;
+            int col = (int)(off + u * fminf(visible, (float)m.w));
+            int row = (int)(v * m.h);
+            col = col < 0 ? 0 : col >= m.w ? m.w - 1 : col;
+            row = row < 0 ? 0 : row >= m.h ? m.h - 1 : row;
+            const uint8_t* px = column(ctx, k.image, col);
+            if (!px) continue;
+            const uint8_t* q = px + row * 3;
+            put(out[i], {q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, alpha, add);
+          }
+        }
+      }
+    }
+    L.view(false, false, 1);
+  }
+
+ private:
+  static void put(Rgb& o, const Rgb& p, float alpha, bool add) {
+    if (add) {
+      o.r = fminf(1.0f, o.r + p.r * alpha);
+      o.g = fminf(1.0f, o.g + p.g * alpha);
+      o.b = fminf(1.0f, o.b + p.b * alpha);
+    } else {
+      o = mix(o, p, alpha);
+    }
+  }
+};
+
+}  // namespace pixelfox
