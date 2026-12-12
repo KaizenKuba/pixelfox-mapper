@@ -176,8 +176,12 @@ class StudioImage {
   int get width => pixels.width;
   int get height => pixels.height;
 
+  final Map<String, Uint8List> _columns = {};
+
   /// Resized copy, as RGB columns one after another (the file layout).
-  Uint8List columns(int w, int h) {
+  Uint8List columns(int w, int h) => _columns.putIfAbsent('${w}x$h', () => _makeColumns(w, h));
+
+  Uint8List _makeColumns(int w, int h) {
     final r = (w == width && h == height)
         ? pixels
         : img.copyResize(pixels, width: w, height: h, interpolation: img.Interpolation.average);
@@ -194,8 +198,12 @@ class StudioImage {
     return out;
   }
 
-  Map<String, dynamic> toJson() =>
-      {'id': id, 'name': name, 'png': base64Encode(img.encodePng(pixels))};
+  Uint8List? _png;
+
+  /// The picture as PNG (for the project file and the screen).
+  Uint8List png() => _png ??= img.encodePng(pixels);
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'png': base64Encode(png())};
 
   static StudioImage? fromJson(Map<String, dynamic> j) =>
       decode('${j['id']}', '${j['name'] ?? ''}', base64Decode('${j['png']}'));
@@ -402,4 +410,52 @@ class StudioProject {
     }
     return b.toBytes();
   }
+}
+
+/// Photo of the sign for the studio preview, made on the phone after the
+/// scan: the camera photo turned like the map ([quarterTurns], [mirror]),
+/// at most [maxSide] pixels, as JPEG, plus the LED spots on it as JSON
+/// ({"w", "h", "leds": [[x, y] | null, ...]}). Stored on the board as
+/// /pfphoto.jpg and /pfphoto.json, so the PC studio finds it.
+(Uint8List, String) signPhoto(int width, int height, Uint8List gray, Map<int, math.Point<num>> spots,
+    int ledCount, {int quarterTurns = 0, bool mirror = false, int maxSide = 900}) {
+  final q = quarterTurns % 4;
+  final s = math.min(1.0, maxSide / math.max(width, height));
+  final sw = math.max(1, (width * s).round()), sh = math.max(1, (height * s).round());
+  final ow = q.isOdd ? sh : sw, oh = q.isOdd ? sw : sh;
+  (double, double) turn(double x, double y, double w, double h) {
+    if (mirror) x = w - 1 - x;
+    return switch (q) {
+      1 => (h - 1 - y, x),
+      2 => (w - 1 - x, h - 1 - y),
+      3 => (y, w - 1 - x),
+      _ => (x, y),
+    };
+  }
+
+  final out = img.Image(width: ow, height: oh, numChannels: 3);
+  for (var y = 0; y < sh; y++) {
+    for (var x = 0; x < sw; x++) {
+      final gx = math.min(width - 1, (x / s).floor()), gy = math.min(height - 1, (y / s).floor());
+      final v = gray[gy * width + gx];
+      final (nx, ny) = turn(x.toDouble(), y.toDouble(), sw.toDouble(), sh.toDouble());
+      out.setPixelRgb(nx.round(), ny.round(), v, v, v);
+    }
+  }
+  final leds = List<List<double>?>.filled(ledCount, null);
+  spots.forEach((i, p) {
+    if (i < 0 || i >= ledCount) return;
+    final (nx, ny) = turn(p.x * s, p.y * s, sw.toDouble(), sh.toDouble());
+    leds[i] = [double.parse(nx.toStringAsFixed(1)), double.parse(ny.toStringAsFixed(1))];
+  });
+  return (img.encodeJpg(out, quality: 80), jsonEncode({'w': ow, 'h': oh, 'leds': leds}));
+}
+
+/// Reads /pfphoto.json back: the LED spots on the photo.
+List<math.Point<double>?> signPhotoLeds(String json) {
+  final j = jsonDecode(json) as Map<String, dynamic>;
+  return [
+    for (final v in j['leds'] as List)
+      v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble())
+  ];
 }

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -45,6 +46,19 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
     try {
       await widget.wled!.uploadLedmap(m.toWledJson());
       await widget.wled!.setMatrix(m.width, m.height);
+      // Photo of the sign with the LED spots, for the PC studio preview.
+      try {
+        final ph = widget.fullPhoto;
+        final (jpg, spots) = signPhoto(
+            ph.width, ph.height, ph.data,
+            {for (final e in r.found.entries) e.key: math.Point(e.value.x, e.value.y)},
+            r.ledCount,
+            quarterTurns: _turns, mirror: _mirror);
+        await widget.wled!.uploadFile(jpg, '/pfphoto.jpg');
+        await widget.wled!.uploadFile(Uint8List.fromList(utf8.encode(spots)), '/pfphoto.json');
+      } catch (_) {
+        // The studio still works without the photo.
+      }
       await widget.wled!.reboot();
       msg.showSnackBar(SnackBar(content: Text(S.of('sent'))));
       // When the board is back, stretch the segment over the new grid.

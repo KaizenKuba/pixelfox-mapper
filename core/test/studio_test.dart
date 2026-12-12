@@ -108,4 +108,16 @@ void main() {
     final bin = p.encode();
     expect(ByteData.sublistView(bin).getUint16(6, Endian.little), 0);
   });
+
+  test('sign photo turns like the map', () {
+    // 4 x 2 photo, LED 0 at the top-left bright pixel.
+    final gray = Uint8List.fromList([255, 0, 0, 0, 0, 0, 0, 0]);
+    final (jpg, json) = signPhoto(4, 2, gray, {0: const math.Point(0, 0)}, 2, quarterTurns: 1);
+    final back = img.decodeJpg(jpg)!;
+    expect([back.width, back.height], [2, 4]);
+    final leds = signPhotoLeds(json);
+    expect(leds[0], const math.Point(1.0, 0.0)); // clockwise: top-left -> top-right
+    expect(leds[1], isNull);
+    expect(back.getPixel(1, 0).r, greaterThan(150));
+  });
 }

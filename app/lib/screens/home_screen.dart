@@ -9,6 +9,7 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../scan/rig.dart';
 import '../strings.dart';
+import '../studio/studio_screen.dart';
 import '../wled/wled_client.dart';
 import 'effects_screen.dart';
 import 'scan_screen.dart';
@@ -207,6 +208,20 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             label: Text(S.of('scan')),
             onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
           ),
+          if (!_cameraPlatform) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              icon: const Icon(Icons.movie_edit),
+              label: Text(S.of('studio')),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => StudioScreen(wled: _wled))),
+            ),
+            if (_wled == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(S.of('studioDemo'), style: t.bodySmall),
+              ),
+          ],
           if (_wled != null) ...[
             const SizedBox(height: 10),
             FilledButton.tonalIcon(

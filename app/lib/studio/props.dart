@@ -1,0 +1,165 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:pixelfox_core/pixelfox_core.dart';
+
+import 'studio_common.dart';
+
+/// Settings of the selected clip.
+class ClipPanel extends StatelessWidget {
+  final StudioProject project;
+  final StudioClip clip;
+
+  /// While a slider moves (no undo step yet).
+  final VoidCallback onChanged;
+
+  /// When a change is finished (one undo step).
+  final VoidCallback onCommit;
+  final VoidCallback onDelete;
+  final VoidCallback onDuplicate;
+
+  const ClipPanel({
+    super.key,
+    required this.project,
+    required this.clip,
+    required this.onChanged,
+    required this.onCommit,
+    required this.onDelete,
+    required this.onDuplicate,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = clip;
+    final t = Theme.of(context).textTheme;
+    final title = switch (c.kind) {
+      ClipKind.effect => effectLabel(c.name),
+      ClipKind.image => project.image(c.imageId)?.name ?? tr('Imagen', 'Picture'),
+      ClipKind.color => tr('Color fijo', 'Plain colour'),
+    };
+
+    Widget slider(String label, int value, int max, void Function(int) set,
+        {String Function(int)? show, int min = 0}) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 2),
+        child: Row(children: [
+          SizedBox(width: 92, child: Text(label, style: t.bodySmall)),
+          Expanded(
+            child: Slider(
+              value: value.clamp(min, max).toDouble(),
+              min: min.toDouble(),
+              max: max.toDouble(),
+              onChanged: (v) {
+                set(v.round());
+                onChanged();
+              },
+              onChangeEnd: (_) => onCommit(),
+            ),
+          ),
+          SizedBox(
+              width: 42,
+              child: Text(show?.call(value) ?? '$value', textAlign: TextAlign.right, style: t.bodySmall)),
+        ]),
+      );
+    }
+
+    Widget toggle(String label, bool value, void Function(bool) set, {String? hint}) => SwitchListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(label),
+          subtitle: hint == null ? null : Text(hint, style: t.bodySmall),
+          value: value,
+          onChanged: (v) {
+            set(v);
+            onCommit();
+          },
+        );
+
+    Widget colorButton(String label, int value, void Function(int) set) => Expanded(
+          child: OutlinedButton.icon(
+            icon: Container(
+                width: 18,
+                height: 18,
+                decoration: BoxDecoration(color: Color(value), borderRadius: BorderRadius.circular(4))),
+            label: Text(label),
+            onPressed: () async {
+              final v = await pickColor(context, value);
+              if (v != null) {
+                set(v);
+                onCommit();
+              }
+            },
+          ),
+        );
+
+    String pct(int v) => '${(v * 100 / 255).round()}%';
+    String secs(int ms) => '${seconds(ms)} s';
+
+    return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
+      Text(title, style: t.titleMedium),
+      Text('${tr('Pista', 'Track')}: ${project.tracks[c.track].name} · ${zoneLabel(project.tracks[c.track].zone)}',
+          style: t.bodySmall),
+      const SizedBox(height: 8),
+      slider(tr('Inicio', 'Start'), c.startMs ~/ 100, 6000, (v) => c.startMs = v * 100,
+          show: (v) => '${seconds(v * 100)} s'),
+      slider(tr('Duración', 'Length'), c.durMs ~/ 100, 1200, (v) => c.durMs = v * 100,
+          min: 2, show: (v) => '${seconds(v * 100)} s'),
+      slider(tr('Aparecer', 'Fade in'), c.fadeInMs, 5000, (v) => c.fadeInMs = (v / 100).round() * 100,
+          show: secs),
+      slider(tr('Desaparecer', 'Fade out'), c.fadeOutMs, 5000, (v) => c.fadeOutMs = (v / 100).round() * 100,
+          show: secs),
+      slider(tr('Brillo', 'Brightness'), c.bright, 255, (v) => c.bright = v, show: pct),
+      if (c.kind == ClipKind.effect) ...[
+        const Divider(),
+        slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v),
+        slider(isSoundEffect(c.name) ? tr('Sensibilidad', 'Sensitivity') : tr('Cantidad', 'Amount'),
+            c.amount, 255, (v) => c.amount = v),
+        slider(tr('Tamaño', 'Size'), c.size, 255, (v) => c.size = v),
+        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
+        toggle(tr('Espejo', 'Mirror'), c.mirror, (v) => c.mirror = v),
+        toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+        toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
+            hint: tr('Pinta el efecto con los colores A y B', 'Paint the effect with colours A and B')),
+        if (c.tint)
+          Row(children: [
+            colorButton('A', c.colorA, (v) => c.colorA = v),
+            const SizedBox(width: 8),
+            colorButton('B', c.colorB, (v) => c.colorB = v),
+          ]),
+      ],
+      if (c.kind == ClipKind.color) ...[
+        const Divider(),
+        Row(children: [
+          colorButton('A', c.colorA, (v) => c.colorA = v),
+          if (c.tint) ...[const SizedBox(width: 8), colorButton('B', c.colorB, (v) => c.colorB = v)],
+        ]),
+        toggle(tr('Degradado A → B', 'Gradient A → B'), c.tint, (v) => c.tint = v,
+            hint: tr('De izquierda a derecha', 'Left to right')),
+      ],
+      if (c.kind == ClipKind.image) ...[
+        const Divider(),
+        toggle(tr('Imagen sobre el letrero', 'Picture over the sign'), c.overSign, (v) => c.overSign = v,
+            hint: c.overSign
+                ? tr('La imagen se ve encima del letrero y avanza de izquierda a derecha',
+                    'The picture lies over the sign and scrolls left to right')
+                : tr('Cada fila = un LED (orden de la cinta), cada columna = un momento',
+                    'Each row = one LED (strip order), each column = a moment')),
+        slider(tr('Repetir', 'Repeat'), c.repeat, 20, (v) => c.repeat = v, min: 1, show: (v) => '${v}x'),
+        toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+      ],
+      const Divider(),
+      toggle(tr('Sumar luz (transparente)', 'Add light (see-through)'), c.add, (v) => c.add = v,
+          hint: tr('Las partes negras dejan ver las pistas de abajo', 'Black parts show the tracks below')),
+      const SizedBox(height: 8),
+      Row(children: [
+        Expanded(
+            child: OutlinedButton.icon(
+                onPressed: onDuplicate, icon: const Icon(Icons.copy, size: 18), label: Text(tr('Duplicar', 'Duplicate')))),
+        const SizedBox(width: 8),
+        Expanded(
+            child: OutlinedButton.icon(
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                label: Text(tr('Borrar', 'Delete')))),
+      ]),
+    ]);
+  }
+}

@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.8)
+# Manual de Pixel Fox (versión 0.9)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -119,6 +119,20 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 4. Arrastra los pasos para cambiar el orden. Menú de cada paso: duplicar o borrar. Máximo 40 pasos.
 5. **Iniciar al encender**: el show arranca solo cuando se enciende el letrero.
 6. **Guardar en el letrero y reproducir**: el show queda guardado en el ESP32 y se repite, también después de un corte de luz. El teléfono ya no hace falta.
+
+## 7b. Estudio Pixel Fox (en el PC, como Bekonix)
+
+1. **Firmware 0.9** en el ESP32 (trae el efecto nuevo *PF Studio show*).
+2. En el teléfono, escanea el letrero y pulsa **Enviar mapa al letrero**: ahora también guarda una foto del letrero para el PC.
+3. En el PC (Windows): descomprime `pixelfox-mapper-0.9.0-windows.zip`, abre `pixelfox_mapper.exe`, conéctate al Wi-Fi del letrero, escribe la dirección (4.3.2.1) y pulsa **Conectar**, luego **Estudio Pixel Fox**. Sin conexión abre con el zorro demo.
+4. **Izquierda**: efectos (cada uno dibujado como una tira de colores), colores y **Mis imágenes** (botón *Importar imagen*: PNG, BMP, JPG o GIF).
+5. **Arrastra** un efecto, color o imagen a una **pista**: *Texto*, *Logo* o *Todo el letrero*. Las pistas de arriba se ven encima de las de abajo. Toca el nombre de una pista para renombrarla, cambiar su zona o agregar / borrar pistas. El ojo oculta una pista.
+6. **Mueve** un bloque con el ratón (también a otra pista) y **estira sus bordes** para cambiar la duración. Se pega a los bordes de otros bloques.
+7. Haz **clic** en un bloque: a la derecha cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
+8. **Imágenes**: cada fila = un LED en el orden de la cinta, cada columna = un momento; el programa ajusta el tamaño. Con *Imagen sobre el letrero* la imagen se ve encima del letrero y avanza de izquierda a derecha (ideal para un banner ancho).
+9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Música de prueba* simula música para ver los efectos con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
+10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
+11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
 
 ## 8. Micrófono (efectos con música)
 

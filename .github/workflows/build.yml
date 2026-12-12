@@ -45,7 +45,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Effects compile on PC (fast check)
-        run: g++ -O2 -Wall -Werror -std=c++17 -I firmware/usermod_pixelfox firmware/preview/preview.cpp -o pf-preview
+        run: |
+          g++ -O2 -Wall -Werror -std=c++17 -I firmware/usermod_pixelfox firmware/preview/preview.cpp -o pf-preview
+          g++ -O2 -Wall -Werror -shared -fPIC -std=c++17 -I firmware/usermod_pixelfox firmware/preview/pf_engine.cpp -o libpf_engine.so
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - uses: actions/setup-node@v4
@@ -95,5 +97,5 @@ jobs:
 
           - Android (any phone): pixelfox-mapper-*-android.apk
           - Android, smaller file (most modern phones, e.g. Samsung A34): pixelfox-mapper-*-android-arm64-small.apk
-          - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe (demo mode; the camera scan runs on the phone)
+          - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe: Estudio Pixel Fox (show designer) + demo (the camera scan runs on the phone)
           - ESP32 firmware (WLED 0.15 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin, install in WLED: Config > Security & Updates > Manual OTA update"
