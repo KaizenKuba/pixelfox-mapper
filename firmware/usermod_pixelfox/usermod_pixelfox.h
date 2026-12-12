@@ -11,6 +11,7 @@
 
 #include "wled.h"
 #include "pixelfox_show.h"
+#include "pixelfox_mic.h"
 
 namespace pfwled {
 
@@ -342,12 +343,14 @@ class PixelFoxUsermod : public Usermod {
     }
     // After the 27 effects, so their WLED numbers stay the same.
     studioId_ = strip.addEffect(255, mode_pf_studio, dStudio);
+    pfmic::begin();  // live microphone page /pfmic
   }
 
   // After a new map the 2D grid can be bigger than the old segment, so part
   // of the sign (e.g. the text at the bottom) stays frozen in every effect.
   // With a single segment, keep it covering the whole grid.
   void loop() override {
+    pfmic::loop();
     if (millis() - lastCheck_ < 3000 || realtimeMode) return;
     lastCheck_ = millis();
     ensureMicOn();
@@ -376,7 +379,7 @@ class PixelFoxUsermod : public Usermod {
     } else {
       m.add(F("level "));
       m.add((int)(*(float*)um->u_data[0] * 100.0f / 255.0f + 0.5f));
-      m.add(F("% (press Refresh to update)"));
+      m.add(F("% - live graph: open /pfmic"));
       // What the PF sound effects make of it, so a "sign stays dark with
       // music" report shows at once whether the sound gets through.
       JsonArray e = user.createNestedArray(F("Pixel Fox sound in effects"));
