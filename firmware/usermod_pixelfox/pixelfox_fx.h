@@ -270,11 +270,25 @@ struct Audio {
   uint8_t bands[16] = {0};
 };
 
-// Automatic gain for the sound effects: a quiet microphone (or music far
-// away) still drives the whole effect. Follows the loudest recent sound and
-// slowly forgets it (about 5 s), so loud and quiet rooms both work.
+// Sound levels for the sound effects, per band (and the volume):
+// - "floor" follows the background noise (drops fast, rises slowly), so a
+//   quiet room, a fan or the mic's own hiss stays dark;
+// - "peak" follows the loudest recent sound and slowly forgets it, so quiet
+//   and loud music both use the whole brightness range, and the treble
+//   bands (the letters on the right) react as much as the bass.
+// Only sound clearly above the noise floor lights the sign.
+struct SoundLevel {
+  float floor = 0.05f, peak = 0.3f;
+  float step(float x, float dt) {
+    if (x < floor) floor += (x - floor) * fminf(1.0f, dt / 0.3f);   // fall in ~0.3 s
+    else floor += (x - floor) * fminf(1.0f, dt / 10.0f);            // rise in ~10 s
+    peak = fmaxf(x, peak * expf(-dt / 6.0f));
+    float range = fmaxf(peak - floor, 0.10f);                         // never blow up noise
+    return clamp01((x - floor - 0.03f) / range);
+  }
+};
 struct AutoGain {
-  float peak = 0.15f;        // loudest recent level, 0..1
+  SoundLevel band[16], vol;
   float lastT = 0;
 };
 static AutoGain autoGain;
@@ -283,13 +297,8 @@ static void applyAutoGain(Audio& a, float t) {
   float dt = t - autoGain.lastT;
   autoGain.lastT = t;
   if (dt < 0 || dt > 0.5f) dt = 0.03f;
-  float loud = a.volume;
-  for (int b = 0; b < 16; b++) loud = fmaxf(loud, a.bands[b] / 255.0f);
-  autoGain.peak = fmaxf(loud, autoGain.peak * expf(-dt / 5.0f));
-  if (autoGain.peak < 0.03f) autoGain.peak = 0.03f;   // noise floor: silence stays dark
-  float g = fminf(0.9f / autoGain.peak, 12.0f);
-  a.volume = clamp01(a.volume * g);
-  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * clamp01(a.bands[b] / 255.0f * g));
+  a.volume = autoGain.vol.step(a.volume, dt);
+  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * autoGain.band[b].step(a.bands[b] / 255.0f, dt));
 }
 
 // Per-frame values shared by all LEDs.
