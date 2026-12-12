@@ -98,7 +98,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     p.clips.addAll([
       StudioClip(id: 'e1', track: all, startMs: 0, durMs: 10000, fx: fx('PF Neon on'), name: 'PF Neon on', fadeOutMs: 800),
       StudioClip(id: 'e2', track: all, startMs: 10000, durMs: 10000, fx: fx('PF Fire'), name: 'PF Fire', fadeInMs: 800, fadeOutMs: 800),
-      StudioClip(id: 'e3', track: text, startMs: 12000, durMs: 8000, fx: fx('PF Typewriter'), name: 'PF Typewriter', fadeInMs: 500),
+      StudioClip(id: 'e3', track: text, startMs: 12000, durMs: 8000, fx: fx('PF Spell'), name: 'PF Spell', fadeInMs: 500),
     ]);
   }
 
