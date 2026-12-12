@@ -205,6 +205,62 @@ class WledClient {
     if (r.statusCode != 200) throw Exception('Segment failed (${r.statusCode})');
   }
 
+  Future<void> _state(Map<String, dynamic> body) async {
+    final r = await http
+        .post(_u('/json/state'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+  }
+
+  /// The show saved on the board (null when there is none yet).
+  Future<Show?> loadShow() async {
+    final r = await http.get(_u(Show.fileName)).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) return null;
+    try {
+      return Show.decode(r.body);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Stores the show on the board as WLED presets + a looping playlist
+  /// (so it plays without the phone, also after a power cut) and keeps the
+  /// editable copy in /pfshow.json. The show starts right away.
+  /// [onStep] reports progress (done, total).
+  Future<void> saveShow(Show show,
+      {int oldStepCount = 0, bool startAtBoot = true, void Function(int, int)? onStep}) async {
+    release();
+    final calls = show.wledPresets(startAtBoot: startAtBoot);
+    final stale = Show.staleIds(oldStepCount, show.steps.length);
+    final total = calls.length + stale.length + 1;
+    var done = 0;
+    for (final id in stale) {
+      await _state({'pdel': id});
+      onStep?.call(++done, total);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+    for (final c in calls) {
+      await _state(c);
+      onStep?.call(++done, total);
+      // WLED writes presets.json one at a time; give it a moment.
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
+    await uploadLedmap(show.encode(), fileName: Show.fileName);
+    onStep?.call(++done, total);
+  }
+
+  /// Starts the saved show (the playlist preset).
+  Future<void> playShow() => _state({'ps': Show.playlistId});
+
+  /// Shows one step live (for trying it while editing).
+  Future<void> previewStep(ShowStep s) => setEffect(
+      fx: s.fx,
+      speed: s.speed,
+      intensity: s.intensity,
+      palette: s.palette,
+      brightness: s.brightness,
+      color: s.color);
+
   /// WLED reads ledmap.json at boot.
   Future<void> reboot() async {
     try {
