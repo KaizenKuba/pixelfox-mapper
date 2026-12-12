@@ -74,7 +74,9 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
   /// again by its name.
   void _fixIds() {
     final all = _fx ?? const <WledEffect>[];
+    const renamed = {'PF Fox & text': 'PF Logo & text', 'PF Fox wink': 'PF Logo wink'};
     for (final s in _show.steps) {
+      s.fxName = renamed[s.fxName] ?? s.fxName;
       final byName = all.where((e) => e.name == s.fxName).firstOrNull;
       if (byName != null) s.fx = byName.id;
     }
@@ -91,7 +93,7 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
       step('PF Neon on', 8, _colors[0]),
       step('PF Shape chase', 10, _colors[4]),
       step('PF Fire', 12, _colors[1]),
-      step('PF Fox & text', 10, _colors[6]),
+      step('PF Logo & text', 10, _colors[6]),
       step('PF Plasma', 12, _colors[5]),
     ].whereType<ShowStep>().toList();
     if (steps.isEmpty && fx.isNotEmpty) {
@@ -104,11 +106,11 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
   static const _templates = <String, List<(String, double, int)>>{
     'tplPatrias': [
       ('PF Chile', 15, 1), ('PF Fireworks', 12, 7), ('PF Spell', 10, 0),
-      ('PF Chile', 15, 1), ('PF Fox wink', 8, 0),
+      ('PF Chile', 15, 1), ('PF Logo wink', 8, 0),
     ],
     'tplXmas': [
       ('PF Snow', 15, 7), ('PF Spell', 10, 1), ('PF Glitter', 10, 3),
-      ('PF Fox wink', 8, 0), ('PF Snow', 12, 7), ('PF Rainbow parts', 10, 1),
+      ('PF Logo wink', 8, 0), ('PF Snow', 12, 7), ('PF Rainbow parts', 10, 1),
     ],
     'tplNewYear': [
       ('PF Fireworks', 15, 7), ('PF Shockwave', 10, 2), ('PF Spell', 10, 2),
@@ -116,7 +118,7 @@ class _TimelineScreenState extends State<TimelineScreen> with LangAware {
     ],
     'tplHalloween': [
       ('PF Lightning', 12, 7), ('PF Glitch', 8, 6), ('PF Fire', 12, 0),
-      ('PF Fox wink', 8, 0), ('PF Lightning', 10, 7),
+      ('PF Logo wink', 8, 0), ('PF Lightning', 10, 7),
     ],
     'tplLove': [
       ('PF Heartbeat', 12, 1), ('PF Spell', 10, 1), ('PF Rainbow parts', 8, 6),

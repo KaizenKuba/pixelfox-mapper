@@ -123,3 +123,10 @@ are deleted (`pdel`).
   beats (bass onset + AudioReactive's peak flag).
 - App: "Ready-made shows" in the show editor (Fiestas Patrias, Christmas, New
   Year, Halloween, Valentine's, Party with music).
+
+### v0.7.1: effects for any sign
+Effects are not tied to the fox: they use the scanned map of any sign. A sign has
+a picture / logo zone and a text zone (Config > Usermods > PixelFox > textFrom =
+first LED of the text; 0 = guess: lower part is text). Renamed "PF Fox & text" ->
+"PF Logo & text" and "PF Fox wink" -> "PF Logo wink" (the app maps old show steps
+to the new names).
