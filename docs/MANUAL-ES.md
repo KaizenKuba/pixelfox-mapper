@@ -131,6 +131,7 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 7. Haz **clic** en un bloque: a la derecha cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
 8. **Imágenes**: cada fila = un LED en el orden de la cinta, cada columna = un momento; el programa ajusta el tamaño. Con *Imagen sobre el letrero* la imagen se ve encima del letrero y avanza de izquierda a derecha (ideal para un banner ancho).
 9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Música de prueba* simula música para ver los efectos con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
+9b. **Dirección** (desde 0.9.1, como en Bekonix): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta* o *Ida y vuelta suave*, con *Ritmo* = vueltas por segundo.
 10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
 11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
 
@@ -158,6 +159,7 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 **Prueba:** pon música, abre **Info** y toca **Refresh** varias veces (la página no se actualiza sola).
 - "Audio Source: I2S digital - peak ..%" y "Pixel Fox mic: level" que sube con la música: funciona.
 - "I2S digital - quiet" con música alta: el micrófono casi no escucha. Revisa el agujero del micrófono, L/R a GND, y sube Gain (hasta 150).
+- Desde 0.9.1 hay otra línea, **"Pixel Fox sound in effects: ..% light, beats N"**: es lo que los efectos PF reciben (0 % = el letrero queda oscuro) y cuántos golpes encontró. Con música debe subir; si no, mándanos una foto de Info.
 - Destellos con "peak 100 %" en silencio: cable suelto o largo en SD/WS/SCK. Cables cortos y firmes.
 
 Efectos con música: **PF Sound shapes** (cada parte = una banda: izquierda graves, derecha agudos, destello en cada golpe) y **PF Music heart** (late con el ritmo). Su deslizador **Sensitivity** ajusta la sensibilidad. También los efectos de WLED con nota musical.
