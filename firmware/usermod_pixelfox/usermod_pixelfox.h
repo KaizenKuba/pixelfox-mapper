@@ -163,6 +163,7 @@ class PixelFoxUsermod : public Usermod {
   void loop() override {
     if (millis() - lastCheck_ < 3000 || realtimeMode) return;
     lastCheck_ = millis();
+    ensureMicOn();
     if (!strip.isMatrix || strip.getSegmentsNum() != 1) return;
     Segment& seg = strip.getSegment(0);
     unsigned W = Segment::maxWidth, H = Segment::maxHeight;
@@ -178,11 +179,24 @@ class PixelFoxUsermod : public Usermod {
     if (user.isNull()) user = root.createNestedObject("u");
     JsonArray a = user.createNestedArray(F("Pixel Fox"));
     a.add(pfwled::layout.n ? String(pfwled::layout.parts) + F(" parts") : String(F("ready")));
+    // Live microphone check, so the installer sees at once if the mic hears.
+    JsonArray m = user.createNestedArray(F("Pixel Fox mic"));
+    um_data_t* um = nullptr;
+    if (!UsermodManager::lookup(USERMOD_ID_AUDIOREACTIVE)) {
+      m.add(F("no AudioReactive in this firmware"));
+    } else if (!UsermodManager::getUMData(&um, USERMOD_ID_AUDIOREACTIVE) || !um) {
+      m.add(F("OFF - turn on AudioReactive"));
+    } else {
+      m.add(F("level "));
+      m.add((int)(*(float*)um->u_data[0] * 100.0f / 255.0f + 0.5f));
+      m.add(F("% (clap: it should jump)"));
+    }
   }
 
   void addToConfig(JsonObject& root) override {
     JsonObject top = root.createNestedObject(F("PixelFox"));
     top[F("textFrom")] = pfwled::textFrom;
+    top[F("micOn")] = micOn_;
     top[F("autoShowFx")] = autoShowId_;  // read-only info for the app
   }
 
@@ -190,18 +204,40 @@ class PixelFoxUsermod : public Usermod {
     JsonObject top = root[F("PixelFox")];
     bool complete = !top.isNull();
     complete &= getJsonValue(top[F("textFrom")], pfwled::textFrom, 0);
+    complete &= getJsonValue(top[F("micOn")], micOn_, true);
+    micChecked_ = false;
     pfwled::forceRebuild = true;
     return complete;
   }
 
   void appendConfigData(Print& s) override {
     s.print(F("addInfo('PixelFox:textFrom',1,'first LED of the text (0 = auto)');"));
+    s.print(F("addInfo('PixelFox:micOn',1,'keep the microphone (AudioReactive) on');"));
   }
 
   uint16_t getId() override { return USERMOD_ID_UNSPECIFIED; }
 
  private:
+  // A config kept from an older WLED can have AudioReactive switched off, and
+  // then no effect hears the music. Once after boot (and after a settings
+  // save), switch it on and save that, unless micOn is unticked.
+  void ensureMicOn() {
+    if (micChecked_ || millis() < 5000) return;
+    micChecked_ = true;
+    if (!micOn_) return;
+    Usermod* ar = UsermodManager::lookup(USERMOD_ID_AUDIOREACTIVE);
+    um_data_t* um = nullptr;
+    if (!ar || UsermodManager::getUMData(&um, USERMOD_ID_AUDIOREACTIVE)) return;
+    StaticJsonDocument<128> doc;
+    JsonObject obj = doc.to<JsonObject>();
+    obj.createNestedObject(F("AudioReactive"))[F("enabled")] = true;
+    ar->readFromJsonState(obj);
+    doSerializeConfig = true;
+  }
+
   uint32_t lastCheck_ = 0;
+  bool micOn_ = true;
+  bool micChecked_ = false;
   uint8_t firstId_ = 255;
   uint8_t autoShowId_ = 255;
 };
