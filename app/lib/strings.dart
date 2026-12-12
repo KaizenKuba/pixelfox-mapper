@@ -115,6 +115,33 @@ class S {
       'es': 'Mapa borrado. El letrero se reinicia (espera 10 s y pulsa Conectar).'
     },
     'cancel': {'en': 'Cancel', 'es': 'Cancelar'},
+    'show': {'en': 'Show editor (timeline)', 'es': 'Editor de show (línea de tiempo)'},
+    'showTitle': {'en': 'Show', 'es': 'Show'},
+    'showName': {'en': 'Show name', 'es': 'Nombre del show'},
+    'showHint': {
+      'en': 'Steps play one after another and loop. Saved on the board: it plays on its own, also after a power cut.',
+      'es': 'Los pasos se reproducen uno tras otro y se repiten. Se guarda en la placa: suena sola, también después de un corte de luz.'
+    },
+    'addStep': {'en': 'Add step', 'es': 'Agregar paso'},
+    'editStep': {'en': 'Step', 'es': 'Paso'},
+    'seconds': {'en': 'Time', 'es': 'Tiempo'},
+    'fade': {'en': 'Fade in', 'es': 'Fundido'},
+    'color': {'en': 'Colour', 'es': 'Color'},
+    'effect': {'en': 'Effect', 'es': 'Efecto'},
+    'tryStep': {'en': 'Try on the sign', 'es': 'Probar en el letrero'},
+    'duplicate': {'en': 'Duplicate', 'es': 'Duplicar'},
+    'delete': {'en': 'Delete', 'es': 'Borrar'},
+    'done': {'en': 'Done', 'es': 'Listo'},
+    'saveShow': {'en': 'Save to sign and play', 'es': 'Guardar en el letrero y reproducir'},
+    'saving': {'en': 'Saving…', 'es': 'Guardando…'},
+    'saved': {
+      'en': 'Show saved. The sign plays it now and at every power on.',
+      'es': 'Show guardado. El letrero lo reproduce ahora y cada vez que se enciende.'
+    },
+    'atBoot': {'en': 'Start at power on', 'es': 'Iniciar al encender'},
+    'total': {'en': 'Total', 'es': 'Total'},
+    'emptyShow': {'en': 'No steps yet. Tap "Add step".', 'es': 'Aún no hay pasos. Toca "Agregar paso".'},
+    'tooMany': {'en': 'Maximum 40 steps.', 'es': 'Máximo 40 pasos.'},
     'noCamera': {
       'en': 'Camera scan works on the phone app. Use the demo here.',
       'es': 'El escaneo con cámara funciona en el teléfono. Aquí usa el demo.'

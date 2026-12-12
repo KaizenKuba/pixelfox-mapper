@@ -98,3 +98,13 @@ Fox & text, Sound shapes (INMP441 via AudioReactive; fake beat without mic).
   licences don't apply to it.
 - The Pixel Fox effects are our own code (ideas common in LED art:
   plasma, aurora, radar...), not copied from other projects.
+
+## Show editor (v0.6, Bekonix-style timeline)
+
+`app/lib/screens/timeline_screen.dart`, model in `core/lib/src/show.dart`.
+A show is a list of steps (effect, time, fade, brightness, speed,
+intensity, colour, palette). "Save to sign" stores it on the ESP32 as WLED
+presets: step i = preset 201+i, the looping playlist = preset 200 (set as
+boot preset), plus the editable copy in `/pfshow.json`. The board then
+plays the show alone, also after a power cut. Old steps from a longer show
+are deleted (`pdel`).

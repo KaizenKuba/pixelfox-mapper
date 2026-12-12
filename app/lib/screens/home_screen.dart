@@ -13,6 +13,7 @@ import '../wled/wled_client.dart';
 import 'effects_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
+import 'timeline_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -229,6 +230,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               icon: const Icon(Icons.auto_awesome),
               label: Text(S.of('pfEffects')),
               onPressed: _showBoard,
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.view_timeline),
+              label: Text(S.of('show')),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
             OutlinedButton.icon(
