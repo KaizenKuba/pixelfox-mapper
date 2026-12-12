@@ -370,8 +370,8 @@ static const char* const FX_NAMES[FX_COUNT] = {
     "PF Auto show", "PF Sweep",    "PF Fire",     "PF Shape chase",
     "PF Ripples",   "PF Neon on",  "PF Trace",    "PF Plasma",
     "PF Radar",     "PF Glitter",  "PF Heartbeat", "PF Shockwave",
-    "PF Aurora",    "PF Typewriter", "PF Fox & text", "PF Sound shapes",
-    "PF Fox wink",  "PF Spell",    "PF Rain",     "PF Snow",
+    "PF Aurora",    "PF Typewriter", "PF Logo & text", "PF Sound shapes",
+    "PF Logo wink",  "PF Spell",    "PF Rain",     "PF Snow",
     "PF Fireworks", "PF Lightning", "PF Outline scan", "PF Rainbow parts",
     "PF Music heart", "PF Glitch", "PF Chile"};
 
@@ -984,7 +984,7 @@ static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
 // Options from WLED's sliders and checkboxes, the same for every PF effect.
 struct Options {
   float hueShift = 0;  // 0..1, turns every colour around the colour wheel
-  uint8_t zone = 0;    // 0 = whole sign, 1 = fox only, 2 = text only
+  uint8_t zone = 0;    // 0 = whole sign, 1 = logo (picture) only, 2 = text only
 };
 
 static inline Rgb shiftHue(const Rgb& c, float shift) {

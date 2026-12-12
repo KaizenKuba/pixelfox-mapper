@@ -99,7 +99,7 @@ static uint16_t run(uint8_t fx) {
   }
   // Same options for every PF effect (sliders and checkboxes in WLED):
   // Custom 1 = colour shift (middle = none), Custom 2 = size (middle = 1x),
-  // Custom 3 = zone (left = fox only, middle = all, right = text only),
+  // Custom 3 = zone (left = logo only, middle = all, right = text only),
   // Check 1 = palette colours, Check 2 = mirror, Check 3 = reverse.
   pixelfox::Options opt;
   opt.hueShift = (SEGMENT.custom1 - 128) / 256.0f;
@@ -147,7 +147,7 @@ PF_MODE(24) PF_MODE(25) PF_MODE(26)
 // WLED effect metadata: name@sliders;colours;palette;flags (1 = 1D, 2 = 2D,
 // v = sound). Every PF effect gets the same options (see run()), so the
 // installer can change size, mirror, direction, colours and zone of each.
-#define PF_OPTS(ix) "@!," ix ",Color shift,Size,Zone fox - all - text,Palette colors,Mirror,Reverse;;!;"
+#define PF_OPTS(ix) "@!," ix ",Color shift,Size,Zone logo - all - text,Palette colors,Mirror,Reverse;;!;"
 static const char d0[] PROGMEM = "PF Auto show" PF_OPTS("!") "12";
 static const char d1[] PROGMEM = "PF Sweep" PF_OPTS("!") "12";
 static const char d2[] PROGMEM = "PF Fire" PF_OPTS("!") "12";
@@ -162,9 +162,9 @@ static const char d10[] PROGMEM = "PF Heartbeat" PF_OPTS("!") "12";
 static const char d11[] PROGMEM = "PF Shockwave" PF_OPTS("!") "12";
 static const char d12[] PROGMEM = "PF Aurora" PF_OPTS("!") "12";
 static const char d13[] PROGMEM = "PF Typewriter" PF_OPTS("!") "12";
-static const char d14[] PROGMEM = "PF Fox & text" PF_OPTS("!") "12";
+static const char d14[] PROGMEM = "PF Logo & text" PF_OPTS("!") "12";
 static const char d15[] PROGMEM = "PF Sound shapes" PF_OPTS("Sensitivity") "12v";
-static const char d16[] PROGMEM = "PF Fox wink" PF_OPTS("!") "12";
+static const char d16[] PROGMEM = "PF Logo wink" PF_OPTS("!") "12";
 static const char d17[] PROGMEM = "PF Spell" PF_OPTS("!") "12";
 static const char d18[] PROGMEM = "PF Rain" PF_OPTS("Amount") "12";
 static const char d19[] PROGMEM = "PF Snow" PF_OPTS("Amount") "12";
