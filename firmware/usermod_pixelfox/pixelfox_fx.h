@@ -31,10 +31,10 @@ struct Rgb {
 
 struct Layout {
   int n = 0;            // LEDs on the strip
-  float* x = nullptr;   // 0..1 across the sign, NAN = not on the map
-  float* y = nullptr;   // 0..aspect, same scale as x
+  float* x = nullptr;   // 0..1 across the sign, NAN = not on the map (view)
+  float* y = nullptr;   // 0..aspect, same scale as x (view)
   int16_t* shape = nullptr;  // part number per LED, -1 = not on the map
-  float* along = nullptr;    // 0..1 position along its part (strip order)
+  float* along = nullptr;    // 0..1 position along its part (strip order, view)
   uint8_t* zone = nullptr;   // 0 = fox / picture, 1 = text
   float aspect = 1;          // height / width
   float cx = 0.5f, cy = 0.5f;  // centre of the sign
@@ -46,12 +46,28 @@ struct Layout {
   float* partTop = nullptr;
   float* partBottom = nullptr;
   uint16_t* partRank = nullptr;  // order left to right (0 = leftmost)
+  uint8_t* partZone = nullptr;   // zone of each part
+  int16_t* textRank = nullptr;   // letter number left to right, -1 = not text
+  int textParts = 0;             // parts in the text zone
+
+  // Bounds of the fox (zone 0) and the text (zone 1).
+  float zoneTop[2] = {0, 0}, zoneBottom[2] = {1, 1};
+  float zoneLeft[2] = {0, 0}, zoneRight[2] = {1, 1};
+  float zoneCx[2] = {0.5f, 0.5f}, zoneCy[2] = {0.5f, 0.5f};
+
+  // Scan positions before the view options (mirror, order, size).
+  float* bx = nullptr;
+  float* by = nullptr;
+  float* bAlong = nullptr;
+  bool vMirror = false, vReverse = false;
+  float vZoom = 1;
 
   bool has(int i) const { return shape[i] >= 0; }
 
   void clear() {
     free(x); free(y); free(shape); free(along); free(zone);
     free(partX); free(partY); free(partTop); free(partBottom); free(partRank);
+    free(partZone); free(textRank); free(bx); free(by); free(bAlong);
     *this = Layout();
   }
 
@@ -65,10 +81,13 @@ struct Layout {
     n = count;
     x = (float*)malloc(sizeof(float) * n);
     y = (float*)malloc(sizeof(float) * n);
+    bx = (float*)malloc(sizeof(float) * n);
+    by = (float*)malloc(sizeof(float) * n);
     shape = (int16_t*)malloc(sizeof(int16_t) * n);
     along = (float*)malloc(sizeof(float) * n);
+    bAlong = (float*)malloc(sizeof(float) * n);
     zone = (uint8_t*)malloc(n);
-    if (!x || !y || !shape || !along || !zone) { clear(); return false; }
+    if (!x || !y || !bx || !by || !shape || !along || !bAlong || !zone) { clear(); return false; }
 
     float minX = 1e30f, minY = 1e30f, maxX = -1e30f, maxY = -1e30f;
     int known = 0;
@@ -138,9 +157,74 @@ struct Layout {
     partTop = (float*)malloc(sizeof(float) * parts);
     partBottom = (float*)malloc(sizeof(float) * parts);
     partRank = (uint16_t*)malloc(sizeof(uint16_t) * parts);
+    partZone = (uint8_t*)calloc(parts, 1);
+    textRank = (int16_t*)malloc(sizeof(int16_t) * parts);
+    if (!partX || !partY || !partTop || !partBottom || !partRank || !partZone || !textRank) {
+      clear();
+      return false;
+    }
+    // Position along the part, in strip order.
     int* cnt = (int*)calloc(parts, sizeof(int));
-    for (int s = 0; s < parts; s++) { partTop[s] = 1e30f; partBottom[s] = -1e30f; }
-    float sx = 0, sy = 0;
+    int* seen = (int*)calloc(parts, sizeof(int));
+    for (int i = 0; i < n; i++) if (shape[i] >= 0) cnt[shape[i]]++;
+    for (int i = 0; i < n; i++) {
+      int s = shape[i];
+      if (s < 0) { bAlong[i] = 0; continue; }
+      bAlong[i] = cnt[s] > 1 ? (float)seen[s] / (float)(cnt[s]) : 0;
+      seen[s]++;
+    }
+    free(seen);
+    free(cnt);
+    // Zones: fox / picture vs text. Without a split LED, guess: the text
+    // is the lower part of the sign.
+    float sy = 0;
+    for (int i = 0; i < n; i++) if (shape[i] >= 0) sy += y[i];
+    float split = sy / known + aspect * 0.12f;
+    for (int i = 0; i < n; i++) {
+      if (textFrom > 0) zone[i] = i >= textFrom ? 1 : 0;
+      else zone[i] = (!isnan(y[i]) && y[i] > split) ? 1 : 0;
+    }
+    for (int i = n - 1; i >= 0; i--) if (shape[i] >= 0) partZone[shape[i]] = zone[i];
+    memcpy(bx, x, sizeof(float) * n);
+    memcpy(by, y, sizeof(float) * n);
+    vMirror = vReverse = false;
+    vZoom = 1;
+    applyView();
+    return true;
+  }
+
+  // View options: mirror = left/right swapped, reverse = parts and outlines
+  // run the other way, zoom > 1 = bigger effect.
+  void view(bool mirror, bool reverse, float zoom) {
+    if (!n || (mirror == vMirror && reverse == vReverse && fabsf(zoom - vZoom) < 1e-4f)) return;
+    vMirror = mirror;
+    vReverse = reverse;
+    vZoom = zoom < 0.2f ? 0.2f : zoom;
+    applyView();
+  }
+
+ private:
+  void applyView() {
+    float mx = 0.5f, my = aspect * 0.5f;
+    for (int i = 0; i < n; i++) {
+      if (shape[i] < 0) { x[i] = y[i] = NAN; along[i] = 0; continue; }
+      float X = vMirror ? 1 - bx[i] : bx[i];
+      x[i] = mx + (X - mx) / vZoom;
+      y[i] = my + (by[i] - my) / vZoom;
+      along[i] = vReverse ? fmodf(1.0f - bAlong[i], 1.0f) : bAlong[i];
+    }
+    int* cnt = (int*)calloc(parts, sizeof(int));
+    for (int s = 0; s < parts; s++) {
+      partX[s] = partY[s] = 0;
+      partTop[s] = 1e30f;
+      partBottom[s] = -1e30f;
+    }
+    for (int z = 0; z < 2; z++) {
+      zoneTop[z] = zoneLeft[z] = 1e30f;
+      zoneBottom[z] = zoneRight[z] = -1e30f;
+    }
+    float sx = 0, sy = 0, zsx[2] = {0, 0}, zsy[2] = {0, 0};
+    int known = 0, zn[2] = {0, 0};
     for (int i = 0; i < n; i++) {
       int s = shape[i];
       if (s < 0) continue;
@@ -148,47 +232,60 @@ struct Layout {
       partY[s] += y[i];
       if (y[i] < partTop[s]) partTop[s] = y[i];
       if (y[i] > partBottom[s]) partBottom[s] = y[i];
-      cnt[s]++;
+      if (cnt) cnt[s]++;
       sx += x[i];
       sy += y[i];
+      known++;
+      int z = zone[i] ? 1 : 0;
+      zsx[z] += x[i];
+      zsy[z] += y[i];
+      zn[z]++;
+      if (y[i] < zoneTop[z]) zoneTop[z] = y[i];
+      if (y[i] > zoneBottom[z]) zoneBottom[z] = y[i];
+      if (x[i] < zoneLeft[z]) zoneLeft[z] = x[i];
+      if (x[i] > zoneRight[z]) zoneRight[z] = x[i];
     }
-    for (int s = 0; s < parts; s++) { partX[s] /= cnt[s]; partY[s] /= cnt[s]; }
-    // Position along the part, in strip order.
-    int* seen = (int*)calloc(parts, sizeof(int));
-    for (int i = 0; i < n; i++) {
-      int s = shape[i];
-      if (s < 0) { along[i] = 0; continue; }
-      along[i] = cnt[s] > 1 ? (float)seen[s] / (float)(cnt[s]) : 0;
-      seen[s]++;
-    }
-    free(seen);
-    free(cnt);
-    // Left-to-right order (a little top-to-bottom too).
     for (int s = 0; s < parts; s++) {
-      int r = 0;
+      int c = cnt && cnt[s] ? cnt[s] : 1;
+      partX[s] /= c;
+      partY[s] /= c;
+    }
+    free(cnt);
+    for (int z = 0; z < 2; z++) {
+      if (!zn[z]) {  // no LEDs in this zone: use the whole sign
+        zoneTop[z] = 0; zoneBottom[z] = aspect; zoneLeft[z] = 0; zoneRight[z] = 1;
+        zoneCx[z] = 0.5f; zoneCy[z] = aspect * 0.5f;
+        continue;
+      }
+      zoneCx[z] = zsx[z] / zn[z];
+      zoneCy[z] = zsy[z] / zn[z];
+    }
+    // Left-to-right order (a little top-to-bottom too).
+    textParts = 0;
+    for (int s = 0; s < parts; s++) {
+      int r = 0, tr = 0;
       float ks = partX[s] + partY[s] * 0.3f;
       for (int o = 0; o < parts; o++) {
         float ko = partX[o] + partY[o] * 0.3f;
-        if (ko < ks || (ko == ks && o < s)) r++;
+        bool before = ko < ks || (ko == ks && o < s);
+        if (before) r++;
+        if (before && partZone[o] == 1) tr++;
       }
-      partRank[s] = r;
+      partRank[s] = vReverse ? parts - 1 - r : r;
+      textRank[s] = partZone[s] == 1 ? tr : -1;
+      if (partZone[s] == 1) textParts++;
     }
-    cx = sx / known;
-    cy = sy / known;
+    if (vReverse)
+      for (int s = 0; s < parts; s++)
+        if (textRank[s] >= 0) textRank[s] = textParts - 1 - textRank[s];
+    cx = known ? sx / known : 0.5f;
+    cy = known ? sy / known : 0.5f;
     radius = 0.05f;
     for (int i = 0; i < n; i++) {
       if (shape[i] < 0) continue;
       float d = hypotf(x[i] - cx, y[i] - cy);
       if (d > radius) radius = d;
     }
-    // Zones: fox / picture vs text. Without a split LED, guess: the text
-    // is the lower part of the sign.
-    float split = cy + aspect * 0.12f;
-    for (int i = 0; i < n; i++) {
-      if (textFrom > 0) zone[i] = i >= textFrom ? 1 : 0;
-      else zone[i] = (!isnan(y[i]) && y[i] > split) ? 1 : 0;
-    }
-    return true;
   }
 };
 
@@ -253,6 +350,18 @@ enum Fx : uint8_t {
   FX_TYPE,
   FX_DUO,
   FX_SOUND,
+  // v0.7 (new ones always go at the end: WLED numbers effects in this order)
+  FX_WINK,
+  FX_SPELL,
+  FX_RAIN,
+  FX_SNOW,
+  FX_FIREWORKS,
+  FX_LIGHTNING,
+  FX_OUTLINE,
+  FX_RAINBOW,
+  FX_MUSICHEART,
+  FX_GLITCH,
+  FX_CHILE,
   FX_COUNT
 };
 
@@ -261,49 +370,68 @@ static const char* const FX_NAMES[FX_COUNT] = {
     "PF Auto show", "PF Sweep",    "PF Fire",     "PF Shape chase",
     "PF Ripples",   "PF Neon on",  "PF Trace",    "PF Plasma",
     "PF Radar",     "PF Glitter",  "PF Heartbeat", "PF Shockwave",
-    "PF Aurora",    "PF Typewriter", "PF Fox & text", "PF Sound shapes"};
+    "PF Aurora",    "PF Typewriter", "PF Fox & text", "PF Sound shapes",
+    "PF Fox wink",  "PF Spell",    "PF Rain",     "PF Snow",
+    "PF Fireworks", "PF Lightning", "PF Outline scan", "PF Rainbow parts",
+    "PF Music heart", "PF Glitch", "PF Chile"};
+
+static inline bool usesSound(uint8_t fx) { return fx == FX_SOUND || fx == FX_MUSICHEART; }
 
 // Sound input (from WLED AudioReactive). bands = 16 FFT bands 0..255.
 struct Audio {
   bool valid = false;
   float volume = 0;          // 0..1
   uint8_t bands[16] = {0};
+  bool peak = false;         // AudioReactive's own beat flag
 };
 
 // Sound levels for the sound effects, per band (and the volume):
-// - "floor" follows the background noise (drops fast, rises slowly), so a
-//   quiet room, a fan or the mic's own hiss stays dark;
+// - "floor" follows the background noise: it drops fast and rises very
+//   slowly, and never above 40 % of the recent loudest sound. So a quiet
+//   room or the mic's own hiss stays dark, but long loud music does NOT
+//   become the new "silence" (that made v0.6.1 too dark with loud music);
 // - "peak" follows the loudest recent sound and slowly forgets it, so quiet
 //   and loud music both use the whole brightness range, and the treble
 //   bands (the letters on the right) react as much as the bass.
-// Only sound clearly above the noise floor lights the sign.
 struct SoundLevel {
   float floor = 0.05f, peak = 0.3f;
-  float step(float x, float dt) {
+  float step(float x, float dt, float sens) {
     if (x < floor) floor += (x - floor) * fminf(1.0f, dt / 0.3f);   // fall in ~0.3 s
-    else floor += (x - floor) * fminf(1.0f, dt / 10.0f);            // rise in ~10 s
-    peak = fmaxf(x, peak * expf(-dt / 6.0f));
-    float range = fmaxf(peak - floor, 0.10f);                         // never blow up noise
-    return clamp01((x - floor - 0.03f) / range);
+    else floor += (x - floor) * fminf(1.0f, dt / 45.0f);            // rise in ~45 s
+    peak = fmaxf(x, peak * expf(-dt / 8.0f));
+    if (floor > peak * 0.4f) floor = peak * 0.4f;
+    float range = fmaxf(peak - floor, 0.08f);                         // never blow up noise
+    float v = clamp01((x - floor - 0.04f) / range);
+    return clamp01(v * (0.6f + 1.4f * sens));                         // sensitivity slider
   }
 };
 struct AutoGain {
   SoundLevel band[16], vol;
   float lastT = 0;
+  // Beat finder: bass energy clearly above its recent average.
+  float bassAvg = 0, lastBeat = -10;
 };
 static AutoGain autoGain;
 
-static void applyAutoGain(Audio& a, float t) {
+static void applyAutoGain(Audio& a, float t, float sens, float& beatAge) {
   float dt = t - autoGain.lastT;
   autoGain.lastT = t;
   if (dt < 0 || dt > 0.5f) dt = 0.03f;
-  a.volume = autoGain.vol.step(a.volume, dt);
-  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * autoGain.band[b].step(a.bands[b] / 255.0f, dt));
+  float bass = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
+  a.volume = autoGain.vol.step(a.volume, dt, sens);
+  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * autoGain.band[b].step(a.bands[b] / 255.0f, dt, sens));
+  float nb = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
+  bool hit = (bass > autoGain.bassAvg * 1.22f + 0.03f && nb > 0.35f) || (a.peak && a.volume > 0.25f);
+  autoGain.bassAvg += (bass - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
+  if (t < autoGain.lastBeat) autoGain.lastBeat = -10;  // clock restarted
+  if (hit && t - autoGain.lastBeat > 0.28f) autoGain.lastBeat = t;
+  beatAge = t - autoGain.lastBeat;
 }
 
 // Per-frame values shared by all LEDs.
 struct Frame {
   float t = 0;
+  float amount = 0.5f;   // Intensity slider, 0..1 (density, sensitivity...)
   // ripple
   int rk = 0;
   float rLocal = 0, rAx = 0, rAy = 0, rBx = 0, rBy = 0;
@@ -312,12 +440,15 @@ struct Frame {
   int round = 0;
   // sound
   Audio audio;
+  float beatAge = 10;    // seconds since the last beat
 };
 
 static const float RIPPLE_PERIOD = 1.6f;
 
-static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame& f) {
+static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame& f,
+                    float amount = 0.5f) {
   f.t = t;
+  f.amount = amount;
   f.audio = a;
   if (fx == FX_RIPPLE || fx == FX_SHOW) {
     int n = L.parts > 0 ? L.parts : 1;
@@ -327,7 +458,7 @@ static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame&
     f.rAx = L.partX[sa]; f.rAy = L.partY[sa];
     f.rBx = L.partX[sb]; f.rBy = L.partY[sb];
   }
-  if (fx == FX_SOUND && a.valid) applyAutoGain(f.audio, t);
+  if (usesSound(fx) && a.valid) applyAutoGain(f.audio, t, amount, f.beatAge);
 }
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f);
@@ -520,7 +651,8 @@ static Rgb fxDuo(const Layout& L, int i, float t) {
   return Rgb{0.55f + 0.45f * shine, 0.55f + 0.45f * shine, 0.5f + 0.5f * shine};
 }
 
-// Each part is tied to one sound band (left = bass, right = treble).
+// Each part is tied to one sound band (left = bass, right = treble). The
+// whole sign also glows with the volume and flashes on every beat.
 static Rgb fxSound(const Layout& L, int i, const Frame& f) {
   if (!f.audio.valid) {
     // Microphone off (AudioReactive disabled): slow, dim blue breathing, so it
@@ -532,13 +664,272 @@ static Rgb fxSound(const Layout& L, int i, const Frame& f) {
   int k = L.partRank[s];
   int band = L.parts > 1 ? (k * 15) / (L.parts - 1) : 0;
   float lvl = f.audio.bands[band] / 255.0f;
-  float v = 0.05f + 0.95f * clamp01(lvl * (0.6f + f.audio.volume));
-  return hsv(band / 16.0f * 0.8f + f.t * 0.02f, 0.9f - 0.5f * clamp01(lvl - 0.8f), v);
+  float vol = f.audio.volume;
+  float beat = expf(-f.beatAge / 0.12f);
+  float v = 0.03f + 0.25f * vol + 0.75f * lvl;
+  Rgb c = hsv(band / 16.0f * 0.8f + f.t * 0.02f, 0.95f - 0.5f * clamp01(lvl - 0.75f), clamp01(v));
+  return mix(c, Rgb{1, 1, 1}, beat * 0.5f * clamp01(vol * 2));
+}
+
+// ---------------------------------------------------------------- v0.7 effects
+
+// The fox glows warm and blinks its eyes now and then (a lid sweeps down
+// and up over the fox); sometimes a double blink, sometimes a wink (one
+// side only). The text stays soft white.
+static Rgb fxWink(const Layout& L, int i, float t) {
+  if (L.zone[i] == 1) {
+    float s = 0.6f + 0.1f * sinf(t * 0.8f + L.x[i] * 4);
+    return {s, s * 0.95f, s * 0.85f};
+  }
+  const float period = 3.2f, dur = 0.32f;
+  int k = (int)floorf(t / period);
+  float tp = t - k * period;
+  auto lidAt = [&](float start) {
+    float d = tp - start;
+    return (d < 0 || d > dur) ? 0.0f : sinf(d / dur * PF_PI);
+  };
+  float lid = lidAt(0.2f);
+  if (k % 3 == 1) lid = fmaxf(lid, lidAt(0.2f + dur + 0.08f));
+  float top = L.zoneTop[0], bottom = L.zoneBottom[0];
+  float rel = (L.y[i] - top) / fmaxf(1e-4f, bottom - top);
+  float closed = smooth((lid * 1.08f - rel) / 0.08f);
+  if (k % 4 == 3) {  // wink: only one side
+    bool left = L.x[i] < L.zoneCx[0];
+    if (left == ((k / 4) % 2 == 0)) closed = 0;
+  }
+  float sh = noise2(L.x[i] * 6, L.y[i] * 6 + t * 0.5f);
+  return hsv(0.055f + 0.03f * sh, 0.95f, 0.9f * (1 - 0.93f * closed));
+}
+
+// The letters light up one by one (spelling the word), each with a white
+// pop; then the fox lights up and everything blinks twice.
+static Rgb fxSpell(const Layout& L, int i, float t) {
+  int s = L.shape[i];
+  bool hasText = L.textParts > 0;
+  int letters = hasText ? L.textParts : L.parts;
+  int idx = hasText ? L.textRank[s] : L.partRank[s];
+  const float step = 0.5f;
+  float spelled = letters * step;
+  float cycle = spelled + 3.2f;
+  float tc = fmodf(t, cycle);
+  int round = (int)floorf(t / cycle);
+  float v, sat = 0.85f, h = 0.08f + round * 0.27f;
+  if (idx < 0) {  // the fox: dim glow, bright when the word is complete
+    v = tc < spelled ? 0.12f : 0.12f + 0.78f * smooth((tc - spelled) / 0.4f);
+    h = 0.06f;
+  } else {
+    float on = tc - idx * step;
+    if (on < 0) v = 0.03f;
+    else if (on < 0.15f) { v = 1; sat = 0.05f; }
+    else v = 0.9f;
+    h += idx * 0.07f;
+  }
+  float b = tc - spelled - 1.2f;
+  if (b > 0 && b < 1.0f) v = fmodf(b, 0.5f) < 0.25f ? 1.0f : 0.06f;
+  if (tc > cycle - 0.6f) v *= clamp01((cycle - tc) / 0.6f);
+  return hsv(h, sat, v);
+}
+
+// Rain: blue drops fall down the sign. Intensity = how much rain.
+static Rgb fxRain(const Layout& L, int i, const Frame& f) {
+  const int COLS = 30;
+  float H = L.aspect + 0.3f;
+  int c = (int)floorf(L.x[i] * COLS);
+  Rgb out = {0.0f, 0.015f, 0.05f};
+  for (int layer = 0; layer < 3; layer++) {
+    if (hash2(c * 3 + layer, 7) > 0.25f + 0.75f * f.amount) continue;
+    float sp = 0.55f + hash2(c, layer * 17 + 1) * 0.5f;
+    float ph = hash2(c + 50, layer * 31 + 2);
+    float yd = fract(f.t * sp / H + ph) * H - 0.15f;
+    float d = yd - L.y[i];  // > 0: LED above the drop = its tail
+    float v = d >= 0 ? expf(-d / 0.07f) : expf(d / 0.012f);
+    out.r += 0.25f * v; out.g += 0.5f * v; out.b += 1.0f * v;
+  }
+  return {clamp01(out.r), clamp01(out.g), clamp01(out.b)};
+}
+
+// Snow: white flakes float down and sway. Intensity = how much snow.
+static Rgb fxSnow(const Layout& L, int i, const Frame& f) {
+  const int COLS = 22;
+  float H = L.aspect + 0.2f;
+  float xs = L.x[i] + 0.025f * sinf(f.t * 0.7f + L.y[i] * 4);
+  int c = (int)floorf(xs * COLS);
+  float dx = fract(xs * COLS) - 0.5f;
+  float side = expf(-dx * dx / 0.08f);
+  Rgb out = {0.03f, 0.04f, 0.09f};
+  for (int layer = 0; layer < 2; layer++) {
+    if (hash2(c * 5 + layer, 3) > 0.3f + 0.7f * f.amount) continue;
+    float sp = 0.07f + hash2(c, layer * 13 + 5) * 0.08f;
+    float ph = hash2(c + 90, layer * 29 + 9);
+    float yd = fract(f.t * sp / H * 2 + ph) * H - 0.1f;
+    float d = L.y[i] - yd;
+    float v = expf(-d * d / 0.0012f) * side;
+    out.r += v; out.g += v; out.b += v;
+  }
+  return {clamp01(out.r), clamp01(out.g), clamp01(out.b)};
+}
+
+// Fireworks: rockets shoot up from the fox and burst into coloured rings
+// of sparks that fall a little. Intensity = how many.
+static Rgb fxFireworks(const Layout& L, int i, const Frame& f) {
+  float period = 1.5f - 0.9f * f.amount;
+  const float rise = 0.6f, life = 1.7f;
+  int k0 = (int)floorf(f.t / period);
+  Rgb out = {0.01f, 0.01f, 0.02f};
+  float sx = L.zoneCx[0], sy = L.zoneBottom[0];
+  for (int k = k0 - 2; k <= k0; k++) {
+    float start = k * period;
+    float age = f.t - start - rise;  // < 0 while the rocket flies
+    float bx = 0.12f + 0.76f * hash2(k, 11);
+    float byy = L.aspect * (0.08f + 0.5f * hash2(k, 23));
+    float h = hash2(k, 37);
+    if (age < 0) {
+      float p = (age + rise) / rise;
+      if (p < 0) continue;
+      float rx = sx + (bx - sx) * p, ry = sy + (byy - sy) * p;
+      float d2 = (L.x[i] - rx) * (L.x[i] - rx) + (L.y[i] - ry) * (L.y[i] - ry);
+      float v = expf(-d2 / 0.0015f);
+      out.r += v; out.g += 0.75f * v; out.b += 0.4f * v;
+      continue;
+    }
+    if (age > life) continue;
+    float cyy = byy + age * age * 0.05f;  // gravity
+    float dist = hypotf(L.x[i] - bx, L.y[i] - cyy);
+    float r = 0.45f * (1 - expf(-age * 2.5f));
+    float d = dist - r;
+    float spark = hash2(i, (int)(f.t * 18) + k * 7) > 0.35f ? 1.0f : 0.35f;
+    float fade = clamp01(1 - age / life);
+    float v = 1.3f * expf(-d * d / 0.009f) * fade * spark;
+    v += age < 0.12f ? expf(-dist * dist / 0.01f) * (1 - age / 0.12f) : 0;  // flash
+    Rgb c = hsv(h, age < 0.15f ? 0.2f : 0.85f, clamp01(v));
+    out.r += c.r; out.g += c.g; out.b += c.b;
+  }
+  return {clamp01(out.r), clamp01(out.g), clamp01(out.b)};
+}
+
+// Lightning: a dark stormy sign, then a bolt with a few strobe flashes.
+// Intensity = how often.
+static Rgb fxLightning(const Layout& L, int i, const Frame& f) {
+  float cloud = noise2(L.x[i] * 3 + f.t * 0.1f, L.y[i] * 3);
+  Rgb out = {0.02f + 0.03f * cloud, 0.02f + 0.04f * cloud, 0.06f + 0.1f * cloud};
+  float period = 3.5f - 2.5f * f.amount;
+  int k = (int)floorf(f.t / period);
+  float age = f.t - k * period - hash2(k, 5) * period * 0.4f;
+  if (age < 0 || age > 0.7f) return out;
+  float flash = 0;
+  if (age < 0.06f) flash = 1;
+  else if (age > 0.12f && age < 0.17f) flash = 0.7f;
+  else if (age > 0.28f && age < 0.36f) flash = 1;
+  else if (age > 0.36f) flash = 0.5f * expf(-(age - 0.36f) / 0.1f);
+  float x0 = 0.15f + 0.7f * hash2(k, 9);
+  float xb = x0 + (noise2(L.y[i] * 9, k * 3.1f) - 0.5f) * 0.18f + (L.y[i] / fmaxf(0.1f, L.aspect)) * (hash2(k, 4) - 0.5f) * 0.2f;
+  float bolt = expf(-(L.x[i] - xb) * (L.x[i] - xb) / 0.0008f);
+  float v = flash * (0.25f + 0.75f * bolt);
+  out.r += 0.8f * v; out.g += 0.85f * v; out.b += 1.0f * v;
+  return {clamp01(out.r), clamp01(out.g), clamp01(out.b)};
+}
+
+// Outline scan: a white "pen" draws the outline of each part, one part
+// after another (left to right), the drawn line stays in colour; then the
+// whole sign shines and fades.
+static Rgb fxOutline(const Layout& L, int i, float t) {
+  int n = L.parts;
+  float step = fminf(0.6f, 10.0f / fmaxf(1, n));
+  float drawn = n * step;
+  float cycle = drawn + 3.0f;
+  float tc = fmodf(t, cycle);
+  int round = (int)floorf(t / cycle);
+  int k = L.partRank[L.shape[i]];
+  float p = (tc - k * step) / step;  // 0..1 while this part is drawn
+  float a = L.along[i];
+  Rgb col = hsv(round * 0.19f + (float)k / fmaxf(1, n) * 0.35f, 0.85f, 0.8f);
+  Rgb out;
+  if (p < 0) out = {0.01f, 0.01f, 0.02f};
+  else if (p < 1 && a > p) out = {0.01f, 0.01f, 0.02f};
+  else out = col;
+  if (p >= 0 && p < 1.15f) {
+    float d = p - a;
+    if (d >= 0) out = mix(out, Rgb{1, 1, 1}, expf(-d / 0.05f));
+  }
+  float shine = tc - drawn;
+  if (shine > 0 && shine < 1.0f) out = mix(out, Rgb{1, 1, 1}, 0.6f * (1 - shine));
+  if (tc > cycle - 0.8f) {
+    float m = clamp01((cycle - tc) / 0.8f);
+    out = {out.r * m, out.g * m, out.b * m};
+  }
+  return out;
+}
+
+// Rainbow by parts: every part one solid colour, the colours roll through
+// the parts. Intensity = how many colours at once.
+static Rgb fxRainbow(const Layout& L, int i, const Frame& f) {
+  int k = L.partRank[L.shape[i]];
+  float spread = 0.15f + 0.85f * f.amount;
+  float h = (float)k / fmaxf(1, L.parts) * spread - f.t * 0.12f;
+  return hsv(h, 0.92f, 0.9f);
+}
+
+// Heart that beats with the music (each beat = lub-dub from the centre).
+// Without a microphone it beats on its own.
+static Rgb fxMusicHeart(const Layout& L, int i, const Frame& f) {
+  float dist = hypotf(L.x[i] - L.cx, L.y[i] - L.cy) / L.radius;
+  float age;
+  if (f.audio.valid) age = f.beatAge;
+  else age = fmodf(f.t, 0.9f);
+  age -= dist * 0.08f;
+  float b = 0;
+  if (age >= 0) b = expf(-age / 0.16f) + 0.5f * expf(-powf((age - 0.22f) / 0.06f, 2));
+  float glow = f.audio.valid ? 0.06f + 0.25f * f.audio.volume : 0.1f;
+  float v = clamp01(glow + 0.9f * clamp01(b) * (1 - 0.3f * dist));
+  return hsv(0.975f + 0.02f * dist, 0.95f - 0.45f * clamp01(b - 0.85f), v);
+}
+
+// Glitch: calm cyan / magenta sign that breaks up now and then (parts
+// drop out, swap colour, flash white, stripes). Intensity = how often.
+static Rgb fxGlitch(const Layout& L, int i, const Frame& f) {
+  int s = L.shape[i];
+  Rgb base = L.zone[i] ? hsv(0.83f, 0.8f, 0.75f) : hsv(0.5f, 0.85f, 0.75f);
+  int slot = (int)floorf(f.t * 9);
+  bool glitch = hash2(slot, 3) < 0.08f + 0.4f * f.amount;
+  if (!glitch) return base;
+  float r = hash2(s * 13 + slot, 17);
+  if (r < 0.25f) return {0, 0, 0};
+  if (r < 0.4f) return hsv(hash2(s, slot), 0.9f, 0.9f);
+  if (r < 0.48f) return {1, 1, 1};
+  int band = (int)floorf(L.y[i] * 14 + hash2(slot, 9) * 5);
+  if (hash2(band, slot) < 0.5f) return {base.b, base.r * 0.3f, base.g};
+  if (hash2(slot, 21) < 0.1f) return {1 - base.r, 1 - base.g, 1 - base.b};
+  return base;
+}
+
+// Chile: the flag (blue square with a white star, white, red) waving over
+// the sign.
+static Rgb fxChile(const Layout& L, int i, float t) {
+  float wave = sinf(L.x[i] * 7 - t * 2.5f);
+  float yy = L.y[i] / fmaxf(0.05f, L.aspect) + 0.05f * wave;
+  float shade = 0.78f + 0.22f * sinf(L.x[i] * 7 - t * 2.5f + 1.2f);
+  Rgb c;
+  if (yy < 0.5f) {
+    if (L.x[i] < 0.34f) {
+      float sx = L.x[i] - 0.17f, sy = (yy - 0.25f) * fmaxf(0.05f, L.aspect);
+      float d = hypotf(sx, sy);
+      float ang = atan2f(sy, sx);
+      float star = 0.035f + 0.025f * cosf(5 * (ang + PF_PI / 2));
+      c = d < star ? Rgb{1, 1, 1} : Rgb{0.0f, 0.18f, 0.7f};
+    } else {
+      c = {1, 1, 1};
+    }
+  } else {
+    c = {0.9f, 0.0f, 0.06f};
+  }
+  float tw = hash2(i, (int)(t * 6)) > 0.985f ? 0.3f : 0;
+  return {clamp01(c.r * shade + tw), clamp01(c.g * shade + tw), clamp01(c.b * shade + tw)};
 }
 
 static const uint8_t SHOW_LIST[] = {FX_SWEEP, FX_NEON, FX_CHASE, FX_PLASMA, FX_FIRE, FX_TRACE,
                                     FX_RIPPLE, FX_AURORA, FX_SHOCK, FX_TYPE, FX_GLITTER, FX_RADAR,
-                                    FX_DUO, FX_HEART};
+                                    FX_DUO, FX_HEART, FX_WINK, FX_FIREWORKS, FX_OUTLINE, FX_SPELL,
+                                    FX_RAINBOW, FX_SNOW, FX_LIGHTNING, FX_GLITCH};
 static const float SHOW_HOLD = 9.0f, SHOW_FADE = 1.5f;
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
@@ -560,6 +951,17 @@ static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
     case FX_TYPE: return fxType(L, i, t);
     case FX_DUO: return fxDuo(L, i, t);
     case FX_SOUND: return fxSound(L, i, f);
+    case FX_WINK: return fxWink(L, i, t);
+    case FX_SPELL: return fxSpell(L, i, t);
+    case FX_RAIN: return fxRain(L, i, f);
+    case FX_SNOW: return fxSnow(L, i, f);
+    case FX_FIREWORKS: return fxFireworks(L, i, f);
+    case FX_LIGHTNING: return fxLightning(L, i, f);
+    case FX_OUTLINE: return fxOutline(L, i, t);
+    case FX_RAINBOW: return fxRainbow(L, i, f);
+    case FX_MUSICHEART: return fxMusicHeart(L, i, f);
+    case FX_GLITCH: return fxGlitch(L, i, f);
+    case FX_CHILE: return fxChile(L, i, t);
     case FX_SHOW: {
       const int count = sizeof(SHOW_LIST);
       const float slot = SHOW_HOLD + SHOW_FADE;
@@ -577,6 +979,43 @@ static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
     }
     default: return {0, 0, 0};
   }
+}
+
+// Options from WLED's sliders and checkboxes, the same for every PF effect.
+struct Options {
+  float hueShift = 0;  // 0..1, turns every colour around the colour wheel
+  uint8_t zone = 0;    // 0 = whole sign, 1 = fox only, 2 = text only
+};
+
+static inline Rgb shiftHue(const Rgb& c, float shift) {
+  if (shift <= 0.001f || shift >= 0.999f) return c;
+  float mx = fmaxf(c.r, fmaxf(c.g, c.b)), mn = fminf(c.r, fminf(c.g, c.b));
+  float d = mx - mn;
+  if (d < 1e-5f) return c;
+  float h;
+  if (mx == c.r) h = (c.g - c.b) / d / 6;
+  else if (mx == c.g) h = ((c.b - c.r) / d + 2) / 6;
+  else h = ((c.r - c.g) / d + 4) / 6;
+  return hsv(h + shift, d / mx, mx);
+}
+
+// Colour of c as a palette position (hue 0..1) and brightness (0..1).
+static inline void hueValue(const Rgb& c, float& h, float& v) {
+  float mx = fmaxf(c.r, fmaxf(c.g, c.b)), mn = fminf(c.r, fminf(c.g, c.b));
+  float d = mx - mn;
+  v = mx;
+  if (d < 1e-5f) { h = 0; return; }
+  if (mx == c.r) h = fract((c.g - c.b) / d / 6);
+  else if (mx == c.g) h = ((c.b - c.r) / d + 2) / 6;
+  else h = ((c.r - c.g) / d + 4) / 6;
+}
+
+// One LED with the options applied.
+static inline Rgb render(uint8_t fx, const Layout& L, int i, const Frame& f, const Options& o) {
+  if (!L.has(i)) return {0, 0, 0};
+  if (o.zone == 1 && L.zone[i] != 0) return {0, 0, 0};
+  if (o.zone == 2 && L.zone[i] != 1) return {0, 0, 0};
+  return shiftHue(pixel(fx, L, i, f), o.hueShift);
 }
 
 // Gamma 2.2: 0..1 -> 0..255 (LEDs look more natural).

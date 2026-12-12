@@ -32,7 +32,7 @@ static std::vector<float> numbers(const std::string& s, size_t from) {
 
 int main(int argc, char** argv) {
   if (argc < 4) {
-    fprintf(stderr, "usage: %s map.json fx seconds [W H fps textFrom]\n", argv[0]);
+    fprintf(stderr, "usage: %s map.json fx seconds [W H fps textFrom amount]\n", argv[0]);
     for (int i = 0; i < FX_COUNT; i++) fprintf(stderr, "  %d %s\n", i, FX_NAMES[i]);
     return 1;
   }
@@ -54,6 +54,8 @@ int main(int argc, char** argv) {
   int W = argc > 4 ? atoi(argv[4]) : 480, H = argc > 5 ? atoi(argv[5]) : 600;
   int fps = argc > 6 ? atoi(argv[6]) : 30;
   int textFrom = argc > 7 ? atoi(argv[7]) : 0;
+  float amount = argc > 8 ? atof(argv[8]) : 0.5f;
+  Options opt;
 
   Layout L;
   if (!L.build(n, px.data(), py.data(), textFrom)) return 3;
@@ -70,11 +72,11 @@ int main(int argc, char** argv) {
     float t = (float)k / fps;
     Audio a;
     Frame fr;
-    prepare(fx, L, t, a, fr);
+    prepare(fx, L, t, a, fr, amount);
     std::fill(acc.begin(), acc.end(), 0.012f);
     for (int i = 0; i < n; i++) {
       if (!L.has(i)) continue;
-      Rgb c = pixel(fx, L, i, fr);
+      Rgb c = render(fx, L, i, fr, opt);
       float cx = ox + L.x[i] * scale, cy = oy + L.y[i] * scale;
       int R = (int)(rad * 4);
       for (int yy = (int)cy - R; yy <= (int)cy + R; yy++) {
