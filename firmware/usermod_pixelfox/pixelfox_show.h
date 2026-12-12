@@ -10,6 +10,9 @@
 //   header 16 bytes: "PFS1", u16 version, u16 clips, u16 images, u16 0,
 //                    u32 show length in ms
 //   clips:  32 bytes each (ShowClip below), sorted by track
+//           byte 29 = direction (low 4 bits) | motion (high 4 bits),
+//           byte 30 = motion rate (tenths of a cycle per second),
+//           byte 31 = position (0..255 = 0..1 of the way)
 //   images: 12 bytes each: u16 width (columns), u16 height (rows),
 //           u8 mode (0 = rows are LEDs / columns are time,
 //                    1 = picture over the sign, scrolling left to right),
@@ -27,6 +30,25 @@ static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
 static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 32;
 
 enum ClipKind : uint8_t { CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2 };
+
+// How a picture (rows = LEDs) or a colour gradient is laid over the sign,
+// like "Direction" in pro LED designers.
+enum ClipDir : uint8_t {
+  DIR_AUTO = 0,        // pictures: strip order, gradients: left -> right
+  DIR_SEQUENTIAL = 1,  // LED order along the strip
+  DIR_X = 2,           // left -> right
+  DIR_Y = 3,           // top -> bottom
+  DIR_CIRCULAR = 4,    // from the centre outwards
+  DIR_ANGULAR = 5,     // around the centre, like a clock hand
+};
+
+// How the position moves during the clip.
+enum ClipMotion : uint8_t {
+  MOVE_NONE = 0,
+  MOVE_SAW = 1,        // runs one way and starts again
+  MOVE_TRIANGLE = 2,   // there and back
+  MOVE_SINE = 3,       // there and back, soft
+};
 
 enum ClipFlag : uint8_t {
   CF_MIRROR = 1,
@@ -48,6 +70,9 @@ struct ShowClip {
   uint8_t colA[3] = {255, 255, 255}, colB[3] = {0, 0, 0};
   uint16_t image = 0;
   uint8_t repeat = 1;              // picture: times it runs during the clip
+  uint8_t dir = DIR_AUTO, motion = MOVE_NONE;
+  uint8_t rate = 10;               // tenths of a cycle per second
+  uint8_t pos = 0;                 // 0..255 = shifted 0..1 of the way
 };
 
 struct ShowImage {
@@ -89,6 +114,10 @@ static inline void showClip(const uint8_t* p, ShowClip& c) {
   memcpy(c.colB, p + 23, 3);
   c.image = rd16(p + 26);
   c.repeat = p[28] ? p[28] : 1;
+  c.dir = p[29] & 15;
+  c.motion = p[29] >> 4;
+  c.rate = p[30];
+  c.pos = p[31];
 }
 
 static inline void showImage(const uint8_t* p, ShowImage& m) {
@@ -158,6 +187,46 @@ struct ShowPlayer {
     return {t.r * v, t.g * v, t.b * v};
   }
 
+  // Where LED i sits along the clip's direction, 0..1 (before the shift).
+  float place(const Layout& L, int i, const ShowClip& k, uint8_t dir) const {
+    int zi = k.zone == 2 ? 1 : 0;
+    float left = k.zone ? L.zoneLeft[zi] : 0, right = k.zone ? L.zoneRight[zi] : 1;
+    float top = k.zone ? L.zoneTop[zi] : 0, bottom = k.zone ? L.zoneBottom[zi] : L.aspect;
+    float wid = fmaxf(right - left, 1e-3f), hgt = fmaxf(bottom - top, 1e-3f);
+    switch (dir) {
+      case DIR_SEQUENTIAL: {
+        int r = k.zone ? rankZone[i] : rankAll[i];
+        int count = zoneCount[k.zone];
+        return count > 1 ? (float)r / count : 0;
+      }
+      case DIR_Y: return clamp01((L.by[i] - top) / hgt);
+      case DIR_CIRCULAR: {
+        float cx = (left + right) / 2, cy = (top + bottom) / 2;
+        float dx = L.bx[i] - cx, dy = L.by[i] - cy;
+        float rmax = sqrtf(wid * wid + hgt * hgt) / 2;
+        return clamp01(sqrtf(dx * dx + dy * dy) / fmaxf(rmax, 1e-3f));
+      }
+      case DIR_ANGULAR: {
+        float cx = (left + right) / 2, cy = (top + bottom) / 2;
+        float a = atan2f(L.bx[i] - cx, cy - L.by[i]) / 6.2831853f;  // 0 = up, clockwise
+        return a < 0 ? a + 1 : a;
+      }
+      default: return clamp01((L.bx[i] - left) / wid);  // DIR_X
+    }
+  }
+
+  // Shift of the position at a time inside the clip, 0..1.
+  static float shift(const ShowClip& k, uint32_t local) {
+    float p = k.pos / 256.0f;
+    if (k.motion == MOVE_NONE) return p;
+    float c = local / 1000.0f * (k.rate / 10.0f);
+    c -= floorf(c);
+    float m = c;
+    if (k.motion == MOVE_TRIANGLE) m = c < 0.5f ? c * 2 : 2 - c * 2;
+    else if (k.motion == MOVE_SINE) m = 0.5f - 0.5f * cosf(c * 6.2831853f);
+    return p + m;
+  }
+
   // Strength of a clip at a time inside it (fades).
   static float fade(const ShowClip& k, uint32_t local) {
     float a = 1;
@@ -195,10 +264,24 @@ struct ShowPlayer {
       } else if (k.kind == CLIP_COLOR) {
         Rgb a = {k.colA[0] / 255.0f, k.colA[1] / 255.0f, k.colA[2] / 255.0f};
         Rgb b = {k.colB[0] / 255.0f, k.colB[1] / 255.0f, k.colB[2] / 255.0f};
-        bool grad = (k.flags & CF_TINT) != 0;  // gradient left -> right
+        bool grad = (k.flags & CF_TINT) != 0;  // gradient A -> B
+        uint8_t dir = k.dir == DIR_AUTO ? (uint8_t)DIR_X : k.dir;
+        float sh = shift(k, local);
+        // A moving or shifted gradient wraps round, so it runs A -> B -> A.
+        bool wrap = k.motion != MOVE_NONE || k.pos || dir == DIR_ANGULAR;
         for (int i = 0; i < L.n; i++) {
           if (!inZone(L, i, k.zone)) continue;
-          Rgb p = grad ? mix(a, b, clamp01(L.bx[i])) : a;
+          Rgb p = a;
+          if (grad) {
+            float u = place(L, i, k, dir);
+            if (k.flags & CF_REVERSE) u = 1 - u;
+            if (wrap) {
+              u += sh;
+              u -= floorf(u);
+              u = u < 0.5f ? u * 2 : 2 - u * 2;
+            }
+            p = mix(a, b, clamp01(u));
+          }
           put(out[i], p, alpha, add);
         }
       } else if (k.kind == CLIP_IMAGE) {
@@ -215,10 +298,23 @@ struct ShowPlayer {
           if (!px) continue;
           int count = zoneCount[k.zone];
           if (!count) continue;
+          uint8_t dir = k.dir == DIR_AUTO ? (uint8_t)DIR_SEQUENTIAL : k.dir;
+          float sh = shift(k, local);
           for (int i = 0; i < L.n; i++) {
             if (!inZone(L, i, k.zone)) continue;
-            int r = k.zone ? rankZone[i] : rankAll[i];
-            int row = (int)((long)r * m.h / count);
+            int row;
+            if (dir == DIR_SEQUENTIAL && sh == 0) {
+              int r = k.zone ? rankZone[i] : rankAll[i];
+              row = (int)((long)r * m.h / count);
+            } else {
+              // The picture's rows are laid along the direction (shifted).
+              float u = place(L, i, k, dir);
+              if (sh != 0) {
+                u += sh;
+                u -= floorf(u);
+              }
+              row = (int)(u * m.h);
+            }
             if (row >= m.h) row = m.h - 1;
             const uint8_t* q = px + row * 3;
             put(out[i], {q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, alpha, add);

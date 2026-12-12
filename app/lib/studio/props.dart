@@ -91,6 +91,55 @@ class ClipPanel extends StatelessWidget {
         );
 
     String pct(int v) => '${(v * 100 / 255).round()}%';
+
+    Widget choice<T>(String label, T value, List<T> values, String Function(T) name, void Function(T) set) =>
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            SizedBox(width: 92, child: Text(label, style: t.bodySmall)),
+            Expanded(
+              child: DropdownButton<T>(
+                isExpanded: true,
+                value: value,
+                items: [for (final v in values) DropdownMenuItem(value: v, child: Text(name(v)))],
+                onChanged: (v) {
+                  if (v == null) return;
+                  set(v);
+                  onCommit();
+                },
+              ),
+            ),
+          ]),
+        );
+
+    // "Direction" + moving position, like pro LED designers.
+    List<Widget> direction() => [
+          choice<ClipDirection>(tr('Dirección', 'Direction'), c.direction, ClipDirection.values,
+              (d) => switch (d) {
+                    ClipDirection.auto => c.kind == ClipKind.image
+                        ? tr('Orden de la cinta', 'Strip order')
+                        : tr('Izquierda → derecha', 'Left → right'),
+                    ClipDirection.sequential => tr('Secuencial (cinta)', 'Sequential (strip)'),
+                    ClipDirection.x => tr('Horizontal (X)', 'Horizontal (X)'),
+                    ClipDirection.y => tr('Vertical (Y)', 'Vertical (Y)'),
+                    ClipDirection.circular => tr('Circular (desde el centro)', 'Circular (from the centre)'),
+                    ClipDirection.angular => tr('Angular (como un reloj)', 'Angular (like a clock)'),
+                  },
+              (v) => c.direction = v),
+          slider(tr('Posición', 'Position'), c.position, 255, (v) => c.position = v, show: pct),
+          choice<ClipMotion>(tr('Mover', 'Move'), c.motion, ClipMotion.values,
+              (m) => switch (m) {
+                    ClipMotion.none => tr('Quieto', 'Still'),
+                    ClipMotion.sawtooth => tr('Avanzar (diente de sierra)', 'Run on (sawtooth)'),
+                    ClipMotion.triangle => tr('Ida y vuelta', 'There and back'),
+                    ClipMotion.sine => tr('Ida y vuelta suave', 'Soft there and back'),
+                  },
+              (v) => c.motion = v),
+          if (c.motion != ClipMotion.none)
+            slider(tr('Ritmo', 'Rate'), c.rate, 100, (v) => c.rate = v,
+                min: 1, show: (v) => '${(v / 10).toStringAsFixed(1)}/s'),
+        ];
+
     String secs(int ms) => '${seconds(ms)} s';
 
     return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
@@ -132,7 +181,8 @@ class ClipPanel extends StatelessWidget {
           if (c.tint) ...[const SizedBox(width: 8), colorButton('B', c.colorB, (v) => c.colorB = v)],
         ]),
         toggle(tr('Degradado A → B', 'Gradient A → B'), c.tint, (v) => c.tint = v,
-            hint: tr('De izquierda a derecha', 'Left to right')),
+            hint: tr('Elige la dirección abajo', 'Pick the direction below')),
+        if (c.tint) ...direction(),
       ],
       if (c.kind == ClipKind.image) ...[
         const Divider(),
@@ -144,6 +194,7 @@ class ClipPanel extends StatelessWidget {
                     'Each row = one LED (strip order), each column = a moment')),
         slider(tr('Repetir', 'Repeat'), c.repeat, 20, (v) => c.repeat = v, min: 1, show: (v) => '${v}x'),
         toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+        if (!c.overSign) ...direction(),
       ],
       const Divider(),
       toggle(tr('Sumar luz (transparente)', 'Add light (see-through)'), c.add, (v) => c.add = v,

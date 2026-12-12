@@ -377,6 +377,11 @@ class PixelFoxUsermod : public Usermod {
       m.add(F("level "));
       m.add((int)(*(float*)um->u_data[0] * 100.0f / 255.0f + 0.5f));
       m.add(F("% (press Refresh to update)"));
+      // What the PF sound effects make of it, so a "sign stays dark with
+      // music" report shows at once whether the sound gets through.
+      JsonArray e = user.createNestedArray(F("Pixel Fox sound in effects"));
+      e.add((int)(pixelfox::autoGain.out * 100.0f + 0.5f));
+      e.add(String(F("% light, beats ")) + String(pixelfox::autoGain.beats));
     }
   }
 

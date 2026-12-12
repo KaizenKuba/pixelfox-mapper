@@ -16,6 +16,12 @@ enum ClipKind { effect, image, color }
 /// Zone of a track: whole sign, logo (picture) only, text only.
 enum Zone { all, logo, text }
 
+/// How a picture (rows = LEDs) or a colour gradient lies over the sign.
+enum ClipDirection { auto, sequential, x, y, circular, angular }
+
+/// How the position moves during the clip.
+enum ClipMotion { none, sawtooth, triangle, sine }
+
 class StudioClip {
   String id;
   int track;
@@ -55,6 +61,18 @@ class StudioClip {
   /// Picture: how many times it runs during the clip.
   int repeat;
 
+  /// Picture rows / gradient laid along this direction.
+  ClipDirection direction;
+
+  /// Moving position (like "Animate position").
+  ClipMotion motion;
+
+  /// Motion speed, tenths of a cycle per second (10 = once a second).
+  int rate;
+
+  /// Position shift 0..255 (= 0..1 of the way).
+  int position;
+
   StudioClip({
     required this.id,
     required this.track,
@@ -79,6 +97,10 @@ class StudioClip {
     this.imageId,
     this.overSign = false,
     this.repeat = 1,
+    this.direction = ClipDirection.auto,
+    this.motion = ClipMotion.none,
+    this.rate = 10,
+    this.position = 0,
   });
 
   int get endMs => startMs + durMs;
@@ -109,6 +131,10 @@ class StudioClip {
         'image': ?imageId,
         'over': overSign,
         'repeat': repeat,
+        'dir': direction.name,
+        'motion': motion.name,
+        'rate': rate,
+        'pos': position,
       };
 
   factory StudioClip.fromJson(Map<String, dynamic> j) {
@@ -138,6 +164,10 @@ class StudioClip {
       imageId: j['image'] as String?,
       overSign: b('over'),
       repeat: math.max(1, i('repeat', 1)),
+      direction: ClipDirection.values.firstWhere((k) => k.name == j['dir'], orElse: () => ClipDirection.auto),
+      motion: ClipMotion.values.firstWhere((k) => k.name == j['motion'], orElse: () => ClipMotion.none),
+      rate: i('rate', 10).clamp(1, 255),
+      position: i('pos', 0).clamp(0, 255),
     );
   }
 }
@@ -377,6 +407,9 @@ class StudioProject {
       }
       d.setUint16(26, c.kind == ClipKind.image ? pictureFor(c, zone) : 0, Endian.little);
       d.setUint8(28, c.repeat.clamp(1, 255));
+      d.setUint8(29, c.direction.index | (c.motion.index << 4));
+      d.setUint8(30, c.rate.clamp(1, 255));
+      d.setUint8(31, c.position.clamp(0, 255));
       clipBytes.add(d.buffer.asUint8List());
     }
 

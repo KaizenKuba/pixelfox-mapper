@@ -101,6 +101,58 @@ void main() {
     }
   });
 
+  test('direction and moving position (gradient and picture)', () {
+    final p = StudioProject();
+    final clip = StudioClip(
+        id: 'g', track: 2, startMs: 0, durMs: 4000, kind: ClipKind.color,
+        colorA: 0xFFFF0000, colorB: 0xFF0000FF, tint: true, direction: ClipDirection.y);
+    p.clips.add(clip);
+    final back = StudioProject.fromJsonText(p.toJsonText()).clips.single;
+    expect(back.direction, ClipDirection.y);
+    expect(e.loadShow(back.direction == ClipDirection.y ? p.encode(zoneLeds: e.zoneCounts()) : Uint8List(0)), 4000);
+    final z = e.zones();
+    final on = [for (var i = 0; i < leds.length; i++) if (z[i] != 255 && leds[i] != null) i];
+    on.sort((a, b) => leds[a]!.y.compareTo(leds[b]!.y));
+    final top = on.first, bottom = on.last;
+    var rgb = e.render(1000);
+    expect(rgb[top * 3], greaterThan(rgb[top * 3 + 2]), reason: 'top is red (A)');
+    expect(rgb[bottom * 3 + 2], greaterThan(rgb[bottom * 3]), reason: 'bottom is blue (B)');
+
+    // Circular: the LED nearest the centre is A, a corner LED is B.
+    clip.direction = ClipDirection.circular;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    rgb = e.render(1000);
+    final xs = on.map((i) => leds[i]!.x), ys = on.map((i) => leds[i]!.y);
+    final cx = (xs.reduce(math.min) + xs.reduce(math.max)) / 2, cy = (ys.reduce(math.min) + ys.reduce(math.max)) / 2;
+    double d(int i) => math.pow(leds[i]!.x - cx, 2) + math.pow(leds[i]!.y - cy, 2).toDouble();
+    on.sort((a, b) => d(a).compareTo(d(b)));
+    expect(rgb[on.first * 3], greaterThan(rgb[on.first * 3 + 2]));
+    expect(rgb[on.last * 3 + 2], greaterThan(rgb[on.last * 3]));
+
+    // Moving position: the same LED changes colour over time.
+    clip.direction = ClipDirection.x;
+    clip.motion = ClipMotion.sawtooth;
+    clip.rate = 5; // half a cycle per second
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final a = e.render(0), b = e.render(1000);
+    final changed = on.where((i) => (a[i * 3] - b[i * 3]).abs() > 60).length;
+    expect(changed, greaterThan(on.length ~/ 3));
+
+    // Picture rows along X: left LEDs get the top row, right LEDs the bottom row.
+    final im = img.Image(width: 1, height: 2);
+    im.setPixelRgb(0, 0, 255, 0, 0);
+    im.setPixelRgb(0, 1, 0, 255, 0);
+    final pic = StudioImage.decode('p', 'two rows', img.encodePng(im))!;
+    final q = StudioProject(images: [pic]);
+    q.clips.add(StudioClip(
+        id: 'i', track: 2, startMs: 0, durMs: 2000, kind: ClipKind.image, imageId: 'p', direction: ClipDirection.x));
+    e.loadShow(q.encode(zoneLeds: e.zoneCounts()));
+    rgb = e.render(500);
+    on.sort((a, b) => leds[a]!.x.compareTo(leds[b]!.x));
+    expect(at(rgb, on.first), 0xFF0000);
+    expect(at(rgb, on.last), 0x00FF00);
+  });
+
   test('hidden tracks are not sent', () {
     final p = StudioProject();
     p.clips.add(StudioClip(id: 'a', track: 1, startMs: 0, durMs: 2000, kind: ClipKind.color));
