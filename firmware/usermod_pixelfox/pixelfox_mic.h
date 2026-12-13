@@ -163,6 +163,8 @@ pre{white-space:pre-wrap;font-size:12px;background:#1e1a18;padding:8px;border-ra
 <span class="k" style="color:#5e5">■ AR después de AGC</span><span class="k" style="color:#f6a">■ efectos PF</span><span class="k">| golpe</span></div>
 <canvas id="c" width="900" height="300"></canvas>
 <div id="v" style="font-size:18px;margin:6px 0"></div>
+<div id="pins" style="font-size:18px;margin:6px 0"></div>
+<div id="d" style="font-size:17px;margin:6px 0;padding:8px;border-radius:6px"></div>
 <div id="bands" style="height:70px;background:#000;border-radius:6px;padding:2px"></div>
 <p><button onclick="p=!p;this.textContent=p?'Seguir':'Pausa'">Pausa</button><a href="/pfmic.csv">Descargar CSV (15 s)</a><a href="/pfmic.json?n=300">JSON</a></p>
 <pre id="s"></pre>
@@ -175,7 +177,14 @@ line(0,'#6cf',mm);line(1,'#fd5',Math.max(10,mm/16));line(2,'#5e5',255);line(3,'#
 function tick(){if(p)return setTimeout(tick,300);fetch('/pfmic.json?n=300').then(function(r){return r.json()}).then(function(j){H=j.hist;draw();
 var e=H[H.length-1]||[0,0,0,0];document.getElementById('v').innerHTML='mic <b>'+e[0]+'</b> · promedio <b>'+e[1]+'</b>'+(e[1]<1?' (quiet)':'')+' · AGC <b>'+e[2]+'</b>/255 · PF <b>'+e[3]+'%</b> · golpes <b>'+j.beats+'</b>';
 var b='';(j.bands||[]).forEach(function(v){b+='<div class="b" style="height:'+(v/255*66+1)+'px"></div>'});document.getElementById('bands').innerHTML=b;
-document.getElementById('s').textContent=JSON.stringify(j.settings,null,1);setTimeout(tick,250)}).catch(function(){setTimeout(tick,1000)})}
+document.getElementById('s').textContent=JSON.stringify(j.settings,null,1);
+var ar=(j.settings.cfg||{}).AudioReactive||{},dm=ar.digitalmic||{},pn=dm.pin||[];
+document.getElementById('pins').innerHTML='Pines del micrófono en la configuración: SD <b>'+pn[0]+'</b> · WS <b>'+pn[1]+'</b> · SCK <b>'+pn[2]+'</b> (deben ser los GPIO donde están soldados los cables)';
+var mx=0;H.forEach(function(e){mx=Math.max(mx,e[0])});var d=document.getElementById('d');
+if(H.length<100){d.style.background='#333';d.textContent='Midiendo...'}
+else if(mx<150){d.style.background='#7a1d1d';d.innerHTML='<b>Casi no llega señal del micrófono</b> (máximo '+mx+'). Con música fuerte cerca debería pasar de 300. Lo más probable: los pines WS / SCK de arriba no son los GPIO donde están los cables, o L/R no está a GND. Revisa y pulsa Save en Config &gt; Usermods.'}
+else if(mx<400){d.style.background='#6b5a12';d.innerHTML='Señal débil (máximo '+mx+'). Acerca el micrófono al sonido o sube Gain.'}
+else{d.style.background='#1d5a2a';d.innerHTML='El micrófono entrega señal (máximo '+mx+').'}setTimeout(tick,250)}).catch(function(){setTimeout(tick,1000)})}
 tick();
 </script></body></html>)HTML";
 
