@@ -146,13 +146,14 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 | GND | GND |
 | L/R | GND (obligatorio, no dejar suelto) |
 | SD | GPIO 32 |
-| WS | GPIO 25 |
-| SCK | GPIO 33 |
+| WS | GPIO 15 |
+| SCK | GPIO 14 |
 
 **Importante:** el agujero del micrófono está en el lado de la placa **sin componentes**. No lo pegues contra el letrero ni lo tapes con cinta o silicona: déjalo mirando hacia afuera, hacia el sonido.
 
 **Ajustes** (Config > Usermods > AudioReactive), los recomendados de WLED:
-- Enabled: sí. Type: Generic I2S. Pines 32 / 25 / 33, MCLK unused.
+- Enabled: sí. Type: Generic I2S. Pines SD 32 / WS 15 / SCK 14, MCLK unused (los estándar de WLED). **Los pines de la configuración tienen que ser exactamente los GPIO donde están soldados los cables**; si no, el micrófono no recibe reloj y no entrega sonido.
+- Prueba rápida: abre **4.3.2.1/pfmic** con música fuerte: la línea azul debe pasar de 300 y el cuadro debe ponerse verde.
 - **AGC: Normal** (ajusta solo el volumen).
 - **Squelch: 10** (silencia el ruido de fondo).
 - **Gain: 60**.
