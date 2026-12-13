@@ -385,51 +385,23 @@ struct Audio {
   bool peak = false;         // AudioReactive's own beat flag
 };
 
-// Sound levels for the sound effects, per band (and the volume):
-// - "floor" follows the background noise: it drops fast and rises very
-//   slowly, and never above 40 % of the recent loudest sound. So a quiet
-//   room or the mic's own hiss stays dark, but long loud music does NOT
-//   become the new "silence" (that made v0.6.1 too dark with loud music);
-// - "peak" follows the loudest recent sound and slowly forgets it, so quiet
-//   and loud music both use the whole brightness range, and the treble
-//   bands (the letters on the right) react as much as the bass.
+// Sound levels for the sound effects (v0.9.5): the same numbers WLED's own
+// GEQ effect uses, straight from AudioReactive (its AGC / Gain / Squelch
+// already level the microphone). The Sensitivity slider only scales them:
+// left = 0.5x, middle = 1x, right = 2x.
+// Before v0.9.5 every band was stretched to its own loudest level, so with
+// a working mic and loud music every part sat near full light (Info showed
+// "100% light") and the sign looked the same for every frequency.
+static inline float sensGain(float sens) { return powf(4.0f, sens - 0.5f); }
 struct SoundLevel {
-  float floor = 0.02f, peak = 0.1f, fast = 0, slow = 0, p1 = 0, p2 = 0, avg = 0.05f;
-  float step(float x, float dt, float sens) {
-    // Median of the last 3 readings: a single glitchy reading of the mic
-    // (seen as "peak 100%" flashes in silence) is thrown away.
-    float m = fmaxf(fminf(x, p1), fminf(fmaxf(x, p1), p2));
-    p2 = p1;
-    p1 = x;
-    x = m;
-    // A reading far above the last second's average is a mic glitch, not
-    // music (v0.9 test: random glitches kept the "loudest level" so high
-    // that real music looked quiet and the sign stayed dark).
-    if (x > avg * 4.0f + 0.12f) x = avg * 4.0f + 0.12f;
-    avg += (x - avg) * fminf(1.0f, dt / 1.0f);
-    // fast follows the sound in ~40 ms; slow (~150 ms) feeds the loudest level.
-    fast += (x - fast) * fminf(1.0f, dt / 0.04f);
-    slow += (x - slow) * fminf(1.0f, dt / 0.15f);
-    x = fast;
-    if (x < floor) floor += (x - floor) * fminf(1.0f, dt / 0.3f);   // fall in ~0.3 s
-    else floor += (x - floor) * fminf(1.0f, dt / 6.0f);             // rise in ~6 s
-    // The loudest level rises in ~0.4 s (a short bang hardly moves it) and
-    // forgets in ~4 s, so it follows the music, not old peaks.
-    if (slow > peak) peak += (slow - peak) * fminf(1.0f, dt / 0.4f);
-    else peak += (slow - peak) * fminf(1.0f, dt / 4.0f);
-    if (peak < 0.01f) peak = 0.01f;
-    // Background noise never counts as more than 30 % of the music, so
-    // steady loud music keeps the sign bright.
-    if (floor > peak * 0.3f) floor = peak * 0.3f;
-    float gate = floor * 1.3f + 0.006f;
-    float range = fmaxf(peak * 1.1f - gate, 0.02f);
-    float v = clamp01((x - gate) / range);
-    return clamp01(v * (0.6f + 1.4f * sens));                         // sensitivity slider
-  }
+  float step(float x, float /*dt*/, float sens) { return clamp01(x * sensGain(sens)); }
 };
 struct AutoGain {
   SoundLevel band[16], vol;
   float lastT = 0;
+  // GEQ-like bars: a louder sound shows at once, a quieter one fades in
+  // ~0.6 s (like GEQ's falling bars), so the sign does not flicker.
+  float bar[16] = {0};
   // Beat finder: bass (after the levels above) jumps clearly above its
   // recent average.
   float bassAvg = 0, lastBeat = -10;
@@ -447,7 +419,12 @@ static void applyAutoGain(Audio& a, float t, float sens, float& beatAge) {
   // levels below), so loud compressed music still has its kicks.
   float raw = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
   a.volume = autoGain.vol.step(a.volume, dt, sens);
-  for (int b = 0; b < 16; b++) a.bands[b] = (uint8_t)(255 * autoGain.band[b].step(a.bands[b] / 255.0f, dt, sens));
+  for (int b = 0; b < 16; b++) {
+    float v = autoGain.band[b].step(a.bands[b] / 255.0f, dt, sens);
+    a.bands[b] = (uint8_t)(255 * v);
+    float& bar = autoGain.bar[b];
+    bar = v > bar ? v : fmaxf(v, bar - dt * 1.6f);            // fall ~0.6 s full height
+  }
   float nb = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
   bool hit = (raw > autoGain.bassAvg * 1.18f + 0.01f && nb > 0.3f) || (a.peak && a.volume > 0.25f);
   autoGain.bassAvg += (raw - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
@@ -456,7 +433,9 @@ static void applyAutoGain(Audio& a, float t, float sens, float& beatAge) {
     autoGain.lastBeat = t;
     autoGain.beats++;
   }
-  autoGain.out = a.volume;
+  float sum = 0;
+  for (int b = 0; b < 16; b++) sum += autoGain.bar[b];
+  autoGain.out = sum / 16;   // Info: average light of the 16 bands
   beatAge = t - autoGain.lastBeat;
 }
 
@@ -683,8 +662,11 @@ static Rgb fxDuo(const Layout& L, int i, float t) {
   return Rgb{0.55f + 0.45f * shine, 0.55f + 0.45f * shine, 0.5f + 0.5f * shine};
 }
 
-// Each part is tied to one sound band (left = bass, right = treble). The
-// whole sign also glows with the volume and flashes on every beat.
+// WLED's GEQ drawn with the sign's own shapes: the sign is split into 16
+// columns (left = bass, right = treble, rainbow / palette colours from left
+// to right); in each column the bar rises from the bottom of the sign as
+// high as that band is loud, and every part the bar reaches lights up whole.
+// Same sound numbers as GEQ (no own levelling, no white flashes).
 static Rgb fxSound(const Layout& L, int i, const Frame& f) {
   if (!f.audio.valid) {
     // Microphone off (AudioReactive disabled): slow, dim blue breathing, so it
@@ -693,14 +675,13 @@ static Rgb fxSound(const Layout& L, int i, const Frame& f) {
     return Rgb{0.1f * b, 0.3f * b, b};
   }
   int s = L.shape[i];
-  int k = L.partRank[s];
-  int band = L.parts > 1 ? (k * 15) / (L.parts - 1) : 0;
-  float lvl = f.audio.bands[band] / 255.0f;
-  float vol = f.audio.volume;
-  float beat = expf(-f.beatAge / 0.12f);
-  float v = 0.03f + 0.25f * vol + 0.75f * lvl;
-  Rgb c = hsv(band / 16.0f * 0.8f + f.t * 0.02f, 0.95f - 0.5f * clamp01(lvl - 0.75f), clamp01(v));
-  return mix(c, Rgb{1, 1, 1}, beat * 0.5f * clamp01(vol * 2));
+  int band = (int)(clamp01(L.partX[s]) * 16);
+  if (band > 15) band = 15;
+  // Height of the part's centre: 0 = bottom of the sign, 1 = top.
+  float h = L.aspect > 1e-4f ? 1 - L.partY[s] / L.aspect : 0.5f;
+  float bar = autoGain.bar[band];
+  float v = bar < 0.03f ? 0 : clamp01((bar - h) / 0.12f + 0.5f);
+  return hsv(band / 16.0f * 0.8f, 1.0f, v);
 }
 
 // ---------------------------------------------------------------- v0.7 effects
