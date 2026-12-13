@@ -968,7 +968,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         const SizedBox(width: 16),
         FilterChip(
           avatar: const Icon(Icons.music_note, size: 16),
-          label: Text(tr('Música de prueba', 'Test music')),
+          tooltip: tr(
+              'Solo para la vista previa en el PC: mueve los efectos con sonido '
+                  '(PF Sound shapes, PF Music heart) como si sonara música a 120 BPM. '
+                  'No reproduce audio y no cambia otros efectos. '
+                  'En el letrero, esos efectos usan el micrófono.',
+              'Preview on the PC only: moves the sound effects (PF Sound shapes, '
+                  'PF Music heart) as if music played at 120 BPM. It plays no audio '
+                  'and does not change other effects. On the sign these effects use the microphone.'),
+          label: Text(tr('Simular música (vista previa)', 'Simulate music (preview)')),
           selected: _music,
           onSelected: (v) => setState(() {
             _music = v;

@@ -164,7 +164,7 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 - Desde 0.9.1 hay otra línea, **"Pixel Fox sound in effects: ..% light, beats N"**: es lo que los efectos PF reciben (0 % = el letrero queda oscuro) y cuántos golpes encontró. Con música debe subir; si no, mándanos una foto de Info.
 - Destellos con "peak 100 %" en silencio: cable suelto o largo en SD/WS/SCK. Cables cortos y firmes.
 
-Efectos con música: **PF Sound shapes** (cada parte = una banda: izquierda graves, derecha agudos, destello en cada golpe) y **PF Music heart** (late con el ritmo). Su deslizador **Sensitivity** ajusta la sensibilidad. También los efectos de WLED con nota musical.
+Efectos con música: **PF Sound shapes** (como el GEQ de WLED, pero con las partes del letrero: 16 columnas de izquierda (graves) a derecha (agudos); en cada columna la barra sube desde abajo según el volumen de esa frecuencia y cada parte que alcanza se enciende entera) y **PF Music heart** (late con el ritmo). Su deslizador **Sensitivity** ajusta la sensibilidad. También los efectos de WLED con nota musical.
 
 ## 9. Límite de corriente (proteger la fuente)
 
