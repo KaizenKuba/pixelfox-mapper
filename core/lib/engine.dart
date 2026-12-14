@@ -32,6 +32,10 @@ class PfEngine {
   late final _LoadD _load = _lib.lookupFunction<_LoadC, _LoadD>('pf_show_load');
   late final _RenderD _render = _lib.lookupFunction<_RenderC, _RenderD>('pf_show_render');
   late final _AudioD _audio = _lib.lookupFunction<_AudioC, _AudioD>('pf_audio');
+  late final void Function(Pointer<Int16>) _parts =
+      _lib.lookupFunction<Void Function(Pointer<Int16>), void Function(Pointer<Int16>)>('pf_layout_parts');
+  late final int Function() _outputs =
+      _lib.lookupFunction<Int32 Function(), int Function()>('pf_show_outputs');
 
   int _n = 0;
   Pointer<Uint8> _rgb = nullptr;
@@ -91,6 +95,17 @@ class PfEngine {
     }
   }
 
+  /// Part (letter / shape) number per LED, -1 = not on the map.
+  Int16List parts() {
+    final p = calloc<Int16>(math.max(1, _n));
+    try {
+      _parts(p);
+      return Int16List.fromList(p.asTypedList(_n));
+    } finally {
+      calloc.free(p);
+    }
+  }
+
   /// LEDs on the map for the whole sign, the logo and the text.
   List<int> zoneCounts() {
     final z = zones();
@@ -135,4 +150,7 @@ class PfEngine {
     _render(ms, _rgb, led ? 1 : 0);
     return Uint8List.fromList(_rgb.asTypedList(_n * 3));
   }
+
+  /// Outputs (relays) on at the last [render]: bit k = output k.
+  int get outputs => _outputs();
 }

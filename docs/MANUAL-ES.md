@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.9)
+# Manual de Pixel Fox (versión 0.10)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -135,6 +135,32 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 9b. **Dirección** (desde 0.9.1, como en Bekonix): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta*, *Ola* o *Temblor* (wiggle), con *Ritmo* = vueltas por segundo. En Horizontal / Vertical, *Ángulo* inclina la dirección; *Tamaño* estira o repite la imagen; *Espejo* la refleja desde el centro.
 10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
 11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
+
+### 7c. Pintar a mano (desde 0.10)
+
+**En el PC (Estudio):** arrastra **Pintura a mano (LED por LED)** (sección *Colores*) a una pista. Con el bloque seleccionado, aparece una barra sobre el letrero:
+- **Pincel**: pinta los LEDs bajo el ratón. El tamaño se cambia con el deslizador.
+- **Rellenar parte**: un clic pinta una parte entera (una letra o una forma).
+- **Borrador**: quita la pintura; esos LEDs dejan ver las pistas de abajo.
+- **Pintar todo** / **Borrar pintura**: todos los LEDs de la zona de la pista.
+- El cuadrado de color elige el color del pincel.
+
+Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs de la zona de la pista (*Todo*, *Logo* o *Texto*).
+
+**En el teléfono:** botón **Pintar el letrero (LED por LED)**. Pintas con el dedo y el letrero lo muestra en vivo. *Todo*, *Logo* y *Texto* rellenan esa zona. **Guardar en el letrero** (icono arriba a la derecha) deja la pintura fija en el letrero, también después de un corte de luz (reemplaza el show del Estudio guardado en el letrero).
+
+### 7d. Relés: motores, válvulas, luces (desde 0.10)
+
+1. Conecta un **módulo de relé con optoacoplador** a un pin libre del ESP32 (por ejemplo 4, 16, 17, 18, 19, 21, 22 o 23; no uses 32, 15 y 14 del micrófono). Nunca conectes un motor o una válvula directo al pin (da solo 3,3 V y muy poca corriente).
+2. En WLED: **Config > Usermods > PixelFox > relayPins**: escribe el GPIO de cada relé (relé 1 a 8, -1 = sin usar). Marca **relayActiveLow** si tu módulo se enciende con LOW (la mayoría de las placas de relé azules). Guarda.
+3. En el Estudio, sección **Salidas (relés)**: arrastra **Relé 1…8** a cualquier pista. El relé está **ENCENDIDO** mientras dura el bloque y apagado fuera de él. En la vista previa, las lámparas **R1…R8** junto a *Simular música* muestran cuándo se encienden.
+4. Los relés solo siguen el show mientras corre *PF Studio show*. Con otro efecto o con la luz apagada, quedan apagados.
+5. En la página **Info** de WLED, la línea *Pixel Fox relays* muestra los pines y si cada relé está ON / off.
+
+### 7e. Más salidas de LEDs y entradas (ya en WLED)
+
+- **Varias salidas de LEDs**: WLED Config > LED Preferences > botón **+**: otra salida con su GPIO y su número de LEDs. Recomendamos hasta 8. Después de cambiar las salidas, escanea de nuevo (el orden de LEDs es salida 1, salida 2, ...) y revisa *Primer LED del texto*.
+- **Entradas**: Config > LED Preferences > **Buttons**: botón, interruptor, sensor de movimiento PIR, sensor táctil o potenciómetro analógico. Cada uno puede lanzar un preset (efecto o show) o cambiar el brillo.
 
 ## 8. Micrófono (efectos con música)
 

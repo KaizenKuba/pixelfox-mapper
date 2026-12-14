@@ -37,6 +37,8 @@ class ClipPanel extends StatelessWidget {
       ClipKind.effect => effectLabel(c.name),
       ClipKind.image => project.image(c.imageId)?.name ?? tr('Imagen', 'Picture'),
       ClipKind.color => tr('Color fijo', 'Plain colour'),
+      ClipKind.paint => tr('Pintura a mano', 'Hand painting'),
+      ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1}',
     };
 
     Widget slider(String label, int value, int max, void Function(int) set,
@@ -154,6 +156,41 @@ class ClipPanel extends StatelessWidget {
 
     String secs(int ms) => '${seconds(ms)} s';
 
+    if (c.kind == ClipKind.output) {
+      return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
+        Text(title, style: t.titleMedium),
+        const SizedBox(height: 8),
+        choice<int>(tr('Salida', 'Output'), c.fx.clamp(0, studioOutputs - 1),
+            [for (var k = 0; k < studioOutputs; k++) k], (k) => '${tr('Relé', 'Relay')} ${k + 1}', (v) {
+          c.fx = v;
+          c.name = 'Relay ${v + 1}';
+        }),
+        slider(tr('Inicio', 'Start'), c.startMs ~/ 100, 6000, (v) => c.startMs = v * 100,
+            show: (v) => '${seconds(v * 100)} s'),
+        slider(tr('Duración', 'Length'), c.durMs ~/ 100, 1200, (v) => c.durMs = v * 100,
+            min: 1, show: (v) => '${seconds(v * 100)} s'),
+        const SizedBox(height: 8),
+        Text(
+            tr('El relé está ENCENDIDO mientras dura este bloque y APAGADO fuera de él. '
+                    'El pin GPIO de cada relé se elige en WLED: Config > Usermods > PixelFox > relayPins. '
+                    'Usa un módulo de relé con optoacoplador, nunca un motor directo al pin.',
+                'The relay is ON while this block lasts and OFF outside it. '
+                    'Pick the GPIO pin of each relay in WLED: Config > Usermods > PixelFox > relayPins. '
+                    'Use a relay module with an optocoupler, never a motor straight on the pin.'),
+            style: t.bodySmall),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+              child: OutlinedButton.icon(
+                  onPressed: onDuplicate, icon: const Icon(Icons.copy, size: 18), label: Text(tr('Duplicar', 'Duplicate')))),
+          const SizedBox(width: 8),
+          Expanded(
+              child: OutlinedButton.icon(
+                  onPressed: onDelete, icon: const Icon(Icons.delete_outline, size: 18), label: Text(tr('Borrar', 'Delete')))),
+        ]),
+      ]);
+    }
+
     return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
       Text(title, style: t.titleMedium),
       Text('${tr('Pista', 'Track')}: ${project.tracks[c.track].name} · ${zoneLabel(project.tracks[c.track].zone)}',
@@ -195,6 +232,22 @@ class ClipPanel extends StatelessWidget {
         toggle(tr('Degradado A → B', 'Gradient A → B'), c.tint, (v) => c.tint = v,
             hint: tr('Elige la dirección abajo', 'Pick the direction below')),
         if (c.tint) ...direction(),
+      ],
+      if (c.kind == ClipKind.paint) ...[
+        const Divider(),
+        Text(
+            tr('Pinta con el ratón directo sobre el letrero (arriba). Herramientas: barra sobre el letrero. '
+                    'Los LEDs sin pintar dejan ver las pistas de abajo. '
+                    'Solo se ven los LEDs de la zona de esta pista (Todo / Logo / Texto).',
+                'Paint with the mouse right on the sign (above). Tools: bar over the sign. '
+                    'LEDs not painted show the tracks below. '
+                    'Only the LEDs of this track\'s zone show (Whole / Logo / Text).'),
+            style: t.bodySmall),
+        const SizedBox(height: 4),
+        Text(
+            '${tr('LEDs pintados', 'Painted LEDs')}: ${(c.paint ?? const <int>[]).where((v) => (v >> 24) & 255 != 0).length}',
+            style: t.bodySmall),
+        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
       ],
       if (c.kind == ClipKind.image) ...[
         const Divider(),

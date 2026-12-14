@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
@@ -12,6 +13,7 @@ import 'package:pixelfox_core/engine.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../strings.dart';
+import '../wled/sign_loader.dart';
 import '../wled/wled_client.dart';
 import 'props.dart';
 import 'studio_common.dart';
@@ -54,6 +56,9 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   bool _playing = false;
   int _pos = 0;
   Uint8List _rgb = Uint8List(0);
+
+  /// Relays on at the playhead (bit k = relay k + 1), for the preview.
+  int _outputs = 0;
 
   String? _sel;
   double _pps = 30;
@@ -200,39 +205,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   }
 
   Future<SignMap?> _signFromBoard(WledClient w) async {
-    final info = await w.info();
-    final text = await w.ledmap();
-    var n = info.ledCount;
-    final leds = <math.Point<double>?>[];
-    if (text != null) {
-      final m = LedMap.fromWledJson(text);
-      final pos = m.positions();
-      if (pos.isNotEmpty) n = math.max(n, pos.keys.reduce(math.max) + 1);
-      leds.addAll(List.generate(n, (i) {
-        final p = pos[i];
-        return p == null ? null : math.Point(p.x.toDouble(), p.y.toDouble());
-      }));
-    }
-    if (leds.whereType<math.Point<double>>().isEmpty) {
+    final map = await signFromBoard(w);
+    if (map == null) {
       _snack(tr('El letrero no tiene mapa: escanéalo con el teléfono primero.',
           'The sign has no map: scan it with the phone first.'));
-      return null;
     }
-    var textFrom = 0;
-    try {
-      textFrom = ((await w.pixelFoxConfig())['textFrom'] as num?)?.toInt() ?? 0;
-    } catch (_) {}
-    Uint8List? photo;
-    List<math.Point<double>?>? photoLeds;
-    try {
-      final jpg = await w.file('/pfphoto.jpg');
-      final spots = await w.file('/pfphoto.json');
-      if (jpg != null && spots != null) {
-        photo = jpg;
-        photoLeds = signPhotoLeds(utf8.decode(spots));
-      }
-    } catch (_) {}
-    return SignMap(leds, textFrom: textFrom, photo: photo, photoLeds: photoLeds);
+    return map;
   }
 
   Future<SignMap> _demoSign() async {
@@ -252,6 +230,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     if (e == null || map == null) return;
     _parts = e.layout(map.leds, textFrom: map.textFrom);
     _zoneCounts = e.zoneCounts();
+    _ledParts = e.parts();
+    _ledZones = e.zones();
     _photo = null;
     if (map.photo != null && map.photoLeds != null) {
       try {
@@ -333,6 +313,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       e.audio(on: false);
     }
     _rgb = e.render(_pos);
+    _outputs = e.outputs;
     if (_live && _wled != null) {
       final now = DateTime.now().millisecondsSinceEpoch;
       if (now - _lastLive >= 33) {
@@ -445,21 +426,27 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       final lib = _library.where((l) => l.id == item.imageId);
       if (lib.isNotEmpty) _p.images.add(lib.first);
     }
+    final out = item.kind == ClipKind.output;
     final c = StudioClip(
       id: _newId(),
       track: track,
       startMs: ms,
-      durMs: item.kind == ClipKind.image ? 10000 : 8000,
+      durMs: item.kind == ClipKind.image ? 10000 : (out ? 3000 : 8000),
       kind: item.kind,
       fx: item.fx,
       name: item.name,
       imageId: item.imageId,
-      fadeInMs: 500,
-      fadeOutMs: 500,
+      fadeInMs: out ? 0 : 500,
+      fadeOutMs: out ? 0 : 500,
+      paint: item.kind == ClipKind.paint ? List<int>.filled(_p.map?.length ?? 0, 0) : null,
     );
     _p.clips.add(c);
     _sel = c.id;
     _commit();
+    if (c.kind == ClipKind.paint) {
+      _seek(c.startMs + math.min(c.durMs ~/ 2, 1000));
+      _snack(tr('Pinta con el ratón sobre el letrero.', 'Paint with the mouse on the sign.'));
+    }
   }
 
   /// Tap in the palette: add at the end of the selected clip's track (or
@@ -899,6 +886,26 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)]))),
         tr('Color fijo / degradado', 'Plain colour / gradient'),
       ),
+      item(
+        const PaletteItem(ClipKind.paint, name: 'Paint'),
+        const DecoratedBox(
+            decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [
+          Color(0xFFFF2020), Color(0xFF000000), Color(0xFF20FF40), Color(0xFF000000), Color(0xFF2060FF)
+        ], stops: [0.2, 0.3, 0.5, 0.7, 0.8]))),
+        tr('Pintura a mano (LED por LED)', 'Hand painting (LED by LED)'),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
+        child: Text(tr('Salidas (relés)', 'Outputs (relays)'), style: t.titleSmall),
+      ),
+      for (var k = 0; k < studioOutputs; k++)
+        item(
+          PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
+          const DecoratedBox(
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF6B4A00), Color(0xFFB07A00)]))),
+          '${tr('Relé', 'Relay')} ${k + 1} ${tr('(encendido)', '(on)')}',
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
         child: Text(tr('Mis imágenes', 'My pictures'), style: t.titleSmall),
@@ -938,15 +945,197 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   Widget _previewArea() {
     final map = _p.map;
+    final c = _selected;
+    final painting = map != null && c != null && c.kind == ClipKind.paint;
     return Container(
       color: const Color(0xFF0B0908),
       child: map == null
           ? const Center(child: CircularProgressIndicator())
-          : CustomPaint(
-              painter: _SignPainter(map, _rgb, _photo),
-              child: const SizedBox.expand(),
-            ),
+          : LayoutBuilder(builder: (context, box) {
+              final size = Size(box.maxWidth, box.maxHeight);
+              final view = CustomPaint(
+                painter: _SignPainter(map, _rgb, _photo,
+                    brush: painting && _tool == _PaintTool.brush || painting && _tool == _PaintTool.eraser
+                        ? _hover
+                        : null,
+                    brushRadius: _brushSize),
+                child: const SizedBox.expand(),
+              );
+              if (!painting) return view;
+              return Stack(children: [
+                Positioned.fill(
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.precise,
+                    onHover: (e) => setState(() => _hover = e.localPosition),
+                    onExit: (_) => setState(() => _hover = null),
+                    child: GestureDetector(
+                      onPanStart: (d) => _paintAt(d.localPosition, size),
+                      onPanUpdate: (d) {
+                        _hover = d.localPosition;
+                        _paintAt(d.localPosition, size);
+                      },
+                      onPanEnd: (_) => _commit(),
+                      onTapUp: (d) {
+                        _paintAt(d.localPosition, size);
+                        _commit();
+                      },
+                      child: view,
+                    ),
+                  ),
+                ),
+                Positioned(left: 8, right: 8, top: 8, child: Center(child: _paintBar(c))),
+              ]);
+            }),
     );
+  }
+
+  // ------------------------------------------------------------ hand painting
+
+  _PaintTool _tool = _PaintTool.brush;
+  int _brushColor = 0xFFFF2020;
+  double _brushSize = 14;
+  Offset? _hover;
+  Int16List _ledParts = Int16List(0);
+  Uint8List _ledZones = Uint8List(0);
+
+  Widget _paintBar(StudioClip c) {
+    Widget tool(_PaintTool t, IconData icon, String tip) => IconButton(
+          tooltip: tip,
+          isSelected: _tool == t,
+          icon: Icon(icon),
+          onPressed: () => setState(() => _tool = t),
+        );
+    return Material(
+      color: const Color(0xEE231E1A),
+      borderRadius: BorderRadius.circular(10),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, children: [
+          tool(_PaintTool.brush, Icons.brush, tr('Pincel', 'Brush')),
+          tool(_PaintTool.part, Icons.format_color_fill,
+              tr('Rellenar una parte (letra / forma)', 'Fill one part (letter / shape)')),
+          tool(_PaintTool.eraser, Icons.cleaning_services_outlined,
+              tr('Borrador (deja ver las pistas de abajo)', 'Eraser (shows the tracks below)')),
+          const SizedBox(width: 6),
+          Tooltip(
+            message: tr('Color del pincel', 'Brush colour'),
+            child: InkWell(
+              onTap: () async {
+                final v = await pickColor(context, _brushColor);
+                if (v != null) setState(() => _brushColor = v);
+              },
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                    color: Color(_brushColor),
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: Colors.white54)),
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          const Icon(Icons.circle, size: 10),
+          SizedBox(
+            width: 110,
+            child: Slider(value: _brushSize, min: 4, max: 60, onChanged: (v) => setState(() => _brushSize = v)),
+          ),
+          const Icon(Icons.circle, size: 20),
+          const SizedBox(width: 6),
+          TextButton.icon(
+            icon: const Icon(Icons.format_paint, size: 18),
+            label: Text(tr('Pintar todo', 'Fill all')),
+            onPressed: () => _fillAll(c, _brushColor),
+          ),
+          TextButton.icon(
+            icon: const Icon(Icons.layers_clear, size: 18),
+            label: Text(tr('Borrar pintura', 'Clear')),
+            onPressed: () => _fillAll(c, 0),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// LEDs this clip's track can show (its zone).
+  bool _paintable(StudioClip c, int i) {
+    if (i >= _ledZones.length || _ledZones[i] == 255) return false;
+    return switch (_p.tracks[c.track].zone) {
+      Zone.all => true,
+      Zone.logo => _ledZones[i] == 0,
+      Zone.text => _ledZones[i] == 1,
+    };
+  }
+
+  List<int> _paintOf(StudioClip c) {
+    final n = _p.map?.length ?? 0;
+    final p = c.paint ?? <int>[];
+    if (p.length < n) p.addAll(List<int>.filled(n - p.length, 0));
+    c.paint = p;
+    return p;
+  }
+
+  /// Painting is only seen while the clip plays: keep the playhead inside.
+  void _showClip(StudioClip c) {
+    if (_pos < c.startMs + c.fadeInMs || _pos >= c.endMs - c.fadeOutMs) {
+      _pos = (c.startMs + c.durMs ~/ 2).clamp(0, _length);
+    }
+    if (_playing) _play();
+  }
+
+  void _fillAll(StudioClip c, int argb) {
+    final p = _paintOf(c);
+    for (var i = 0; i < p.length; i++) {
+      if (_paintable(c, i)) p[i] = argb;
+    }
+    _showClip(c);
+    _commit();
+  }
+
+  void _paintAt(Offset at, Size size) {
+    final c = _selected, map = _p.map;
+    if (c == null || map == null || c.kind != ClipKind.paint) return;
+    final view = _SignView.of(map, _photo, size);
+    if (view == null) return;
+    final p = _paintOf(c);
+    final value = _tool == _PaintTool.eraser ? 0 : (0xFF000000 | (_brushColor & 0xFFFFFF));
+    var changed = false;
+    if (_tool == _PaintTool.part) {
+      // Nearest LED under the pointer, then its whole part.
+      var best = -1;
+      var bestD = math.max(30.0, view.r * 4);
+      for (var i = 0; i < view.pts.length; i++) {
+        if (view.pts[i] == null || !_paintable(c, i)) continue;
+        final d = (view.at(i) - at).distance;
+        if (d < bestD) {
+          bestD = d;
+          best = i;
+        }
+      }
+      if (best < 0 || best >= _ledParts.length) return;
+      final part = _ledParts[best];
+      for (var i = 0; i < p.length && i < _ledParts.length; i++) {
+        if (_ledParts[i] == part && _paintable(c, i) && p[i] != value) {
+          p[i] = value;
+          changed = true;
+        }
+      }
+    } else {
+      final r = math.max(_brushSize, view.r * 1.2);
+      for (var i = 0; i < view.pts.length && i < p.length; i++) {
+        if (view.pts[i] == null || !_paintable(c, i)) continue;
+        if ((view.at(i) - at).distance <= r && p[i] != value) {
+          p[i] = value;
+          changed = true;
+        }
+      }
+    }
+    if (!changed) {
+      setState(() {});
+      return;
+    }
+    _showClip(c);
+    _reload();
   }
 
   Widget _transport() {
@@ -991,6 +1180,21 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
             selected: _live,
             onSelected: (_) => _toggleLive(),
           ),
+        const SizedBox(width: 12),
+        // Relays used in the show: lit while they are on.
+        for (final k in {for (final c in _p.clips) if (c.kind == ClipKind.output) c.fx}.toList()..sort())
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Tooltip(
+              message: '${tr('Relé', 'Relay')} ${k + 1}',
+              child: Chip(
+                visualDensity: VisualDensity.compact,
+                avatar: Icon(Icons.power_settings_new,
+                    size: 16, color: (_outputs >> k) & 1 == 1 ? const Color(0xFFFFB020) : Colors.white24),
+                label: Text('R${k + 1}'),
+              ),
+            ),
+          ),
         const Spacer(),
         const Icon(Icons.zoom_out, size: 18),
         SizedBox(
@@ -1003,23 +1207,30 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   }
 }
 
-/// The sign: LEDs glowing in their colours, on the scan photo when there is one.
-class _SignPainter extends CustomPainter {
-  final SignMap map;
-  final Uint8List rgb;
-  final ui.Image? photo;
-  _SignPainter(this.map, this.rgb, this.photo);
+enum _PaintTool { brush, part, eraser }
 
-  @override
-  void paint(Canvas canvas, Size size) {
+/// Where the sign is drawn in the preview: LED positions on the screen.
+class _SignView {
+  final List<math.Point<double>?> pts;
+  final double minX, minY, w, h, s, ox, oy, r;
+  final bool usePhoto;
+
+  _SignView(this.pts, this.minX, this.minY, this.w, this.h, this.s, this.ox, this.oy, this.r, this.usePhoto);
+
+  Offset at(int i) {
+    final p = pts[i]!;
+    return Offset(ox + (p.x - minX) * s, oy + (p.y - minY) * s);
+  }
+
+  static _SignView? of(SignMap map, ui.Image? photo, Size size) {
     final usePhoto = photo != null && map.photoLeds != null;
     final pts = usePhoto ? map.photoLeds! : map.leds;
     double minX, minY, maxX, maxY;
     if (usePhoto) {
       minX = 0;
       minY = 0;
-      maxX = photo!.width.toDouble();
-      maxY = photo!.height.toDouble();
+      maxX = photo.width.toDouble();
+      maxY = photo.height.toDouble();
     } else {
       minX = minY = double.infinity;
       maxX = maxY = -double.infinity;
@@ -1030,7 +1241,7 @@ class _SignPainter extends CustomPainter {
         maxX = math.max(maxX, p.x);
         maxY = math.max(maxY, p.y);
       }
-      if (!minX.isFinite) return;
+      if (!minX.isFinite) return null;
       final pad = math.max(maxX - minX, maxY - minY) * 0.04 + 1;
       minX -= pad;
       minY -= pad;
@@ -1040,27 +1251,44 @@ class _SignPainter extends CustomPainter {
     final w = maxX - minX, h = maxY - minY;
     final s = math.min(size.width / w, size.height / h);
     final ox = (size.width - w * s) / 2, oy = (size.height - h * s) / 2;
-    if (usePhoto) {
-      canvas.drawImageRect(
-        photo!,
-        Rect.fromLTWH(0, 0, w, h),
-        Rect.fromLTWH(ox, oy, w * s, h * s),
-        Paint()..color = const Color(0x55FFFFFF),
-      );
-    }
     // LED size from the typical spacing.
     var n = 0;
     for (final p in pts) {
       if (p != null) n++;
     }
     final r = math.max(1.5, math.min(7.0, math.sqrt(w * h / math.max(1, n)) * s * 0.22));
+    return _SignView(pts, minX, minY, w, h, s, ox, oy, r, usePhoto);
+  }
+}
+
+/// The sign: LEDs glowing in their colours, on the scan photo when there is one.
+class _SignPainter extends CustomPainter {
+  final SignMap map;
+  final Uint8List rgb;
+  final ui.Image? photo;
+  final Offset? brush;
+  final double brushRadius;
+  _SignPainter(this.map, this.rgb, this.photo, {this.brush, this.brushRadius = 0});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = _SignView.of(map, photo, size);
+    if (v == null) return;
+    if (v.usePhoto) {
+      canvas.drawImageRect(
+        photo!,
+        Rect.fromLTWH(0, 0, v.w, v.h),
+        Rect.fromLTWH(v.ox, v.oy, v.w * v.s, v.h * v.s),
+        Paint()..color = const Color(0x55FFFFFF),
+      );
+    }
+    final r = v.r;
     final glow = Paint();
     final dot = Paint();
     final dim = Paint()..color = const Color(0x22FFFFFF);
-    for (var i = 0; i < pts.length; i++) {
-      final p = pts[i];
-      if (p == null) continue;
-      final o = Offset(ox + (p.x - minX) * s, oy + (p.y - minY) * s);
+    for (var i = 0; i < v.pts.length; i++) {
+      if (v.pts[i] == null) continue;
+      final o = v.at(i);
       if (i * 3 + 2 >= rgb.length) {
         canvas.drawCircle(o, r * 0.6, dim);
         continue;
@@ -1073,6 +1301,15 @@ class _SignPainter extends CustomPainter {
       final c = Color.fromARGB(255, cr, cg, cb);
       canvas.drawCircle(o, r * 1.9, glow..color = c.withValues(alpha: 0.2));
       canvas.drawCircle(o, r, dot..color = c);
+    }
+    if (brush != null) {
+      canvas.drawCircle(
+          brush!,
+          math.max(brushRadius, r * 1.2),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = Colors.white70);
     }
   }
 
