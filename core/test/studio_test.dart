@@ -181,6 +181,68 @@ void main() {
     expect(at(rgb, on.last), 0x00FF00);
   });
 
+  test('hand painting: painted LEDs over the track below, the rest see-through', () {
+    final n = leds.length;
+    final paint = List<int>.filled(n, 0);
+    for (var i = 0; i < 100; i++) {
+      paint[i] = 0xFFFF0000; // LEDs 0..99 painted red
+    }
+    paint[100] = 0x800000FF; // half-covering blue
+    final p = StudioProject();
+    p.clips.add(StudioClip(
+        id: 'g', track: 2, startMs: 0, durMs: 4000, kind: ClipKind.color, colorA: 0xFF00FF00));
+    p.clips.add(StudioClip(id: 'p', track: 0, startMs: 0, durMs: 4000, kind: ClipKind.paint, paint: paint));
+    expect(e.loadShow(p.encode(zoneLeds: e.zoneCounts())), 4000);
+    final rgb = e.render(1000);
+    final z = e.zones();
+    for (var i = 0; i < 100; i++) {
+      // Painting on the text track: only the text LEDs among 0..99.
+      if (z[i] == 1) expect(at(rgb, i), 0xFF0000, reason: 'painted LED $i');
+    }
+    // Text LEDs not painted show the green track below.
+    final unpainted = [for (var i = 101; i < n; i++) if (z[i] == 1) i];
+    expect(unpainted, isNotEmpty);
+    expect(unpainted.every((i) => at(rgb, i) == 0x00FF00), isTrue);
+
+    // Same on the whole-sign track: all painted LEDs, 100 half blue / half green.
+    p.clips[1].track = 1; // painting on the middle track, made whole-sign
+    p.tracks[1].zone = Zone.all;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final all = e.render(1000);
+    for (var i = 0; i < 100; i++) {
+      if (z[i] != 255) expect(at(all, i), 0xFF0000, reason: 'LED $i');
+    }
+    final mixed = at(all, 100);
+    expect((mixed >> 8) & 255, inInclusiveRange(100, 155), reason: 'half green');
+    expect(mixed & 255, inInclusiveRange(100, 155), reason: 'half blue');
+
+    // Saved and opened again: the painting is the same.
+    final again = StudioProject.fromJsonText(p.toJsonText());
+    expect(again.clips.firstWhere((c) => c.kind == ClipKind.paint).paint, paint);
+  });
+
+  test('outputs (relays) are on only during their clips', () {
+    final p = StudioProject();
+    p.clips.add(StudioClip(id: 'f', track: 2, startMs: 0, durMs: 6000, fx: 2, name: 'PF Fire'));
+    p.clips.add(StudioClip(id: 'o1', track: 0, startMs: 1000, durMs: 2000, kind: ClipKind.output, fx: 0));
+    p.clips.add(StudioClip(id: 'o2', track: 1, startMs: 2000, durMs: 3000, kind: ClipKind.output, fx: 7));
+    expect(e.loadShow(p.encode(zoneLeds: e.zoneCounts())), 6000);
+    final fireOnly = StudioProject()..clips.add(p.clips.first.copy());
+    e.render(500);
+    expect(e.outputs, 0);
+    e.render(1500);
+    expect(e.outputs, 1);
+    e.render(2500);
+    expect(e.outputs, 1 | 128);
+    final withRelay = e.render(4000);
+    expect(e.outputs, 128);
+    e.render(5500);
+    expect(e.outputs, 0);
+    // Output clips draw nothing.
+    e.loadShow(fireOnly.encode(zoneLeds: e.zoneCounts()));
+    expect(e.render(4000), withRelay);
+  });
+
   test('hidden tracks are not sent', () {
     final p = StudioProject();
     p.clips.add(StudioClip(id: 'a', track: 1, startMs: 0, durMs: 2000, kind: ClipKind.color));

@@ -15,9 +15,15 @@
 //           byte 31 = position (0..255 = 0..1 of the way)
 //   images: 12 bytes each: u16 width (columns), u16 height (rows),
 //           u8 mode (0 = rows are LEDs / columns are time,
-//                    1 = picture over the sign, scrolling left to right),
+//                    1 = picture over the sign, scrolling left to right,
+//                    2 = hand painting: 1 column of 2 x LEDs rows, first
+//                        the colour of LED 0..n-1 (strip number), then
+//                        how much it covers in the R byte, 0 = not painted),
 //           u8 0, u16 0, u32 offset of the pixels in the file
 //   pixels: column by column, each column = height x RGB
+//   clip kinds: 0 effect, 1 picture, 2 colour, 3 painting (image = its
+//   picture, mode 2), 4 output / relay (fx = output 0..7, on during the
+//   clip; nothing is drawn)
 //
 // Copyright (c) 2026 Quba Laser Lab. EUPL-1.2 (same as WLED).
 #pragma once
@@ -29,7 +35,9 @@ namespace pixelfox {
 static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
 static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 32;
 
-enum ClipKind : uint8_t { CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2 };
+enum ClipKind : uint8_t { CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2, CLIP_PAINT = 3, CLIP_OUTPUT = 4 };
+
+static const int SHOW_OUTPUTS = 8;  // relays the show can switch
 
 // How a picture (rows = LEDs) or a colour gradient is laid over the sign,
 // like "Direction" in pro LED designers.
@@ -140,6 +148,10 @@ struct ShowPlayer {
   uint32_t length = 0;
   ImageColumnFn column = nullptr;
   void* ctx = nullptr;
+
+  // Outputs (relays) that are on at the time of the last render(), bit k =
+  // output k.
+  uint8_t outputs = 0;
 
   // LED number inside its zone (strip order), for pictures as "rows = LEDs".
   int n = 0;
@@ -268,9 +280,16 @@ struct ShowPlayer {
   void render(Layout& L, uint32_t tMs, const Audio& audio, Rgb* out) {
     if (n != L.n) prepareLayout(L);
     for (int i = 0; i < L.n; i++) out[i] = {0, 0, 0};
+    outputs = 0;
+    for (int c = 0; c < clipCount; c++) {
+      const ShowClip& k = clips[c];
+      if (k.kind != CLIP_OUTPUT || k.fx >= SHOW_OUTPUTS) continue;
+      if (tMs >= k.start && tMs < k.start + k.dur) outputs |= 1 << k.fx;
+    }
     if (!n) return;
     for (int c = 0; c < clipCount; c++) {
       const ShowClip& k = clips[c];
+      if (k.kind == CLIP_OUTPUT) continue;
       if (tMs < k.start || tMs >= k.start + k.dur) continue;
       uint32_t local = tMs - k.start;
       float alpha = fade(k, local) * (k.bright / 255.0f);
@@ -311,6 +330,22 @@ struct ShowPlayer {
             p = mix(a, b, clamp01(u));
           }
           put(out[i], p, alpha, add);
+        }
+      } else if (k.kind == CLIP_PAINT) {
+        // Hand painting: every LED keeps the colour painted on it; LEDs
+        // not painted let the tracks below show through.
+        if (k.image >= imageCount || !column) continue;
+        const ShowImage& m = images[k.image];
+        if (m.mode != 2 || m.w < 1 || m.h < 2) continue;
+        const uint8_t* px = column(ctx, k.image, 0);
+        if (!px) continue;
+        int leds = m.h / 2;
+        for (int i = 0; i < L.n && i < leds; i++) {
+          if (!inZone(L, i, k.zone)) continue;
+          const uint8_t* q = px + i * 3;
+          float cover = px[(leds + i) * 3] / 255.0f;
+          if (cover <= 0) continue;
+          put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha * cover, add);
         }
       } else if (k.kind == CLIP_IMAGE) {
         if (k.image >= imageCount || !column) continue;

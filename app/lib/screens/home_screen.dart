@@ -1,3 +1,4 @@
+import 'paint_screen.dart';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -229,6 +230,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               label: Text(S.of('show')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.brush),
+              label: Text(S.of('paint')),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => PaintScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
             FilledButton.tonalIcon(

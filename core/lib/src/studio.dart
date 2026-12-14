@@ -11,7 +11,13 @@ import 'package:image/image.dart' as img;
 /// also offline: tracks, clips, pictures (PNG) and the sign map. [encode]
 /// makes the compact /pfstudio.bin for the board (see pixelfox_show.h).
 
-enum ClipKind { effect, image, color }
+/// effect = PF effect, image = picture, color = plain colour / gradient,
+/// paint = colours painted by hand on single LEDs, output = a relay output
+/// switched on during the clip (nothing drawn).
+enum ClipKind { effect, image, color, paint, output }
+
+/// Outputs (relays) a show can switch.
+const int studioOutputs = 8;
 
 /// Zone of a track: whole sign, logo (picture) only, text only.
 enum Zone { all, logo, text }
@@ -73,6 +79,10 @@ class StudioClip {
   /// Position shift 0..255 (= 0..1 of the way).
   int position;
 
+  /// Hand painting (kind paint): ARGB per LED in strip order, alpha 0 =
+  /// not painted (the tracks below show through).
+  List<int>? paint;
+
   StudioClip({
     required this.id,
     required this.track,
@@ -101,6 +111,7 @@ class StudioClip {
     this.motion = ClipMotion.none,
     this.rate = 10,
     this.position = 0,
+    this.paint,
   });
 
   int get endMs => startMs + durMs;
@@ -135,7 +146,28 @@ class StudioClip {
         'motion': motion.name,
         'rate': rate,
         'pos': position,
+        if (paint != null) 'paint': encodePaint(paint!),
       };
+
+  /// Painting as base64 of 4 bytes per LED (A, R, G, B).
+  static String encodePaint(List<int> argb) {
+    final b = Uint8List(argb.length * 4);
+    for (var i = 0; i < argb.length; i++) {
+      final c = argb[i];
+      b[i * 4] = (c >> 24) & 255;
+      b[i * 4 + 1] = (c >> 16) & 255;
+      b[i * 4 + 2] = (c >> 8) & 255;
+      b[i * 4 + 3] = c & 255;
+    }
+    return base64Encode(b);
+  }
+
+  static List<int> decodePaint(String s) {
+    final b = base64Decode(s);
+    return [
+      for (var i = 0; i + 3 < b.length; i += 4) (b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]
+    ];
+  }
 
   factory StudioClip.fromJson(Map<String, dynamic> j) {
     int i(String k, int d) => (j[k] as num?)?.toInt() ?? d;
@@ -168,6 +200,7 @@ class StudioClip {
       motion: ClipMotion.values.firstWhere((k) => k.name == j['motion'], orElse: () => ClipMotion.none),
       rate: i('rate', 10).clamp(1, 255),
       position: i('pos', 0).clamp(0, 255),
+      paint: j['paint'] is String ? decodePaint(j['paint'] as String) : null,
     );
   }
 }
@@ -352,6 +385,8 @@ class StudioProject {
     for (final c in clips) {
       if (c.track < 0 || c.track >= n || !tracks[c.track].visible) continue;
       if (c.kind == ClipKind.image && image(c.imageId) == null) continue;
+      if (c.kind == ClipKind.paint && (c.paint == null || c.paint!.isEmpty)) continue;
+      if (c.kind == ClipKind.output && (c.fx < 0 || c.fx >= studioOutputs)) continue;
       out.add(c);
     }
     // Lower layer first; the top track (index 0) is drawn last.
@@ -362,7 +397,7 @@ class StudioProject {
 
     // One picture in the file per (picture, mode, zone).
     final keys = <String, int>{};
-    final pics = <(StudioImage, int, int, int)>[]; // image, mode, w, h
+    final pics = <(Uint8List Function(), int, int, int)>[]; // pixels, mode, w, h
     int pictureFor(StudioClip c, Zone zone) {
       final im = image(c.imageId)!;
       final mode = c.overSign ? 1 : 0;
@@ -377,9 +412,33 @@ class StudioProject {
           h = math.max(1, math.min(32, im.height));
           w = math.max(1, math.min(128, (im.width * h / im.height).round()));
         }
-        pics.add((im, mode, w, h));
+        pics.add((() => im.columns(w, h), mode, w, h));
         return pics.length - 1;
       });
+    }
+
+    // A painting: one column, colours of LED 0..n-1, then how much each
+    // covers (alpha) in the red byte.
+    int paintFor(StudioClip c) {
+      final p = c.paint!;
+      final n = p.length;
+      pics.add((
+        () {
+          final b = Uint8List(n * 6);
+          for (var i = 0; i < n; i++) {
+            final v = p[i];
+            b[i * 3] = (v >> 16) & 255;
+            b[i * 3 + 1] = (v >> 8) & 255;
+            b[i * 3 + 2] = v & 255;
+            b[(n + i) * 3] = (v >> 24) & 255;
+          }
+          return b;
+        },
+        2,
+        1,
+        n * 2
+      ));
+      return pics.length - 1;
     }
 
     final b = BytesBuilder();
@@ -405,7 +464,14 @@ class StudioProject {
         d.setUint8(20 + k, (c.colorA >> (16 - 8 * k)) & 255);
         d.setUint8(23 + k, (c.colorB >> (16 - 8 * k)) & 255);
       }
-      d.setUint16(26, c.kind == ClipKind.image ? pictureFor(c, zone) : 0, Endian.little);
+      d.setUint16(
+          26,
+          switch (c.kind) {
+            ClipKind.image => pictureFor(c, zone),
+            ClipKind.paint => paintFor(c),
+            _ => 0,
+          },
+          Endian.little);
       d.setUint8(28, c.repeat.clamp(1, 255));
       d.setUint8(29, c.direction.index | (c.motion.index << 4));
       d.setUint8(30, c.rate.clamp(1, 255));
@@ -427,14 +493,14 @@ class StudioProject {
     }
     var offset = 16 + clipBytes.length * 32 + pics.length * 12;
     final data = <Uint8List>[];
-    for (final (im, mode, w, h) in pics) {
+    for (final (pixels, mode, w, h) in pics) {
       final t = ByteData(12);
       t.setUint16(0, w, Endian.little);
       t.setUint16(2, h, Endian.little);
       t.setUint8(4, mode);
       t.setUint32(8, offset, Endian.little);
       b.add(t.buffer.asUint8List());
-      final px = im.columns(w, h);
+      final px = pixels();
       data.add(px);
       offset += px.length;
     }

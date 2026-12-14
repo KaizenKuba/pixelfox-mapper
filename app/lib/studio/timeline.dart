@@ -254,7 +254,10 @@ class _TimelineState extends State<Timeline> {
       ClipKind.effect => effectLabel(c.name),
       ClipKind.image => p.image(c.imageId)?.name ?? '?',
       ClipKind.color => tr('Color', 'Colour'),
+      ClipKind.paint => tr('Pintura', 'Painting'),
+      ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1} ${tr('encendido', 'on')}',
     };
+    final colors = clipColors(c);
     return Positioned(
       left: left,
       top: Timeline.rulerH + c.track * Timeline.rowH + 4,
@@ -276,10 +279,8 @@ class _TimelineState extends State<Timeline> {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(6),
                     border: Border.all(color: sel ? Colors.white : Colors.black54, width: sel ? 2 : 1),
-                    gradient: c.kind == ClipKind.color
-                        ? LinearGradient(colors: [Color(c.colorA), Color(c.tint ? c.colorB : c.colorA)])
-                        : null,
-                    color: c.kind == ClipKind.color ? null : const Color(0xFF2A2420),
+                    gradient: colors == null ? null : LinearGradient(colors: colors),
+                    color: colors == null ? const Color(0xFF2A2420) : null,
                   ),
                   child: Stack(fit: StackFit.expand, children: [
                     if (thumb != null)

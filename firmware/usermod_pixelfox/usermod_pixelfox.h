@@ -162,6 +162,9 @@ static File sFile;
 static pixelfox::Rgb* sOut = nullptr;
 static int sOutN = 0;
 static bool sLoaded = false;
+// Relays switched by the show (bit k = output k) and when the show last ran.
+static uint8_t sOutputs = 0;
+static uint32_t sShowSeen = 0;
 
 static void unloadStudio() {
   if (sFile) sFile.close();
@@ -272,6 +275,8 @@ static uint16_t runStudio() {
     if (um->u_size > 3 && um->u_data[3]) audio.peak = *(uint8_t*)um->u_data[3] != 0;
   }
   player.render(layout, (uint32_t)*t, audio, sOut);
+  sOutputs = player.outputs;
+  sShowSeen = millis();
   for (int i = 0; i < layout.n; i++) {
     if (!layout.has(i) || cellOf[i] == 0xFFFF) continue;
     const pixelfox::Rgb& c = sOut[i];
@@ -344,6 +349,7 @@ class PixelFoxUsermod : public Usermod {
     // After the 27 effects, so their WLED numbers stay the same.
     studioId_ = strip.addEffect(255, mode_pf_studio, dStudio);
     pfmic::begin();  // live microphone page /pfmic
+    setupOutputs();
   }
 
   // After a new map the 2D grid can be bigger than the old segment, so part
@@ -351,6 +357,7 @@ class PixelFoxUsermod : public Usermod {
   // With a single segment, keep it covering the whole grid.
   void loop() override {
     pfmic::loop();
+    updateOutputs();
     if (millis() - lastCheck_ < 3000 || realtimeMode) return;
     lastCheck_ = millis();
     ensureMicOn();
@@ -386,6 +393,16 @@ class PixelFoxUsermod : public Usermod {
       e.add((int)(pixelfox::autoGain.out * 100.0f + 0.5f));
       e.add(String(F("% light, beats ")) + String(pixelfox::autoGain.beats));
     }
+    // Relays: which pins, and which are on now.
+    String r;
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) {
+      if (outPins_[k] < 0) continue;
+      if (r.length()) r += F(", ");
+      r += String(k + 1) + F(" (GPIO") + String(outPins_[k]) + (outOk_[k] ? F(")") : F(" busy!)")) +
+           ((applied_ >> k) & 1 ? F(" ON") : F(" off"));
+    }
+    JsonArray o = user.createNestedArray(F("Pixel Fox relays"));
+    o.add(r.length() ? r : String(F("none - set pins in Usermods > PixelFox")));
   }
 
   void addToConfig(JsonObject& root) override {
@@ -394,6 +411,9 @@ class PixelFoxUsermod : public Usermod {
     top[F("micOn")] = micOn_;
     top[F("autoShowFx")] = autoShowId_;  // read-only info for the app
     top[F("studioFx")] = studioId_;      // read-only info for the app
+    JsonArray pins = top.createNestedArray(F("relayPins"));
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) pins.add(outPins_[k]);
+    top[F("relayActiveLow")] = activeLow_;
   }
 
   bool readFromConfig(JsonObject& root) override {
@@ -401,19 +421,87 @@ class PixelFoxUsermod : public Usermod {
     bool complete = !top.isNull();
     complete &= getJsonValue(top[F("textFrom")], pfwled::textFrom, 0);
     complete &= getJsonValue(top[F("micOn")], micOn_, true);
+    int8_t newPins[pixelfox::SHOW_OUTPUTS];
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) newPins[k] = -1;
+    JsonArray pins = top[F("relayPins")];
+    if (pins.isNull()) complete = false;
+    else for (int k = 0; k < pixelfox::SHOW_OUTPUTS && k < (int)pins.size(); k++) newPins[k] = pins[k] | -1;
+    bool low = activeLow_;
+    complete &= getJsonValue(top[F("relayActiveLow")], low, false);
     micChecked_ = false;
     pfwled::forceRebuild = true;
+    bool changed = low != activeLow_;
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) changed |= newPins[k] != outPins_[k];
+    if (changed) {
+      releaseOutputs();
+      memcpy(outPins_, newPins, sizeof outPins_);
+      activeLow_ = low;
+      if (initDone_) setupOutputs();
+    }
     return complete;
   }
 
   void appendConfigData(Print& s) override {
     s.print(F("addInfo('PixelFox:textFrom',1,'first LED of the text (0 = auto)');"));
     s.print(F("addInfo('PixelFox:micOn',1,'keep the microphone (AudioReactive) on');"));
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) {
+      char b[96];
+      snprintf_P(b, sizeof b, PSTR("addInfo('PixelFox:relayPins[]',%d,'','relay %d GPIO (-1 = none)');"), k, k + 1);
+      s.print(b);
+    }
+    s.print(F("addInfo('PixelFox:relayActiveLow',1,'tick for relay modules that switch ON with LOW (most blue relay boards)');"));
   }
 
   uint16_t getId() override { return USERMOD_ID_UNSPECIFIED; }
 
  private:
+  // ---------------------------------------------------------------- relays
+  // Relays follow the Output clips of the Studio show while it plays; when
+  // another effect runs or the light is off, they all switch off.
+  void setupOutputs() {
+    initDone_ = true;
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) {
+      outOk_[k] = false;
+      int8_t pin = outPins_[k];
+      if (pin < 0) continue;
+      if (!PinManager::allocatePin(pin, true, PinOwner::UM_Unspecified)) continue;
+      outOk_[k] = true;
+      pinMode(pin, OUTPUT);
+      digitalWrite(pin, activeLow_ ? HIGH : LOW);
+    }
+    applied_ = 0;
+  }
+
+  void releaseOutputs() {
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) {
+      if (!outOk_[k]) continue;
+      digitalWrite(outPins_[k], activeLow_ ? HIGH : LOW);
+      PinManager::deallocatePin(outPins_[k], PinOwner::UM_Unspecified);
+      outOk_[k] = false;
+    }
+    applied_ = 0;
+  }
+
+  void updateOutputs() {
+    uint8_t want = pfwled::sOutputs;
+    // The show did not run lately (other effect, light off, live mode).
+    if (millis() - pfwled::sShowSeen > 300 || offMode || !bri) want = 0;
+    if (want == applied_) return;
+    for (int k = 0; k < pixelfox::SHOW_OUTPUTS; k++) {
+      if (!outOk_[k]) continue;
+      bool on = (want >> k) & 1;
+      if (on == (bool)((applied_ >> k) & 1)) continue;
+      digitalWrite(outPins_[k], on != activeLow_ ? HIGH : LOW);
+    }
+    applied_ = want;
+  }
+
+  int8_t outPins_[pixelfox::SHOW_OUTPUTS] = {-1, -1, -1, -1, -1, -1, -1, -1};
+  bool outOk_[pixelfox::SHOW_OUTPUTS] = {false};
+  bool activeLow_ = false;
+  bool initDone_ = false;
+  uint8_t applied_ = 0;
+
   // A config kept from an older WLED can have AudioReactive switched off, and
   // then no effect hears the music. Once after boot (and after a settings
   // save), switch it on and save that, unless micOn is unticked.

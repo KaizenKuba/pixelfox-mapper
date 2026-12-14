@@ -106,3 +106,11 @@ PF_API void pf_show_render(int tMs, uint8_t* rgb, int ledGamma) {
     }
   }
 }
+
+// Outputs (relays) on at the last pf_show_render(): bit k = output k.
+PF_API int pf_show_outputs() { return g_player.outputs; }
+
+// Part (letter / shape) number of every LED, -1 = not on the map.
+PF_API void pf_layout_parts(int16_t* out) {
+  for (int i = 0; i < g_layout.n; i++) out[i] = g_layout.has(i) ? g_layout.shape[i] : -1;
+}

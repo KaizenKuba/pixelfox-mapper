@@ -51,6 +51,30 @@ String effectLabel(String name) {
   return es[n] ?? n;
 }
 
+/// Colours that stand for a clip on the timeline (null = draw its strip).
+List<Color>? clipColors(StudioClip c) {
+  switch (c.kind) {
+    case ClipKind.color:
+      return [Color(c.colorA), Color(c.tint ? c.colorB : c.colorA)];
+    case ClipKind.output:
+      return const [Color(0xFF6B4A00), Color(0xFFB07A00)];
+    case ClipKind.paint:
+      // Up to 6 different painted colours, in strip order.
+      final seen = <int>[];
+      for (final v in c.paint ?? const <int>[]) {
+        if ((v >> 24) & 255 == 0) continue;
+        final rgb = v & 0xFFFFFF;
+        if (!seen.contains(rgb)) seen.add(rgb);
+        if (seen.length == 6) break;
+      }
+      if (seen.isEmpty) return const [Color(0xFF2A2420), Color(0xFF3A322C)];
+      if (seen.length == 1) seen.add(seen.first);
+      return [for (final v in seen) Color(0xFF000000 | v)];
+    default:
+      return null;
+  }
+}
+
 bool isSoundEffect(String name) => name == 'PF Sound shapes' || name == 'PF Music heart';
 
 String zoneLabel(Zone z) => switch (z) {
