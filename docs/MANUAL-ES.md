@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.10)
+# Manual de Pixel Fox (versión 0.11)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -148,6 +148,26 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs de la zona de la pista (*Todo*, *Logo* o *Texto*).
 
 **En el teléfono:** botón **Pintar el letrero (LED por LED)**. Pintas con el dedo y el letrero lo muestra en vivo. *Todo*, *Logo* y *Texto* rellenan esa zona. **Guardar en el letrero** (icono arriba a la derecha) deja la pintura fija en el letrero, también después de un corte de luz (reemplaza el show del Estudio guardado en el letrero).
+
+### 7f. Diseñador de efectos y biblioteca (desde 0.11)
+
+**Biblioteca** (arriba a la izquierda): elige la carpeta y escribe en *Buscar* para filtrar.
+- **Efectos Pixel Fox**: los 27 efectos PF.
+- **Colores**: color fijo / degradado y 24 colores y degradados listos.
+- **Efectos**: 83 efectos hechos con el diseñador (rayas, cometas, chispas, estrellas, fuego, agua, estroboscopio, barridos...).
+- **Mis efectos**: los que tú guardas.
+- **Mis imágenes** y **Pintura y relés**.
+
+**Diseñar un efecto**: arrastra **Nuevo diseño** (o cualquier efecto de *Colores* / *Efectos*) a una pista y haz clic en el bloque. A la derecha:
+- **Colores**: hasta 8. Clic en un círculo = cambiarlo; **+** / **−** agregan o quitan; clic derecho quita ese color.
+- **Los colores**: *varían sobre el letrero*, *cambian con el tiempo*, *uno por cada onda* o *al azar*. **Cortes duros** = sin mezclar. **Cambio de color** = qué tan rápido cambian. **Fondo de color** en vez de negro.
+- **Forma de onda**: *Lleno*, *Lanza*, *Triángulo*, *Ola suave*, *Barras*, *Cometa*, *Chispas*, *Estrellas*, *Nubes / fuego*, *Estroboscopio*. **Repetir** = cuántas ondas caben en el letrero; **Ancho / Cola / Cuántos**; **Espacio** = oscuro entre ondas; **Azar**; **Rapidez** (chispas, estrellas, nubes, estrobo); **Respirar** = el brillo sube y baja.
+- **Dirección y movimiento**: igual que en las imágenes (Secuencial, X, Y, Circular, Angular, Ángulo, Tamaño, Posición, Espejo, Mover y Ritmo).
+- **Guardar como mi efecto**: le pones un nombre y queda en *Mis efectos* (archivo `%APPDATA%\PixelFox\MisEfectos.json`, cópialo para llevarlos a otro PC).
+
+Un diseño ocupa solo 48 bytes en el ESP32: puedes usar todos los que quieras en un show (las imágenes ocupan mucho más).
+
+**Entrada / Salida** (todos los bloques): cómo aparece y desaparece durante *Aparecer* / *Desaparecer*: *Fundido*, *Barrido* (en la dirección del bloque), *Desde el centro* o *Punto a punto*. Necesita el firmware 0.11; con uno anterior se ve como fundido.
 
 ### 7d. Relés: motores, válvulas, luces (desde 0.10)
 

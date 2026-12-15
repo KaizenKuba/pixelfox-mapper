@@ -251,6 +251,88 @@ void main() {
     expect(ByteData.sublistView(bin).getUint16(6, Endian.little), 0);
   });
 
+  test('designer: colours over the sign, waves, JSON round trip', () {
+    final c = StudioClip(id: 'd', track: 2, startMs: 0, durMs: 4000, kind: ClipKind.design,
+        direction: ClipDirection.x,
+        design: DesignParams(colors: [0xFFFF0000, 0xFF0000FF], hard: true));
+    final p = StudioProject(clips: [c]);
+    expect(e.loadShow(p.encode(zoneLeds: e.zoneCounts())), 4000);
+    final rgb = e.render(1000);
+    final z = e.zones();
+    var red = 0, blue = 0;
+    for (var i = 0; i < leds.length; i++) {
+      if (z[i] == 255) continue;
+      final v = at(rgb, i);
+      expect(v == 0xFF0000 || v == 0x0000FF, isTrue, reason: 'LED $i = ${v.toRadixString(16)}');
+      // Left half red, right half blue (hard steps along X).
+      if (v == 0xFF0000) {
+        red++;
+        expect(leds[i]!.x, lessThan(leds.map((q) => q!.x).reduce(math.max) * 0.55));
+      } else {
+        blue++;
+      }
+    }
+    expect(red, greaterThan(50));
+    expect(blue, greaterThan(50));
+
+    // Pulse waves: some LEDs dark, some lit.
+    c.design!
+      ..wave = DesignWave.pulse
+      ..repeat = 40
+      ..width = 80;
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final w = e.render(1000);
+    final lit = [for (var i = 0; i < leds.length; i++) if (z[i] != 255 && at(w, i) != 0) i];
+    expect(lit.length, inInclusiveRange(60, leds.length - 60));
+
+    final back = StudioClip.fromJson(jsonDecode(jsonEncode(c.toJson())) as Map<String, dynamic>);
+    expect(back.design!.toJson(), c.design!.toJson());
+    expect(back.design!.bytes(), c.design!.bytes());
+  });
+
+  test('wipe transition lights the sign from left to right', () {
+    final c = StudioClip(id: 'w', track: 2, startMs: 0, durMs: 6000, kind: ClipKind.design,
+        direction: ClipDirection.x, fadeInMs: 2000, transIn: ClipTransition.wipe,
+        design: DesignParams(colors: [0xFFFFFFFF]));
+    final p = StudioProject(clips: [c]);
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    final mid = e.render(1000), done = e.render(3000);
+    final z = e.zones();
+    final maxX = leds.map((q) => q!.x).reduce(math.max);
+    for (var i = 0; i < leds.length; i++) {
+      if (z[i] == 255) continue;
+      expect(at(done, i), 0xFFFFFF);
+      if (leds[i]!.x < maxX * 0.2) expect(at(mid, i), 0xFFFFFF, reason: 'left LED $i on at 1 s');
+      if (leds[i]!.x > maxX * 0.8) expect(at(mid, i), 0, reason: 'right LED $i still off at 1 s');
+    }
+  });
+
+  test('100+ built-in designs, all different and all light up', () {
+    expect(designPresets.length, greaterThanOrEqualTo(100));
+    expect(designPresets.map((d) => d.id).toSet().length, designPresets.length);
+    final seen = <String>{};
+    for (final d in designPresets) {
+      final c = StudioClip(id: 'x', track: 2, startMs: 0, durMs: 8000);
+      d.applyTo(c);
+      final p = StudioProject(clips: [c]);
+      e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+      var sum = 0;
+      final frames = BytesBuilder();
+      for (var t = 250; t < 8000; t += 237) {
+        final f = e.render(t);
+        frames.add(f);
+        for (final v in f) {
+          sum += v;
+        }
+      }
+      expect(sum, greaterThan(0), reason: '${d.id} is dark');
+      seen.add(base64Encode(frames.toBytes()));
+      final j = DesignPreset.fromJson(jsonDecode(jsonEncode(d.toJson())) as Map<String, dynamic>);
+      expect(j.params.bytes(), d.params.bytes());
+    }
+    expect(seen.length, designPresets.length, reason: 'two designs look the same');
+  });
+
   test('sign photo turns like the map', () {
     // 4 x 2 photo, LED 0 at the top-left bright pixel.
     final gray = Uint8List.fromList([255, 0, 0, 0, 0, 0, 0, 0]);

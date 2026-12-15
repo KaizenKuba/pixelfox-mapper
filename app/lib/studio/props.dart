@@ -19,6 +19,9 @@ class ClipPanel extends StatelessWidget {
   final VoidCallback onDelete;
   final VoidCallback onDuplicate;
 
+  /// "Save as my effect" (designer clips).
+  final VoidCallback? onSaveDesign;
+
   const ClipPanel({
     super.key,
     required this.project,
@@ -27,6 +30,7 @@ class ClipPanel extends StatelessWidget {
     required this.onCommit,
     required this.onDelete,
     required this.onDuplicate,
+    this.onSaveDesign,
   });
 
   @override
@@ -39,6 +43,7 @@ class ClipPanel extends StatelessWidget {
       ClipKind.color => tr('Color fijo', 'Plain colour'),
       ClipKind.paint => tr('Pintura a mano', 'Hand painting'),
       ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1}',
+      ClipKind.design => designLabel(c),
     };
 
     Widget slider(String label, int value, int max, void Function(int) set,
@@ -205,6 +210,21 @@ class ClipPanel extends StatelessWidget {
       slider(tr('Desaparecer', 'Fade out'), c.fadeOutMs, 5000, (v) => c.fadeOutMs = (v / 100).round() * 100,
           show: secs),
       slider(tr('Brillo', 'Brightness'), c.bright, 255, (v) => c.bright = v, show: pct),
+      choice<ClipTransition>(tr('Entrada', 'Comes in'), c.transIn, ClipTransition.values, transitionLabel,
+          (v) => c.transIn = v),
+      choice<ClipTransition>(tr('Salida', 'Goes out'), c.transOut, ClipTransition.values, transitionLabel,
+          (v) => c.transOut = v),
+      if (c.kind == ClipKind.design && c.design != null) ..._designer(context, c, c.design!, slider, toggle, choice),
+      if (c.kind == ClipKind.design) ...direction(),
+      if (c.kind == ClipKind.design && onSaveDesign != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: FilledButton.tonalIcon(
+            onPressed: onSaveDesign,
+            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+            label: Text(tr('Guardar como mi efecto', 'Save as my effect')),
+          ),
+        ),
       if (c.kind == ClipKind.effect) ...[
         const Divider(),
         slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v),
@@ -288,5 +308,155 @@ class ClipPanel extends StatelessWidget {
                 label: Text(tr('Borrar', 'Delete')))),
       ]),
     ]);
+  }
+
+  /// The designer: colours, how they change, the wave and its rhythm.
+  List<Widget> _designer(
+    BuildContext context,
+    StudioClip c,
+    DesignParams d,
+    Widget Function(String, int, int, void Function(int), {String Function(int)? show, int min}) slider,
+    Widget Function(String, bool, void Function(bool), {String? hint}) toggle,
+    Widget Function<T>(String, T, List<T>, String Function(T), void Function(T)) choice,
+  ) {
+    final t = Theme.of(context).textTheme;
+    String pct(int v) => '${(v * 100 / 255).round()}%';
+    final flashy = const {DesignWave.sparkle, DesignWave.twinkle, DesignWave.noise, DesignWave.strobe}
+        .contains(d.wave);
+    final hasWidth = const {
+      DesignWave.pulse,
+      DesignWave.comet,
+      DesignWave.sparkle,
+      DesignWave.twinkle,
+      DesignWave.noise,
+      DesignWave.strobe
+    }.contains(d.wave);
+    return [
+      const Divider(),
+      Text(tr('Colores', 'Colours'), style: t.titleSmall),
+      const SizedBox(height: 6),
+      Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        for (var k = 0; k < d.colors.length; k++)
+          Tooltip(
+            message: tr('Clic: cambiar · clic derecho: quitar', 'Click: change · right click: remove'),
+            child: GestureDetector(
+              onSecondaryTap: d.colors.length > 1
+                  ? () {
+                      d.colors.removeAt(k);
+                      onCommit();
+                    }
+                  : null,
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: () async {
+                  final v = await pickColor(context, d.colors[k]);
+                  if (v != null) {
+                    d.colors[k] = v;
+                    onCommit();
+                  }
+                },
+                child: Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: Color(d.colors[k]),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.black26),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (d.colors.length < 8)
+          IconButton(
+            tooltip: tr('Añadir color', 'Add colour'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.add_circle_outline),
+            onPressed: () {
+              d.colors.add(d.colors.last);
+              onCommit();
+            },
+          ),
+        if (d.colors.length > 1)
+          IconButton(
+            tooltip: tr('Quitar el último', 'Remove the last'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.remove_circle_outline),
+            onPressed: () {
+              d.colors.removeLast();
+              onCommit();
+            },
+          ),
+      ]),
+      choice<DesignColorMode>(tr('Los colores', 'Colours'), d.colorMode, DesignColorMode.values,
+          (m) => switch (m) {
+                DesignColorMode.location => tr('Varían sobre el letrero', 'Vary over the sign'),
+                DesignColorMode.time => tr('Cambian con el tiempo', 'Change over time'),
+                DesignColorMode.wave => tr('Uno por cada onda', 'One per wave'),
+                DesignColorMode.random => tr('Al azar', 'At random'),
+              },
+          (v) => d.colorMode = v),
+      toggle(tr('Cortes duros', 'Hard steps'), d.hard, (v) => d.hard = v,
+          hint: tr('Sin mezclar los colores entre sí', 'No blending between the colours')),
+      slider(tr('Cambio de color', 'Colour change'), d.colorSpeed, 255, (v) => d.colorSpeed = v,
+          show: (v) => v == 0 ? tr('quieto', 'still') : '${(v * 2 / 255).toStringAsFixed(2)}/s'),
+      toggle(tr('Fondo de color', 'Coloured background'), d.background != null,
+          (v) => d.background = v ? 0xFF101020 : null,
+          hint: tr('En vez de negro entre las ondas', 'Instead of black between the waves')),
+      if (d.background != null)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: OutlinedButton.icon(
+            icon: Container(
+                width: 18,
+                height: 18,
+                decoration:
+                    BoxDecoration(color: Color(d.background!), borderRadius: BorderRadius.circular(4))),
+            label: Text(tr('Color de fondo', 'Background colour')),
+            onPressed: () async {
+              final v = await pickColor(context, d.background!);
+              if (v != null) {
+                d.background = v;
+                onCommit();
+              }
+            },
+          ),
+        ),
+      const Divider(),
+      Text(tr('Forma de onda', 'Waveform'), style: t.titleSmall),
+      choice<DesignWave>(tr('Forma', 'Shape'), d.wave, DesignWave.values, waveLabel, (v) => d.wave = v),
+      if (d.wave != DesignWave.strobe)
+        slider(tr('Repetir', 'Repeat'), d.repeat, 255, (v) => d.repeat = v,
+            min: 1, show: (v) => '${(v / 10).toStringAsFixed(1)}x'),
+      if (hasWidth)
+        slider(
+            switch (d.wave) {
+              DesignWave.comet => tr('Cola', 'Tail'),
+              DesignWave.sparkle || DesignWave.twinkle => tr('Cuántos', 'How many'),
+              DesignWave.noise => tr('Contraste', 'Contrast'),
+              DesignWave.strobe => tr('Encendido', 'On time'),
+              _ => tr('Ancho', 'Width'),
+            },
+            d.width,
+            255,
+            (v) => d.width = v,
+            show: pct),
+      if (!flashy && d.wave != DesignWave.solid)
+        slider(tr('Espacio', 'Spacing'), d.spacing, 255, (v) => d.spacing = v, show: pct),
+      if (!flashy)
+        slider(tr('Azar', 'Randomness'), d.random, 255, (v) => d.random = v, show: pct),
+      if (flashy)
+        slider(tr('Rapidez', 'Quickness'), d.flash, 255, (v) => d.flash = v, show: pct),
+      slider(tr('Respirar', 'Breathe'), d.breathe, 255, (v) => d.breathe = v, show: pct),
+      if (d.breathe > 0)
+        slider(tr('Ritmo respirar', 'Breathe rate'), d.breatheRate, 100, (v) => d.breatheRate = v,
+            min: 1, show: (v) => '${(v / 10).toStringAsFixed(1)}/s'),
+      slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v,
+          show: (v) => '${math.pow(2, (v - 128) / 64).toStringAsFixed(1)}x'),
+      slider(tr('Cambiar tono', 'Hue shift'), c.hue, 255, (v) => c.hue = v),
+      toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+      const Divider(),
+      Text(tr('Dirección y movimiento', 'Direction and movement'), style: t.titleSmall),
+    ];
   }
 }

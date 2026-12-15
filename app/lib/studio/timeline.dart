@@ -17,6 +17,9 @@ class Timeline extends StatefulWidget {
   final String? selectedId;
   final Map<int, ui.Image> fxThumbs;
   final Map<String, ui.Image> imageThumbs;
+
+  /// Strips of designer clips (by clip id), drawn over the whole clip.
+  final Map<String, ui.Image> designThumbs;
   final ValueChanged<String?> onSelect;
   final ValueChanged<int> onSeek;
 
@@ -36,6 +39,7 @@ class Timeline extends StatefulWidget {
     required this.selectedId,
     required this.fxThumbs,
     required this.imageThumbs,
+    this.designThumbs = const {},
     required this.onSelect,
     required this.onSeek,
     required this.onChanged,
@@ -250,12 +254,14 @@ class _TimelineState extends State<Timeline> {
     ui.Image? thumb;
     if (c.kind == ClipKind.effect) thumb = widget.fxThumbs[c.fx];
     if (c.kind == ClipKind.image) thumb = widget.imageThumbs[c.imageId];
+    if (c.kind == ClipKind.design) thumb = widget.designThumbs[c.id];
     final label = switch (c.kind) {
       ClipKind.effect => effectLabel(c.name),
       ClipKind.image => p.image(c.imageId)?.name ?? '?',
       ClipKind.color => tr('Color', 'Colour'),
       ClipKind.paint => tr('Pintura', 'Painting'),
       ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1} ${tr('encendido', 'on')}',
+      ClipKind.design => designLabel(c),
     };
     final colors = clipColors(c);
     return Positioned(
@@ -291,7 +297,9 @@ class _TimelineState extends State<Timeline> {
                           // them along the clip. Pictures fill the clip.
                           c.kind == ClipKind.effect
                               ? 6 * pps / ((0.1 + c.speed / 128) / (0.1 + 128 / 128))
-                              : w / c.repeat,
+                              : c.kind == ClipKind.design
+                                  ? w
+                                  : w / c.repeat,
                         ),
                       ),
                     // Fades as dark ramps.

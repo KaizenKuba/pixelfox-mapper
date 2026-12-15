@@ -6,6 +6,7 @@ library;
 
 export 'src/ddp.dart';
 export 'src/decoder.dart';
+export 'src/design_presets.dart';
 export 'src/effects.dart';
 export 'src/gray.dart';
 export 'src/gray_image.dart';

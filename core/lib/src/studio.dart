@@ -13,8 +13,144 @@ import 'package:image/image.dart' as img;
 
 /// effect = PF effect, image = picture, color = plain colour / gradient,
 /// paint = colours painted by hand on single LEDs, output = a relay output
-/// switched on during the clip (nothing drawn).
-enum ClipKind { effect, image, color, paint, output }
+/// switched on during the clip (nothing drawn), design = an effect made in
+/// the designer (colours + wave, see [DesignParams]).
+enum ClipKind { effect, image, color, paint, output, design }
+
+/// How a clip comes in / goes out: fade, wipe along its direction, from
+/// the centre, or dissolve LED by LED.
+enum ClipTransition { fade, wipe, centre, dissolve }
+
+/// How the design's colours change.
+enum DesignColorMode { location, time, wave, random }
+
+/// Wave shape of a design, repeated along the clip's direction.
+enum DesignWave { solid, saw, sawDown, triangle, sine, pulse, comet, sparkle, twinkle, noise, strobe }
+
+/// Settings of a designer effect (pixelfox_design.h on the board).
+class DesignParams {
+  /// ARGB colours, 1..8.
+  List<int> colors;
+  DesignColorMode colorMode;
+
+  /// Hard steps between the colours instead of soft blends.
+  bool hard;
+
+  /// Colour change speed 0..255 (0 = still, 255 = 2 cycles a second).
+  int colorSpeed;
+  DesignWave wave;
+
+  /// Waves over the zone, in tenths (10 = one wave).
+  int repeat;
+
+  /// Bar width / comet tail / how many sparkles 0..255.
+  int width;
+
+  /// Dark gap after each wave 0..255 (255 = 4x the wave).
+  int spacing;
+
+  /// Randomness 0..255.
+  int random;
+
+  /// Breathing depth 0..255 and rate (tenths of a breath per second).
+  int breathe;
+  int breatheRate;
+
+  /// Background colour instead of black (null = black).
+  int? background;
+
+  /// Sparkle / twinkle / clouds / strobe speed 0..255.
+  int flash;
+
+  DesignParams({
+    List<int>? colors,
+    this.colorMode = DesignColorMode.location,
+    this.hard = false,
+    this.colorSpeed = 0,
+    this.wave = DesignWave.solid,
+    this.repeat = 10,
+    this.width = 128,
+    this.spacing = 0,
+    this.random = 0,
+    this.breathe = 0,
+    this.breatheRate = 10,
+    this.background,
+    this.flash = 128,
+  }) : colors = colors ?? [0xFFFF7A1E, 0xFF1E64FF];
+
+  DesignParams copy() => DesignParams.fromJson(toJson());
+
+  Map<String, dynamic> toJson() => {
+        'colors': [for (final c in colors) '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'],
+        'colorMode': colorMode.name,
+        if (hard) 'hard': true,
+        if (colorSpeed != 0) 'colorSpeed': colorSpeed,
+        'wave': wave.name,
+        if (repeat != 10) 'repeat': repeat,
+        if (width != 128) 'width': width,
+        if (spacing != 0) 'spacing': spacing,
+        if (random != 0) 'random': random,
+        if (breathe != 0) 'breathe': breathe,
+        if (breatheRate != 10) 'breatheRate': breatheRate,
+        if (background != null) 'background': '#${(background! & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+        if (flash != 128) 'flash': flash,
+      };
+
+  static int _color(Object? v) {
+    if (v is num) return v.toInt() | 0xFF000000;
+    final s = '$v'.replaceFirst('#', '');
+    return (int.tryParse(s, radix: 16) ?? 0) | 0xFF000000;
+  }
+
+  factory DesignParams.fromJson(Map<String, dynamic> j) {
+    int i(String k, int d) => ((j[k] as num?)?.toInt() ?? d).clamp(0, 255);
+    final cols = [for (final c in (j['colors'] as List? ?? const [])) _color(c)];
+    return DesignParams(
+      colors: cols.isEmpty ? [0xFFFFFFFF] : cols.take(8).toList(),
+      colorMode: DesignColorMode.values.firstWhere((m) => m.name == j['colorMode'], orElse: () => DesignColorMode.location),
+      hard: j['hard'] == true,
+      colorSpeed: i('colorSpeed', 0),
+      wave: DesignWave.values.firstWhere((w) => w.name == j['wave'], orElse: () => DesignWave.solid),
+      repeat: i('repeat', 10),
+      width: i('width', 128),
+      spacing: i('spacing', 0),
+      random: i('random', 0),
+      breathe: i('breathe', 0),
+      breatheRate: i('breatheRate', 10),
+      background: j['background'] == null ? null : _color(j['background']),
+      flash: i('flash', 128),
+    );
+  }
+
+  /// The 48 bytes for the board.
+  Uint8List bytes() {
+    final b = Uint8List(48);
+    b[0] = 1;
+    b[1] = colors.length.clamp(1, 8);
+    b[2] = colorMode.index;
+    b[3] = hard ? 1 : 0;
+    b[4] = colorSpeed.clamp(0, 255);
+    b[5] = wave.index;
+    b[6] = repeat.clamp(0, 255);
+    b[7] = width.clamp(0, 255);
+    b[8] = spacing.clamp(0, 255);
+    b[9] = random.clamp(0, 255);
+    b[10] = breathe.clamp(0, 255);
+    b[11] = breatheRate.clamp(0, 255);
+    b[12] = background == null ? 0 : 1;
+    final bg = background ?? 0;
+    b[13] = (bg >> 16) & 255;
+    b[14] = (bg >> 8) & 255;
+    b[15] = bg & 255;
+    for (var k = 0; k < 8 && k < colors.length; k++) {
+      b[16 + k * 3] = (colors[k] >> 16) & 255;
+      b[17 + k * 3] = (colors[k] >> 8) & 255;
+      b[18 + k * 3] = colors[k] & 255;
+    }
+    b[40] = flash.clamp(0, 255);
+    return b;
+  }
+}
 
 /// Outputs (relays) a show can switch.
 const int studioOutputs = 8;
@@ -83,6 +219,13 @@ class StudioClip {
   /// not painted (the tracks below show through).
   List<int>? paint;
 
+  /// Designer settings (kind design).
+  DesignParams? design;
+
+  /// How the clip comes in / goes out (over the fade in / out time).
+  ClipTransition transIn;
+  ClipTransition transOut;
+
   StudioClip({
     required this.id,
     required this.track,
@@ -112,6 +255,9 @@ class StudioClip {
     this.rate = 10,
     this.position = 0,
     this.paint,
+    this.design,
+    this.transIn = ClipTransition.fade,
+    this.transOut = ClipTransition.fade,
   });
 
   int get endMs => startMs + durMs;
@@ -147,6 +293,9 @@ class StudioClip {
         'rate': rate,
         'pos': position,
         if (paint != null) 'paint': encodePaint(paint!),
+        if (design != null) 'design': design!.toJson(),
+        if (transIn != ClipTransition.fade) 'transIn': transIn.name,
+        if (transOut != ClipTransition.fade) 'transOut': transOut.name,
       };
 
   /// Painting as base64 of 4 bytes per LED (A, R, G, B).
@@ -201,6 +350,9 @@ class StudioClip {
       rate: i('rate', 10).clamp(1, 255),
       position: i('pos', 0).clamp(0, 255),
       paint: j['paint'] is String ? decodePaint(j['paint'] as String) : null,
+      design: j['design'] is Map ? DesignParams.fromJson((j['design'] as Map).cast<String, dynamic>()) : null,
+      transIn: ClipTransition.values.firstWhere((k) => k.name == j['transIn'], orElse: () => ClipTransition.fade),
+      transOut: ClipTransition.values.firstWhere((k) => k.name == j['transOut'], orElse: () => ClipTransition.fade),
     );
   }
 }
@@ -387,6 +539,7 @@ class StudioProject {
       if (c.kind == ClipKind.image && image(c.imageId) == null) continue;
       if (c.kind == ClipKind.paint && (c.paint == null || c.paint!.isEmpty)) continue;
       if (c.kind == ClipKind.output && (c.fx < 0 || c.fx >= studioOutputs)) continue;
+      if (c.kind == ClipKind.design && c.design == null) continue;
       out.add(c);
     }
     // Lower layer first; the top track (index 0) is drawn last.
@@ -441,6 +594,13 @@ class StudioProject {
       return pics.length - 1;
     }
 
+    // Designer settings: 48 bytes as a 1 x 16 "picture" of mode 3.
+    int designFor(StudioClip c) {
+      final bytes = c.design!.bytes();
+      pics.add((() => bytes, 3, 1, 16));
+      return pics.length - 1;
+    }
+
     final b = BytesBuilder();
     final clipBytes = <Uint8List>[];
     for (final c in out) {
@@ -456,7 +616,14 @@ class StudioProject {
       d.setUint8(13, c.amount.clamp(0, 255));
       d.setUint8(14, c.hue.clamp(0, 255));
       d.setUint8(15, c.size.clamp(0, 255));
-      d.setUint8(16, (c.mirror ? 1 : 0) | (c.reverse ? 2 : 0) | (c.tint ? 4 : 0) | (c.add ? 8 : 0));
+      d.setUint8(
+          16,
+          (c.mirror ? 1 : 0) |
+              (c.reverse ? 2 : 0) |
+              (c.tint ? 4 : 0) |
+              (c.add ? 8 : 0) |
+              (c.transIn.index << 4) |
+              (c.transOut.index << 6));
       d.setUint8(17, (c.fadeInMs / 100).round().clamp(0, 255));
       d.setUint8(18, (c.fadeOutMs / 100).round().clamp(0, 255));
       d.setUint8(19, c.bright.clamp(0, 255));
@@ -469,6 +636,7 @@ class StudioProject {
           switch (c.kind) {
             ClipKind.image => pictureFor(c, zone),
             ClipKind.paint => paintFor(c),
+            ClipKind.design => designFor(c),
             _ => 0,
           },
           Endian.little);

@@ -20,22 +20,33 @@
 //                        the colour of LED 0..n-1 (strip number), then
 //                        how much it covers in the R byte, 0 = not painted),
 //           u8 0, u16 0, u32 offset of the pixels in the file
+//           3 = design settings (1 column, 16 rows = the 48 bytes of
+//               pixelfox_design.h)
 //   pixels: column by column, each column = height x RGB
 //   clip kinds: 0 effect, 1 picture, 2 colour, 3 painting (image = its
 //   picture, mode 2), 4 output / relay (fx = output 0..7, on during the
-//   clip; nothing is drawn)
+//   clip; nothing is drawn), 5 design (image = its settings, mode 3)
+//   flags (byte 16): 1 mirror, 2 reverse, 4 tint / gradient, 8 add light,
+//           bits 4-5 = how it comes in, bits 6-7 = how it goes out
+//           (0 fade, 1 wipe along the direction, 2 from the centre,
+//           3 dissolve LED by LED); old boards just fade
 //
 // Copyright (c) 2026 Quba Laser Lab. EUPL-1.2 (same as WLED).
 #pragma once
 
-#include "pixelfox_fx.h"
+#include "pixelfox_design.h"
 
 namespace pixelfox {
 
 static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
 static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 32;
 
-enum ClipKind : uint8_t { CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2, CLIP_PAINT = 3, CLIP_OUTPUT = 4 };
+enum ClipKind : uint8_t {
+  CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2, CLIP_PAINT = 3, CLIP_OUTPUT = 4, CLIP_DESIGN = 5
+};
+
+// How a clip comes in / goes out (flags bits 4-5 / 6-7).
+enum ClipTransition : uint8_t { TR_FADE = 0, TR_WIPE = 1, TR_CENTRE = 2, TR_DISSOLVE = 3 };
 
 static const int SHOW_OUTPUTS = 8;  // relays the show can switch
 
@@ -267,6 +278,30 @@ struct ShowPlayer {
     return p + m;
   }
 
+  // Transition of the clip being drawn (set in render()).
+  uint8_t trIn = 0, trOut = 0;
+  float pIn = 1, pOut = 1;
+  bool perLed = false;
+
+  // How much of LED i shows during a wipe / centre / dissolve transition.
+  float reveal(const Layout& L, int i, const ShowClip& k) const {
+    if (!perLed) return 1;
+    float a = 1;
+    const float e = 0.12f;
+    for (int side = 0; side < 2; side++) {
+      uint8_t ty = side ? trOut : trIn;
+      float p = side ? pOut : pIn;
+      if (!ty || p >= 1) continue;
+      float key;
+      if (ty == TR_DISSOLVE) key = hash2(i, 41);
+      else if (ty == TR_CENTRE) key = place(L, i, k, DIR_CIRCULAR);
+      else key = place(L, i, k, k.dir == DIR_AUTO ? (uint8_t)DIR_X : k.dir);
+      if (side) key = 1 - key;  // goes out from the start to the end
+      a *= clamp01((p * (1 + e) - key) / e);
+    }
+    return a;
+  }
+
   // Strength of a clip at a time inside it (fades).
   static float fade(const ShowClip& k, uint32_t local) {
     float a = 1;
@@ -292,7 +327,12 @@ struct ShowPlayer {
       if (k.kind == CLIP_OUTPUT) continue;
       if (tMs < k.start || tMs >= k.start + k.dur) continue;
       uint32_t local = tMs - k.start;
-      float alpha = fade(k, local) * (k.bright / 255.0f);
+      trIn = (k.flags >> 4) & 3;
+      trOut = (k.flags >> 6) & 3;
+      pIn = k.fadeIn ? clamp01(local / (k.fadeIn * 100.0f)) : 1;
+      pOut = k.fadeOut ? clamp01((k.dur - local) / (k.fadeOut * 100.0f)) : 1;
+      perLed = (trIn && pIn < 1) || (trOut && pOut < 1);
+      float alpha = (trIn ? 1 : pIn) * (trOut ? 1 : pOut) * (k.bright / 255.0f);
       if (alpha <= 0.002f) continue;
       const bool add = k.flags & CF_ADD;
       if (k.kind == CLIP_EFFECT) {
@@ -306,7 +346,7 @@ struct ShowPlayer {
           if (!inZone(L, i, k.zone)) continue;
           Rgb p = shiftHue(pixel(k.fx, L, i, f), shift);
           if (k.flags & CF_TINT) p = tint(p, k);
-          put(out[i], p, alpha, add);
+          put(out[i], p, alpha * reveal(L, i, k), add);
         }
       } else if (k.kind == CLIP_COLOR) {
         Rgb a = {k.colA[0] / 255.0f, k.colA[1] / 255.0f, k.colA[2] / 255.0f};
@@ -329,7 +369,27 @@ struct ShowPlayer {
             }
             p = mix(a, b, clamp01(u));
           }
-          put(out[i], p, alpha, add);
+          put(out[i], p, alpha * reveal(L, i, k), add);
+        }
+      } else if (k.kind == CLIP_DESIGN) {
+        // Designer effect: settings in a tiny mode-3 picture.
+        if (k.image >= imageCount || !column) continue;
+        const ShowImage& m = images[k.image];
+        if (m.mode != 3 || m.w < 1 || m.h * 3 < DESIGN_BYTES) continue;
+        Design d;
+        if (!designRead(column(ctx, k.image, 0), m.h * 3, d)) continue;
+        uint8_t dir = k.dir == DIR_AUTO ? (uint8_t)DIR_X : k.dir;
+        float sh = shift(k, local);
+        bool moving = k.motion != MOVE_NONE || k.pos;
+        // Speed: 128 = normal, 0 = 4x slower, 255 = 4x faster.
+        float t = local / 1000.0f * powf(2.0f, (k.speed - 128) / 64.0f);
+        for (int i = 0; i < L.n; i++) {
+          if (!inZone(L, i, k.zone)) continue;
+          float u = placeFull(L, i, k, dir);
+          if (k.flags & CF_REVERSE) u = 1 - u;
+          Rgb p = designPixel(d, u - sh, i, t, moving);
+          if (k.hue) p = shiftHue(p, k.hue / 256.0f);
+          put(out[i], p, alpha * reveal(L, i, k), add);
         }
       } else if (k.kind == CLIP_PAINT) {
         // Hand painting: every LED keeps the colour painted on it; LEDs
@@ -345,7 +405,7 @@ struct ShowPlayer {
           const uint8_t* q = px + i * 3;
           float cover = px[(leds + i) * 3] / 255.0f;
           if (cover <= 0) continue;
-          put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha * cover, add);
+          put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha * cover * reveal(L, i, k), add);
         }
       } else if (k.kind == CLIP_IMAGE) {
         if (k.image >= imageCount || !column) continue;
@@ -383,7 +443,7 @@ struct ShowPlayer {
             if (row >= m.h) row = m.h - 1;
             if (row < 0) row = 0;
             const uint8_t* q = px + row * 3;
-            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha, add);
+            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha * reveal(L, i, k), add);
           }
         } else {
           // Picture over the sign: its height fills the zone, and a wide
@@ -404,7 +464,7 @@ struct ShowPlayer {
             const uint8_t* px = column(ctx, k.image, col);
             if (!px) continue;
             const uint8_t* q = px + row * 3;
-            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha, add);
+            put(out[i], look({q[0] / 255.0f, q[1] / 255.0f, q[2] / 255.0f}, k), alpha * reveal(L, i, k), add);
           }
         }
       }
