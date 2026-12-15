@@ -192,7 +192,7 @@ const _grey = 0xFF606060, _deepRed = 0xFF600000, _navy = 0xFF000840;
 const _rainbow = [_red, _orange, _yellow, _green, _cyan, _blue, _violet];
 const _chile = [_red, _white, _blue];
 
-/// The built-in designs: 24 colours and 83 effects.
+/// The built-in designs: 24 colours, 83 effects and 16 occasions.
 final List<DesignPreset> designPresets = [
   // ---------------------------------------------------------- Colores
   _p('c-rojo', 'Rojo', 'Red', 'colores', [_red]),
@@ -401,11 +401,47 @@ final List<DesignPreset> designPresets = [
       mode: DesignColorMode.random, wave: DesignWave.twinkle, w: 200, fl: 40),
   _p('e-oro-brillos', 'Oro con brillos', 'Gold with sparkles', 'efectos', [_white],
       wave: DesignWave.sparkle, w: 35, fl: 120, bg: 0xFF805000),
+
+  // ---------------------------------------------------------- Ocasiones
+  // Ready designs for the dates shops decorate for, and shop messages.
+  _p('o-navidad-arbol', 'Navidad: árbol', 'Christmas: tree', 'ocasiones', [_green, _red, _gold],
+      mode: DesignColorMode.wave, wave: DesignWave.sine, rep: 20, dir: _y, mot: _saw, rate: 2),
+  _p('o-navidad-nieve', 'Navidad: nieve', 'Christmas: snow', 'ocasiones', [_white],
+      wave: DesignWave.comet, w: 40, rnd: 80, rep: 30, dir: _y, mot: _saw, rate: 3, speed: 90, bg: 0xFF001040),
+  _p('o-ano-nuevo', 'Año Nuevo: dorado', 'New Year: gold', 'ocasiones', [_gold, _white, _amber],
+      mode: DesignColorMode.random, wave: DesignWave.sparkle, w: 90, fl: 160, bg: 0xFF201000),
+  _p('o-ano-nuevo-cuenta', 'Año Nuevo: cuenta atrás', 'New Year: countdown', 'ocasiones', [_white, _gold],
+      wave: DesignWave.strobe, fl: 40, tin: _centre),
+  _p('o-fiestas-patrias', 'Fiestas Patrias', 'National holidays', 'ocasiones', _chile,
+      mode: DesignColorMode.wave, wave: DesignWave.sine, rep: 14, dir: _x, mot: _saw, rate: 3, tin: _wipe),
+  _p('o-fiestas-patrias-estrella', 'Fiestas Patrias: estrella', 'National holidays: star', 'ocasiones', [_white],
+      wave: DesignWave.sparkle, w: 40, fl: 120, bg: 0xFF0010A0),
+  _p('o-san-valentin', 'San Valentín', 'Valentine\'s day', 'ocasiones', [_red, _pink, _magenta],
+      wave: DesignWave.solid, br: 160, brr: 8, dir: _circ, mot: _saw, rate: 2),
+  _p('o-dia-madre', 'Día de la Madre', 'Mother\'s day', 'ocasiones', [_pink, _peach, _white],
+      mode: DesignColorMode.wave, wave: DesignWave.sine, rep: 12, dir: _circ, mot: _saw, rate: 1),
+  _p('o-halloween', 'Halloween', 'Halloween', 'ocasiones', [_orange, _purple, _lime],
+      mode: DesignColorMode.random, wave: DesignWave.noise, rep: 20, fl: 90),
+  _p('o-halloween-rayo', 'Halloween: relámpago', 'Halloween: lightning', 'ocasiones', [_white, _violet],
+      wave: DesignWave.strobe, fl: 20, rnd: 120, bg: 0xFF200030),
+  _p('o-black-friday', 'Black Friday', 'Black Friday', 'ocasiones', [_yellow, _black],
+      wave: DesignWave.pulse, w: 90, rep: 16, hard: true, dir: _x, ang: 150, mot: _saw, rate: 4),
+  _p('o-cyber', 'Cyber Day', 'Cyber Day', 'ocasiones', [_cyan, _magenta, _blue],
+      mode: DesignColorMode.wave, wave: DesignWave.saw, rep: 22, dir: _x, mot: _saw, rate: 5),
+  _p('o-abierto', 'Abierto (verde)', 'Open (green)', 'ocasiones', [_green, _lime],
+      wave: DesignWave.solid, br: 90, brr: 6, dir: _x),
+  _p('o-cerrado', 'Cerrado (rojo suave)', 'Closed (soft red)', 'ocasiones', [_deepRed, _red],
+      wave: DesignWave.solid, br: 120, brr: 4),
+  _p('o-oferta', 'Oferta: llama la atención', 'Sale: get attention', 'ocasiones', [_yellow, _red],
+      wave: DesignWave.comet, w: 70, rep: 6, dir: _seq, mot: _saw, rate: 8, mirror: true),
+  _p('o-carnaval', 'Carnaval', 'Carnival', 'ocasiones', [_magenta, _yellow, _cyan, _green, _orange],
+      mode: DesignColorMode.random, wave: DesignWave.twinkle, w: 160, fl: 120),
 ];
 
 /// Folder names for the library.
 String presetFolderName(String folder, bool spanish) => switch (folder) {
       'colores' => spanish ? 'Colores' : 'Colours',
       'efectos' => spanish ? 'Efectos' : 'Effects',
+      'ocasiones' => spanish ? 'Ocasiones y tienda' : 'Occasions and shop',
       _ => spanish ? 'Mis efectos' : 'My effects',
     };

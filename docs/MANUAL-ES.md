@@ -155,6 +155,7 @@ Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / des
 - **Efectos Pixel Fox**: los 27 efectos PF.
 - **Colores**: color fijo / degradado y 24 colores y degradados listos.
 - **Efectos**: 83 efectos hechos con el diseñador (rayas, cometas, chispas, estrellas, fuego, agua, estroboscopio, barridos...).
+- **Ocasiones y tienda**: 16 diseños listos para Navidad, Año Nuevo, Fiestas Patrias, San Valentín, Día de la Madre, Halloween, Black Friday, Cyber Day, Carnaval y mensajes de tienda (Abierto, Cerrado, Oferta).
 - **Mis efectos**: los que tú guardas.
 - **Mis imágenes** y **Pintura y relés**.
 

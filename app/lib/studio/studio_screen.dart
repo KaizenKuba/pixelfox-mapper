@@ -1043,6 +1043,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ('pf', tr('Efectos Pixel Fox', 'Pixel Fox effects')),
       ('colores', presetFolderName('colores', es)),
       ('efectos', presetFolderName('efectos', es)),
+      ('ocasiones', presetFolderName('ocasiones', es)),
       ('mis', presetFolderName('mis', es)),
       ('imagenes', tr('Mis imágenes', 'My pictures')),
       ('mas', tr('Pintura y relés', 'Painting and relays')),
@@ -1078,6 +1079,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         ...presets(designPresets.where((d) => d.folder == 'colores')),
       ],
       if (_folder == 'efectos') ...presets(designPresets.where((d) => d.folder == 'efectos')),
+      if (_folder == 'ocasiones') ...presets(designPresets.where((d) => d.folder == 'ocasiones')),
       if (_folder == 'mis') ...[
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
@@ -1157,7 +1159,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           onChanged: (v) => setState(() => _search = v),
         ),
       ),
-      if (_folder == 'efectos' || _folder == 'mis' || _folder == 'colores')
+      if (_folder == 'efectos' || _folder == 'ocasiones' || _folder == 'mis' || _folder == 'colores')
         Padding(
           padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
           child: Draggable<PaletteItem>(
