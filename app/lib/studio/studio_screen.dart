@@ -44,6 +44,16 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   final Map<int, ui.Image> _fxThumbs = {};
   final Map<String, ui.Image> _imgThumbs = {};
 
+  /// Strips of the designer presets (by preset id) and of the designer
+  /// clips on the timeline (by clip id, with the settings they show).
+  final Map<String, ui.Image> _presetThumbs = {};
+  final Map<String, ui.Image> _designThumbs = {};
+  final Map<String, String> _designThumbKeys = {};
+
+  /// Library folder shown in the palette and its search text.
+  String _folder = 'efectos';
+  String _search = '';
+
   /// The installer's own picture library, kept on this PC between sessions
   /// (all imported pictures; a project only stores the ones it uses).
   final List<StudioImage> _library = [];
@@ -90,6 +100,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _saved = _dirtyText;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _loadLibrary();
+      await _loadMyDesigns();
       await _loadSign();
     });
   }
@@ -164,6 +175,82 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         for (final l in _library)
           if (_p.image(l.id) == null) l,
       ];
+
+  // ------------------------------------------------------------ my designs
+
+  /// %APPDATA%\PixelFox\MisEfectos.json (next to the picture library).
+  static File get _myDesignsFile => File('${_libraryDir.parent.path}${Platform.pathSeparator}MisEfectos.json');
+
+  Future<void> _loadMyDesigns() async {
+    try {
+      final f = _myDesignsFile;
+      if (!f.existsSync()) return;
+      final list = jsonDecode(await f.readAsString()) as List;
+      myDesigns.value = [
+        for (final j in list)
+          if (j is Map) DesignPreset.fromJson(j.cast<String, dynamic>())
+      ];
+    } catch (_) {}
+  }
+
+  Future<void> _writeMyDesigns() async {
+    try {
+      final f = _myDesignsFile;
+      await f.parent.create(recursive: true);
+      await f.writeAsString(const JsonEncoder.withIndent(' ').convert([for (final d in myDesigns.value) d.toJson()]));
+    } catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  Future<void> _saveDesign(StudioClip c) async {
+    final ctl = TextEditingController(text: designLabel(c) == tr('Diseño', 'Design') ? '' : designLabel(c));
+    final name = await showDialog<String>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: Text(tr('Guardar como mi efecto', 'Save as my effect')),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          decoration: InputDecoration(labelText: tr('Nombre', 'Name')),
+          onSubmitted: (v) => Navigator.pop(d, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(S.of('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(d, ctl.text), child: Text(tr('Guardar', 'Save'))),
+        ],
+      ),
+    );
+    final n = name?.trim() ?? '';
+    if (n.isEmpty) return;
+    final id = 'm-${DateTime.now().millisecondsSinceEpoch}';
+    final preset = DesignPreset.fromClip(c, id, n);
+    myDesigns.value = [...myDesigns.value, preset];
+    c.name = id;
+    await _writeMyDesigns();
+    await _presetThumb(preset);
+    _commit();
+    setState(() => _folder = 'mis');
+    _snack(tr('Guardado en Mis efectos: "$n".', 'Saved in My effects: "$n".'));
+  }
+
+  Future<void> _removeDesign(DesignPreset d) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('¿Quitar "${d.es}" de Mis efectos?', 'Remove "${d.es}" from My effects?')),
+        content: Text(tr('Los shows que ya lo usan lo conservan.', 'Shows that already use it keep it.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Quitar', 'Remove'))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    myDesigns.value = [for (final x in myDesigns.value) if (x.id != d.id) x];
+    await _writeMyDesigns();
+    setState(() {});
+  }
 
   @override
   void dispose() {
@@ -246,37 +333,92 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _reload();
   }
 
-  /// Each effect as a colour strip (rows = LEDs along the strip, columns
-  /// = time), like the clips on the timeline.
-  Future<void> _makeThumbs() async {
+  /// LEDs drawn as the rows of the strips (spread along the strip).
+  List<int> _stripRows() {
     final e = _eng!;
-    _fxThumbs.clear();
     final zones = e.zones();
     final lit = [for (var i = 0; i < e.ledCount; i++) if (zones[i] != 255) i];
-    if (lit.isEmpty) return;
-    const rows = 24, cols = 72;
-    final pick = [for (var r = 0; r < rows; r++) lit[(r * lit.length) ~/ rows]];
-    e.audio(on: true, volume: 0.6, bands: List.filled(16, 150));
-    for (var fx = 0; fx < _fxNames.length; fx++) {
-      final p = StudioProject(
-          tracks: [StudioTrack('t', Zone.all)],
-          clips: [StudioClip(id: 't', track: 0, startMs: 0, durMs: 6000, fx: fx, name: _fxNames[fx])]);
-      e.loadShow(p.encode(zoneLeds: _zoneCounts));
-      final px = Uint8List(rows * cols * 4);
-      for (var c = 0; c < cols; c++) {
-        final rgb = e.render(c * 6000 ~/ cols);
-        for (var r = 0; r < rows; r++) {
-          final i = pick[r], o = (r * cols + c) * 4;
-          px[o] = rgb[i * 3];
-          px[o + 1] = rgb[i * 3 + 1];
-          px[o + 2] = rgb[i * 3 + 2];
-          px[o + 3] = 255;
-        }
+    if (lit.isEmpty) return const [];
+    const rows = 24;
+    return [for (var r = 0; r < rows; r++) lit[(r * lit.length) ~/ rows]];
+  }
+
+  /// One clip alone as a colour strip (rows = LEDs along the strip,
+  /// columns = time), like the clips on the timeline. Leaves the engine
+  /// with that clip loaded: call _reload() after.
+  Future<ui.Image?> _strip(StudioClip clip, {int ms = 6000, int cols = 72}) async {
+    final e = _eng!;
+    final pick = _stripRows();
+    if (pick.isEmpty) return null;
+    final rows = pick.length;
+    final c = clip.copy()
+      ..track = 0
+      ..startMs = 0
+      ..durMs = ms;
+    if (c.kind == ClipKind.design) {
+      // Show the look itself, not the way in / out.
+      c.fadeInMs = 0;
+      c.fadeOutMs = 0;
+    }
+    final p = StudioProject(tracks: [StudioTrack('t', Zone.all)], clips: [c]);
+    e.loadShow(p.encode(zoneLeds: _zoneCounts));
+    final px = Uint8List(rows * cols * 4);
+    for (var col = 0; col < cols; col++) {
+      final rgb = e.render(col * ms ~/ cols);
+      for (var r = 0; r < rows; r++) {
+        final i = pick[r], o = (r * cols + col) * 4;
+        px[o] = rgb[i * 3];
+        px[o + 1] = rgb[i * 3 + 1];
+        px[o + 2] = rgb[i * 3 + 2];
+        px[o + 3] = 255;
       }
-      final done = Completer<ui.Image>();
-      ui.decodeImageFromPixels(px, cols, rows, ui.PixelFormat.rgba8888, done.complete);
-      _fxThumbs[fx] = await done.future;
+    }
+    final done = Completer<ui.Image>();
+    ui.decodeImageFromPixels(px, cols, rows, ui.PixelFormat.rgba8888, done.complete);
+    return done.future;
+  }
+
+  Future<void> _makeThumbs() async {
+    _fxThumbs.clear();
+    if (_stripRows().isEmpty) return;
+    _eng!.audio(on: true, volume: 0.6, bands: List.filled(16, 150));
+    for (var fx = 0; fx < _fxNames.length; fx++) {
+      final im = await _strip(StudioClip(id: 't', track: 0, startMs: 0, durMs: 6000, fx: fx, name: _fxNames[fx]));
+      if (im != null) _fxThumbs[fx] = im;
       if (fx % 6 == 5 && mounted) setState(() {});
+    }
+    for (final d in [...designPresets, ...myDesigns.value]) {
+      await _presetThumb(d, reload: false);
+    }
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _presetThumb(DesignPreset d, {bool reload = true}) async {
+    if (_eng == null) return;
+    final c = StudioClip(id: 't', track: 0, startMs: 0, durMs: 6000);
+    d.applyTo(c);
+    final im = await _strip(c);
+    if (im != null) _presetThumbs[d.id] = im;
+    if (reload) _reload();
+  }
+
+  /// Strips of the designer clips on the timeline, made again when their
+  /// settings change.
+  Future<void> _refreshDesignThumbs() async {
+    if (_eng == null || _stripRows().isEmpty) return;
+    var changed = false;
+    for (final c in _p.clips) {
+      if (c.kind != ClipKind.design || c.design == null) continue;
+      final key = jsonEncode({...c.toJson(), 'start': 0, 'track': 0, 'id': ''});
+      if (_designThumbKeys[c.id] == key) continue;
+      _designThumbKeys[c.id] = key;
+      final im = await _strip(c, ms: math.max(500, c.durMs), cols: 96);
+      if (im != null) _designThumbs[c.id] = im;
+      changed = true;
+    }
+    if (changed) {
+      _eng!.loadShow(_p.encode(zoneLeds: _zoneCounts));
+      if (mounted) setState(() {});
     }
   }
 
@@ -293,6 +435,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     e.loadShow(_p.encode(zoneLeds: _zoneCounts));
     _render();
     if (mounted) setState(() {});
+    _refreshDesignThumbs();
   }
 
   int get _length => math.max(1000, _p.lengthMs);
@@ -440,6 +583,17 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       fadeOutMs: out ? 0 : 500,
       paint: item.kind == ClipKind.paint ? List<int>.filled(_p.map?.length ?? 0, 0) : null,
     );
+    if (item.kind == ClipKind.design) {
+      if (item.preset != null) {
+        item.preset!.applyTo(c);
+      } else {
+        c.design = DesignParams(colors: [0xFFFF5A00, 0xFF2040FF], wave: DesignWave.sine, repeat: 20);
+        c.direction = ClipDirection.x;
+        c.motion = ClipMotion.sawtooth;
+        c.rate = 3;
+        c.name = 'design';
+      }
+    }
     _p.clips.add(c);
     _sel = c.id;
     _commit();
@@ -782,6 +936,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                           onCommit: _commit,
                           onDelete: _delete,
                           onDuplicate: _duplicate,
+                          onSaveDesign: () => _saveDesign(sel),
                         ),
                 ),
               ]),
@@ -795,6 +950,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
               selectedId: _sel,
               fxThumbs: _fxThumbs,
               imageThumbs: _imgThumbs,
+              designThumbs: _designThumbs,
               onSelect: (id) => setState(() => _sel = id),
               onSeek: _seek,
               onChanged: _reload,
@@ -864,81 +1020,169 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       );
     }
 
-    return ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-        child: Text(tr('Efectos', 'Effects'), style: t.titleSmall),
-      ),
-      for (var fx = 0; fx < _fxNames.length; fx++)
-        item(
-          PaletteItem(ClipKind.effect, fx: fx, name: _fxNames[fx]),
-          _fxThumbs[fx] == null
-              ? const ColoredBox(color: Colors.black)
-              : RawImage(image: _fxThumbs[fx], fit: BoxFit.fill),
-          '${effectLabel(_fxNames[fx])}${isSoundEffect(_fxNames[fx]) ? ' ♪' : ''}',
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
-        child: Text(tr('Colores', 'Colours'), style: t.titleSmall),
-      ),
-      item(
-        const PaletteItem(ClipKind.color, name: 'Color'),
-        const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)]))),
-        tr('Color fijo / degradado', 'Plain colour / gradient'),
-      ),
-      item(
-        const PaletteItem(ClipKind.paint, name: 'Paint'),
-        const DecoratedBox(
-            decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [
-          Color(0xFFFF2020), Color(0xFF000000), Color(0xFF20FF40), Color(0xFF000000), Color(0xFF2060FF)
-        ], stops: [0.2, 0.3, 0.5, 0.7, 0.8]))),
-        tr('Pintura a mano (LED por LED)', 'Hand painting (LED by LED)'),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
-        child: Text(tr('Salidas (relés)', 'Outputs (relays)'), style: t.titleSmall),
-      ),
-      for (var k = 0; k < studioOutputs; k++)
-        item(
-          PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
-          const DecoratedBox(
-              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF6B4A00), Color(0xFFB07A00)]))),
-          '${tr('Relé', 'Relay')} ${k + 1} ${tr('(encendido)', '(on)')}',
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 14, 12, 6),
-        child: Text(tr('Mis imágenes', 'My pictures'), style: t.titleSmall),
-      ),
-      for (final im in _allImages)
-        Stack(children: [
-          item(
-            PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
-            _imgThumbs[im.id] == null
-                ? const ColoredBox(color: Colors.black)
-                : RawImage(image: _imgThumbs[im.id], fit: BoxFit.fill),
-            '${im.name} (${im.width}×${im.height})',
-          ),
-          if (_library.any((l) => l.id == im.id))
-            Positioned(
-              right: 2,
-              top: 0,
-              child: IconButton(
-                visualDensity: VisualDensity.compact,
-                iconSize: 16,
-                tooltip: tr('Quitar de Mis imágenes', 'Remove from My pictures'),
-                icon: const Icon(Icons.close),
-                onPressed: () => _removeFromLibrary(im),
-              ),
+    final es = S.lang.value == 'es';
+    final q = _search.trim().toLowerCase();
+    bool match(String name) => q.isEmpty || name.toLowerCase().contains(q);
+    Widget strip(ui.Image? im) => im == null ? const ColoredBox(color: Colors.black) : RawImage(image: im, fit: BoxFit.fill);
+    Widget removable(Widget child, String tip, VoidCallback onRemove) => Stack(children: [
+          child,
+          Positioned(
+            right: 2,
+            top: 0,
+            child: IconButton(
+              visualDensity: VisualDensity.compact,
+              iconSize: 16,
+              tooltip: tip,
+              icon: const Icon(Icons.close),
+              onPressed: onRemove,
             ),
-        ]),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: OutlinedButton.icon(
-          icon: const Icon(Icons.add_photo_alternate_outlined),
-          label: Text(tr('Importar imagen', 'Import picture')),
-          onPressed: _importImage,
+          ),
+        ]);
+
+    final folders = <(String, String)>[
+      ('pf', tr('Efectos Pixel Fox', 'Pixel Fox effects')),
+      ('colores', presetFolderName('colores', es)),
+      ('efectos', presetFolderName('efectos', es)),
+      ('ocasiones', presetFolderName('ocasiones', es)),
+      ('mis', presetFolderName('mis', es)),
+      ('imagenes', tr('Mis imágenes', 'My pictures')),
+      ('mas', tr('Pintura y relés', 'Painting and relays')),
+    ];
+    List<Widget> presets(Iterable<DesignPreset> list, {bool mine = false}) => [
+          for (final d in list)
+            if (match(d.name(es)))
+              mine
+                  ? removable(
+                      item(PaletteItem(ClipKind.design, name: d.id, preset: d), strip(_presetThumbs[d.id]), d.name(es)),
+                      tr('Quitar de Mis efectos', 'Remove from My effects'),
+                      () => _removeDesign(d))
+                  : item(PaletteItem(ClipKind.design, name: d.id, preset: d), strip(_presetThumbs[d.id]), d.name(es)),
+        ];
+
+    final children = <Widget>[
+      if (_folder == 'pf')
+        for (var fx = 0; fx < _fxNames.length; fx++)
+          if (match(effectLabel(_fxNames[fx])))
+            item(
+              PaletteItem(ClipKind.effect, fx: fx, name: _fxNames[fx]),
+              strip(_fxThumbs[fx]),
+              '${effectLabel(_fxNames[fx])}${isSoundEffect(_fxNames[fx]) ? ' ♪' : ''}',
+            ),
+      if (_folder == 'colores') ...[
+        if (match(tr('Color fijo / degradado', 'Plain colour / gradient')))
+          item(
+            const PaletteItem(ClipKind.color, name: 'Color'),
+            const DecoratedBox(
+                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)]))),
+            tr('Color fijo / degradado', 'Plain colour / gradient'),
+          ),
+        ...presets(designPresets.where((d) => d.folder == 'colores')),
+      ],
+      if (_folder == 'efectos') ...presets(designPresets.where((d) => d.folder == 'efectos')),
+      if (_folder == 'ocasiones') ...presets(designPresets.where((d) => d.folder == 'ocasiones')),
+      if (_folder == 'mis') ...[
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 6),
+          child: Text(
+              tr('Arrastra "Nuevo diseño" a una pista, ajústalo a la derecha y pulsa "Guardar como mi efecto".',
+                  'Drag "New design" to a track, set it up on the right and press "Save as my effect".'),
+              style: t.bodySmall),
         ),
+        ...presets(myDesigns.value, mine: true),
+      ],
+      if (_folder == 'imagenes') ...[
+        for (final im in _allImages)
+          if (match(im.name))
+            _library.any((l) => l.id == im.id)
+                ? removable(
+                    item(PaletteItem(ClipKind.image, name: im.name, imageId: im.id), strip(_imgThumbs[im.id]),
+                        '${im.name} (${im.width}×${im.height})'),
+                    tr('Quitar de Mis imágenes', 'Remove from My pictures'),
+                    () => _removeFromLibrary(im))
+                : item(PaletteItem(ClipKind.image, name: im.name, imageId: im.id), strip(_imgThumbs[im.id]),
+                    '${im.name} (${im.width}×${im.height})'),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: OutlinedButton.icon(
+            icon: const Icon(Icons.add_photo_alternate_outlined),
+            label: Text(tr('Importar imagen', 'Import picture')),
+            onPressed: _importImage,
+          ),
+        ),
+      ],
+      if (_folder == 'mas') ...[
+        item(
+          const PaletteItem(ClipKind.paint, name: 'Paint'),
+          const DecoratedBox(
+              decoration: BoxDecoration(
+                  gradient: LinearGradient(colors: [
+            Color(0xFFFF2020), Color(0xFF000000), Color(0xFF20FF40), Color(0xFF000000), Color(0xFF2060FF)
+          ], stops: [0.2, 0.3, 0.5, 0.7, 0.8]))),
+          tr('Pintura a mano (LED por LED)', 'Hand painting (LED by LED)'),
+        ),
+        for (var k = 0; k < studioOutputs; k++)
+          item(
+            PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
+            const DecoratedBox(
+                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFF6B4A00), Color(0xFFB07A00)]))),
+            '${tr('Relé', 'Relay')} ${k + 1} ${tr('(encendido)', '(on)')}',
+          ),
+      ],
+    ];
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
+        child: DropdownButtonFormField<String>(
+          initialValue: _folder,
+          isExpanded: true,
+          decoration: InputDecoration(
+            isDense: true,
+            labelText: tr('Biblioteca', 'Library'),
+            border: const OutlineInputBorder(),
+          ),
+          items: [
+            for (final (id, name) in folders) DropdownMenuItem(value: id, child: Text(name)),
+          ],
+          onChanged: (v) => setState(() => _folder = v ?? _folder),
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
+        child: TextField(
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search, size: 18),
+            hintText: tr('Buscar', 'Search'),
+            border: const OutlineInputBorder(),
+          ),
+          onChanged: (v) => setState(() => _search = v),
+        ),
+      ),
+      if (_folder == 'efectos' || _folder == 'ocasiones' || _folder == 'mis' || _folder == 'colores')
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 2, 8, 2),
+          child: Draggable<PaletteItem>(
+            data: const PaletteItem(ClipKind.design, name: 'design'),
+            dragAnchorStrategy: pointerDragAnchorStrategy,
+            feedback: Material(
+              color: Colors.transparent,
+              child: Chip(avatar: const Icon(Icons.auto_awesome, size: 16), label: Text(tr('Nuevo diseño', 'New design'))),
+            ),
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.auto_awesome),
+              label: Text(tr('Nuevo diseño', 'New design')),
+              onPressed: () => _addAtEnd(const PaletteItem(ClipKind.design, name: 'design')),
+            ),
+          ),
+        ),
+      Expanded(
+        child: children.isEmpty
+            ? Padding(
+                padding: const EdgeInsets.all(16),
+                child: Text(tr('Nada aquí todavía.', 'Nothing here yet.'), style: t.bodySmall),
+              )
+            : ListView(padding: const EdgeInsets.only(bottom: 8), children: children),
       ),
     ]);
   }

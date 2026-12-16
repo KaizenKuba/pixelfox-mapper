@@ -12,7 +12,10 @@ class PaletteItem {
   final int fx;
   final String name;
   final String? imageId;
-  const PaletteItem(this.kind, {this.fx = 0, this.name = '', this.imageId});
+
+  /// Designer preset (kind design); null = a new empty design.
+  final DesignPreset? preset;
+  const PaletteItem(this.kind, {this.fx = 0, this.name = '', this.imageId, this.preset});
 }
 
 /// Short names in the palette ("PF Fire" -> "Fire"), Spanish where useful.
@@ -58,6 +61,9 @@ List<Color>? clipColors(StudioClip c) {
       return [Color(c.colorA), Color(c.tint ? c.colorB : c.colorA)];
     case ClipKind.output:
       return const [Color(0xFF6B4A00), Color(0xFFB07A00)];
+    case ClipKind.design:
+      final cols = c.design?.colors ?? const [0xFF808080];
+      return [for (final v in (cols.length == 1 ? [cols[0], cols[0]] : cols)) Color(v)];
     case ClipKind.paint:
       // Up to 6 different painted colours, in strip order.
       final seen = <int>[];
@@ -74,6 +80,41 @@ List<Color>? clipColors(StudioClip c) {
       return null;
   }
 }
+
+/// Name of a designer clip: its preset's name, or "Diseño".
+String designLabel(StudioClip c) {
+  for (final d in designPresets) {
+    if (d.id == c.name) return d.name(S.lang.value == 'es');
+  }
+  for (final d in myDesigns.value) {
+    if (d.id == c.name) return d.es;
+  }
+  return tr('Diseño', 'Design');
+}
+
+/// The installer's own designs ("Mis efectos"), loaded by the studio.
+final ValueNotifier<List<DesignPreset>> myDesigns = ValueNotifier(const []);
+
+String transitionLabel(ClipTransition t) => switch (t) {
+      ClipTransition.fade => tr('Fundido', 'Fade'),
+      ClipTransition.wipe => tr('Barrido (dirección)', 'Wipe (direction)'),
+      ClipTransition.centre => tr('Desde el centro', 'From the centre'),
+      ClipTransition.dissolve => tr('Punto a punto', 'Dot by dot'),
+    };
+
+String waveLabel(DesignWave w) => switch (w) {
+      DesignWave.solid => tr('Lleno', 'Solid'),
+      DesignWave.saw => tr('Lanza (sube)', 'Spear (ramp up)'),
+      DesignWave.sawDown => tr('Lanza (baja)', 'Spear (ramp down)'),
+      DesignWave.triangle => tr('Triángulo', 'Triangle'),
+      DesignWave.sine => tr('Ola suave', 'Soft wave'),
+      DesignWave.pulse => tr('Barras', 'Bars'),
+      DesignWave.comet => tr('Cometa', 'Comet'),
+      DesignWave.sparkle => tr('Chispas', 'Sparkle'),
+      DesignWave.twinkle => tr('Estrellas', 'Twinkle'),
+      DesignWave.noise => tr('Nubes / fuego', 'Clouds / fire'),
+      DesignWave.strobe => tr('Estroboscopio', 'Strobe'),
+    };
 
 bool isSoundEffect(String name) => name == 'PF Sound shapes' || name == 'PF Music heart';
 
