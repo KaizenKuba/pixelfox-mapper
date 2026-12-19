@@ -39,6 +39,13 @@
 
 #include "pixelfox_design.h"
 
+// Bit count that builds on GCC (ESP32) and MSVC (Windows pf_engine.dll).
+static inline int pfPopcount(uint32_t v) {
+  v = v - ((v >> 1) & 0x55555555u);
+  v = (v & 0x33333333u) + ((v >> 2) & 0x33333333u);
+  return (int)((((v + (v >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24);
+}
+
 namespace pixelfox {
 
 static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
@@ -251,7 +258,7 @@ struct ShowPlayer {
       uint16_t before = 0;
       for (int w = 0; w < words; w++) {
         gBefore[g][w] = before;
-        before += __builtin_popcount(gBits[g][w]);
+        before += pfPopcount(gBits[g][w]);
       }
       if (gCount[g]) {
         // A little margin, so a single row or column of LEDs still has a size.
@@ -286,7 +293,7 @@ struct ShowPlayer {
     int g = zone - 3;
     if (g >= groups || !gBits[g]) return 0;
     uint32_t below = gBits[g][i >> 5] & ((1u << (i & 31)) - 1);
-    return gBefore[g][i >> 5] + __builtin_popcount(below);
+    return gBefore[g][i >> 5] + pfPopcount(below);
   }
 
   // Bounds of a zone (in the layout's base coordinates).
