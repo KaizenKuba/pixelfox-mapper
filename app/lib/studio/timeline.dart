@@ -31,6 +31,13 @@ class Timeline extends StatefulWidget {
   final void Function(PaletteItem item, int track, int ms) onDrop;
   final void Function(int track) onTrackMenu;
 
+  /// Grid the clips snap to when no other edge is near (100 ms, 1 s, a beat).
+  final int snapMs;
+
+  /// Second line of a track header (zone / group and its LEDs) and its colour.
+  final String Function(int track)? trackInfo;
+  final Color Function(int track)? trackColor;
+
   const Timeline({
     super.key,
     required this.project,
@@ -46,9 +53,32 @@ class Timeline extends StatefulWidget {
     required this.onCommit,
     required this.onDrop,
     required this.onTrackMenu,
+    this.snapMs = 100,
+    this.trackInfo,
+    this.trackColor,
   });
 
-  static const double rowH = 52, rulerH = 26, headW = 170;
+  static const double rowH = 54, rulerH = 26, headW = 180, laneH = 18;
+
+  /// Relay lanes on the outputs track.
+  static int lanes(StudioProject p) {
+    var top = 1;
+    for (final c in p.clips) {
+      if (c.kind == ClipKind.output) top = math.max(top, c.fx);
+    }
+    return top < 4 ? 4 : studioOutputs;
+  }
+
+  static double trackH(StudioProject p, int t) =>
+      p.tracks[t].outputs ? math.max(rowH, lanes(p) * laneH + 6) : rowH;
+
+  static double trackTop(StudioProject p, int t) {
+    var y = rulerH;
+    for (var i = 0; i < t; i++) {
+      y += trackH(p, i);
+    }
+    return y;
+  }
 
   @override
   State<Timeline> createState() => _TimelineState();
@@ -59,7 +89,7 @@ class _TimelineState extends State<Timeline> {
   final _areaKey = GlobalKey();
 
   // Drag state.
-  int _origStart = 0, _origDur = 0, _origTrack = 0;
+  int _origStart = 0, _origDur = 0, _origTrack = 0, _origFx = 0;
   double _dx = 0, _dy = 0;
 
   StudioProject get p => widget.project;
@@ -85,13 +115,23 @@ class _TimelineState extends State<Timeline> {
     for (final e in edges) {
       if ((e - ms).abs() <= tol && (best == null || (e - ms).abs() < (best - ms).abs())) best = e;
     }
-    return best ?? (ms / 100).round() * 100;
+    final g = math.max(1, widget.snapMs);
+    return best ?? (ms / g).round() * g;
+  }
+
+  int _trackAt(double y) {
+    for (var t = 0; t < p.tracks.length; t++) {
+      final top = Timeline.trackTop(p, t);
+      if (y < top + Timeline.trackH(p, t)) return t;
+    }
+    return p.tracks.length - 1;
   }
 
   void _start(StudioClip c) {
     _origStart = c.startMs;
     _origDur = c.durMs;
     _origTrack = c.track;
+    _origFx = c.fx;
     _dx = _dy = 0;
     widget.onSelect(c.id);
   }
@@ -102,7 +142,14 @@ class _TimelineState extends State<Timeline> {
     c.startMs = math.max(0, _snap(_origStart + _msAt(_dx), c));
     final end = _snap(c.startMs + _origDur, c);
     if ((end - (c.startMs + _origDur)).abs() < 300 && end - _origDur >= 0) c.startMs = end - _origDur;
-    c.track = (_origTrack + (_dy / Timeline.rowH).round()).clamp(0, p.tracks.length - 1);
+    if (c.kind == ClipKind.output) {
+      // Relays stay on their track; up / down changes the relay.
+      c.fx = (_origFx + (_dy / Timeline.laneH).round()).clamp(0, Timeline.lanes(p) - 1);
+    } else {
+      final y = Timeline.trackTop(p, _origTrack) + Timeline.rowH / 2 + _dy;
+      final t = _trackAt(y);
+      if (!p.tracks[t].outputs) c.track = t;
+    }
     widget.onChanged();
   }
 
@@ -126,8 +173,10 @@ class _TimelineState extends State<Timeline> {
   Widget build(BuildContext context) {
     final lengthMs = math.max(p.lengthMs, 10000);
     final width = (lengthMs / 1000 + 30) * pps;
-    final h = Timeline.rulerH + p.tracks.length * Timeline.rowH;
+    final h = Timeline.trackTop(p, p.tracks.length);
     final cs = Theme.of(context).colorScheme;
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final rowA = cs.surface, rowB = dark ? const Color(0xFF202022) : const Color(0xFFFAFAFB);
     return SizedBox(
       height: h + 14,
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -138,13 +187,25 @@ class _TimelineState extends State<Timeline> {
             const SizedBox(height: Timeline.rulerH),
             for (var t = 0; t < p.tracks.length; t++)
               Container(
-                height: Timeline.rowH,
-                padding: const EdgeInsets.only(left: 8),
+                height: Timeline.trackH(p, t),
+                padding: const EdgeInsets.only(left: 10),
                 decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
-                  color: t.isEven ? const Color(0xFF1C1815) : const Color(0xFF191513),
+                  border: Border(
+                    bottom: BorderSide(color: cs.outlineVariant),
+                    right: BorderSide(color: cs.outlineVariant),
+                  ),
+                  color: cs.surface,
                 ),
                 child: Row(children: [
+                  Container(
+                    width: 4,
+                    height: 28,
+                    decoration: BoxDecoration(
+                      color: widget.trackColor?.call(t) ?? cs.outline,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: InkWell(
                       onTap: () => widget.onTrackMenu(t),
@@ -156,20 +217,24 @@ class _TimelineState extends State<Timeline> {
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(fontWeight: FontWeight.w600)),
-                            Text(zoneLabel(p.tracks[t].zone),
+                            Text(widget.trackInfo?.call(t) ?? zoneLabel(p.tracks[t].zone),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
                           ]),
                     ),
                   ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: tr('Mostrar / ocultar', 'Show / hide'),
-                    icon: Icon(p.tracks[t].visible ? Icons.visibility : Icons.visibility_off, size: 18),
-                    onPressed: () {
-                      p.tracks[t].visible = !p.tracks[t].visible;
-                      widget.onCommit();
-                    },
-                  ),
+                  if (!p.tracks[t].outputs)
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: tr('Mostrar / ocultar', 'Show / hide'),
+                      icon: Icon(p.tracks[t].visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+                          size: 18, color: cs.onSurfaceVariant),
+                      onPressed: () {
+                        p.tracks[t].visible = !p.tracks[t].visible;
+                        widget.onCommit();
+                      },
+                    ),
                 ]),
               ),
           ]),
@@ -196,20 +261,21 @@ class _TimelineState extends State<Timeline> {
                       behavior: HitTestBehavior.opaque,
                       onTapDown: (d) => widget.onSeek(math.max(0, _msAt(d.localPosition.dx))),
                       onHorizontalDragUpdate: (d) => widget.onSeek(math.max(0, _msAt(d.localPosition.dx))),
-                      child: CustomPaint(painter: _RulerPainter(pps, cs.onSurfaceVariant)),
+                      child: CustomPaint(painter: _RulerPainter(pps, cs.onSurfaceVariant, cs.surface, cs.outlineVariant)),
                     ),
                   ),
                   for (var t = 0; t < p.tracks.length; t++)
                     Positioned(
                       left: 0,
-                      top: Timeline.rulerH + t * Timeline.rowH,
+                      top: Timeline.trackTop(p, t),
                       width: width,
-                      height: Timeline.rowH,
+                      height: Timeline.trackH(p, t),
                       child: DragTarget<PaletteItem>(
                         onAcceptWithDetails: (d) {
                           final box = _areaKey.currentContext!.findRenderObject() as RenderBox;
                           final local = box.globalToLocal(d.offset);
-                          widget.onDrop(d.data, t, math.max(0, (_msAt(local.dx) / 100).round() * 100));
+                          final g = math.max(1, widget.snapMs);
+                          widget.onDrop(d.data, t, math.max(0, (_msAt(local.dx) / g).round() * g));
                         },
                         builder: (context, cand, _) => GestureDetector(
                           behavior: HitTestBehavior.opaque,
@@ -219,11 +285,12 @@ class _TimelineState extends State<Timeline> {
                           },
                           child: Container(
                             decoration: BoxDecoration(
-                              color: cand.isNotEmpty
-                                  ? fox.withValues(alpha: 0.18)
-                                  : (t.isEven ? const Color(0xFF181412) : const Color(0xFF151210)),
-                              border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.06))),
+                              color: cand.isNotEmpty ? fox.withValues(alpha: 0.12) : (t.isEven ? rowA : rowB),
+                              border: Border(bottom: BorderSide(color: cs.outlineVariant)),
                             ),
+                            child: p.tracks[t].outputs
+                                ? CustomPaint(painter: _LanePainter(Timeline.lanes(p), cs.outlineVariant, cs.onSurfaceVariant))
+                                : null,
                           ),
                         ),
                       ),
@@ -236,7 +303,7 @@ class _TimelineState extends State<Timeline> {
                     top: 0,
                     width: 2,
                     height: h,
-                    child: IgnorePointer(child: Container(color: Colors.white)),
+                    child: IgnorePointer(child: Container(color: fox)),
                   ),
                 ]),
               ),
@@ -260,15 +327,19 @@ class _TimelineState extends State<Timeline> {
       ClipKind.image => p.image(c.imageId)?.name ?? '?',
       ClipKind.color => tr('Color', 'Colour'),
       ClipKind.paint => tr('Pintura', 'Painting'),
-      ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1} ${tr('encendido', 'on')}',
+      ClipKind.output => w > 70 ? '${tr('Relé', 'Relay')} ${c.fx + 1}' : 'R${c.fx + 1}',
       ClipKind.design => designLabel(c),
     };
     final colors = clipColors(c);
+    final out = p.tracks[c.track].outputs;
+    final top = out
+        ? Timeline.trackTop(p, c.track) + 3 + c.fx.clamp(0, Timeline.lanes(p) - 1) * Timeline.laneH
+        : Timeline.trackTop(p, c.track) + 5;
     return Positioned(
       left: left,
-      top: Timeline.rulerH + c.track * Timeline.rowH + 4,
+      top: top,
       width: w,
-      height: Timeline.rowH - 8,
+      height: out ? Timeline.laneH - 2 : Timeline.rowH - 10,
       child: Opacity(
         opacity: hidden ? 0.35 : 1,
         child: Stack(children: [
@@ -283,10 +354,11 @@ class _TimelineState extends State<Timeline> {
                 child: Container(
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: sel ? Colors.white : Colors.black54, width: sel ? 2 : 1),
+                    borderRadius: BorderRadius.circular(out ? 4 : 7),
+                    border: Border.all(color: sel ? fox : Colors.black26, width: sel ? 2 : 0.5),
+                    boxShadow: sel ? [BoxShadow(color: fox.withValues(alpha: 0.35), blurRadius: 6)] : null,
                     gradient: colors == null ? null : LinearGradient(colors: colors),
-                    color: colors == null ? const Color(0xFF2A2420) : null,
+                    color: colors == null ? const Color(0xFF2A2A2C) : null,
                   ),
                   child: Stack(fit: StackFit.expand, children: [
                     if (thumb != null)
@@ -305,9 +377,9 @@ class _TimelineState extends State<Timeline> {
                     // Fades as dark ramps.
                     CustomPaint(painter: _FadePainter(c.fadeInMs / 1000 * pps, c.fadeOutMs / 1000 * pps)),
                     Align(
-                      alignment: Alignment.topLeft,
+                      alignment: out ? Alignment.centerLeft : Alignment.topLeft,
                       child: Container(
-                        margin: const EdgeInsets.all(3),
+                        margin: EdgeInsets.all(out ? 1 : 3),
                         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
                         decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
                         child: Text(label,
@@ -363,12 +435,13 @@ class _TimelineState extends State<Timeline> {
 
 class _RulerPainter extends CustomPainter {
   final double pps;
-  final Color color;
-  _RulerPainter(this.pps, this.color);
+  final Color color, bg, line;
+  _RulerPainter(this.pps, this.color, this.bg, this.line);
 
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF110E0C));
+    canvas.drawRect(Offset.zero & size, Paint()..color = bg);
+    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = line);
     final tick = Paint()..color = color.withValues(alpha: 0.5);
     // Label every 1, 2, 5 or 10 s depending on the zoom.
     final step = pps >= 60 ? 1 : pps >= 30 ? 2 : pps >= 12 ? 5 : 10;
@@ -387,7 +460,26 @@ class _RulerPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_RulerPainter old) => old.pps != pps;
+  bool shouldRepaint(_RulerPainter old) => old.pps != pps || old.bg != bg;
+}
+
+/// Thin lines and names of the relay lanes.
+class _LanePainter extends CustomPainter {
+  final int lanes;
+  final Color line, text;
+  _LanePainter(this.lanes, this.line, this.text);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = Paint()..color = line.withValues(alpha: 0.6);
+    for (var k = 1; k < lanes; k++) {
+      final y = 3 + k * Timeline.laneH - 1;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), p);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_LanePainter old) => old.lanes != lanes || old.line != line;
 }
 
 class _FadePainter extends CustomPainter {

@@ -237,13 +237,17 @@ static bool loadStudio() {
   player.imageCount = images;
   player.length = length;
   player.column = studioColumn;
+  player.showChanged();
   sLoaded = true;
   return true;
 }
 
 static uint16_t runStudio() {
   if (forceRebuild || SEGENV.call == 0 || (SEGENV.call % 600) == 0) {
-    if (forceRebuild || currentSignature() != signature) rebuild();
+    if (forceRebuild || currentSignature() != signature) {
+      rebuild();
+      player.freeRanks();  // ranks and LED groups are made again for the new map
+    }
   }
   SEGMENT.fill(BLACK);
   if (!layout.n || !cellOf) return FRAMETIME;

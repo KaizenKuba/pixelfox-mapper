@@ -177,9 +177,13 @@ class ClipPanel extends StatelessWidget {
         const SizedBox(height: 8),
         Text(
             tr('El relé está ENCENDIDO mientras dura este bloque y APAGADO fuera de él. '
+                    'Va en su propia pista, así que puede encenderse en cualquier momento, '
+                    'también en medio de un efecto (humo, neblina, luces...). '
                     'El pin GPIO de cada relé se elige en WLED: Config > Usermods > PixelFox > relayPins. '
                     'Usa un módulo de relé con optoacoplador, nunca un motor directo al pin.',
                 'The relay is ON while this block lasts and OFF outside it. '
+                    'It sits on its own track, so it can switch at any moment, '
+                    'also in the middle of an effect (smoke, fog, lights...). '
                     'Pick the GPIO pin of each relay in WLED: Config > Usermods > PixelFox > relayPins. '
                     'Use a relay module with an optocoupler, never a motor straight on the pin.'),
             style: t.bodySmall),
@@ -198,7 +202,9 @@ class ClipPanel extends StatelessWidget {
 
     return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
       Text(title, style: t.titleMedium),
-      Text('${tr('Pista', 'Track')}: ${project.tracks[c.track].name} · ${zoneLabel(project.tracks[c.track].zone)}',
+      Text(
+          '${tr('Pista', 'Track')}: ${project.tracks[c.track].name} · '
+          '${project.group(project.tracks[c.track].group)?.name ?? zoneLabel(project.tracks[c.track].zone)}',
           style: t.bodySmall),
       const SizedBox(height: 8),
       slider(tr('Inicio', 'Start'), c.startMs ~/ 100, 6000, (v) => c.startMs = v * 100,
@@ -258,10 +264,10 @@ class ClipPanel extends StatelessWidget {
         Text(
             tr('Pinta con el ratón directo sobre el letrero (arriba). Herramientas: barra sobre el letrero. '
                     'Los LEDs sin pintar dejan ver las pistas de abajo. '
-                    'Solo se ven los LEDs de la zona de esta pista (Todo / Logo / Texto).',
+                    'Solo se ven los LEDs de la zona o el grupo de esta pista.',
                 'Paint with the mouse right on the sign (above). Tools: bar over the sign. '
                     'LEDs not painted show the tracks below. '
-                    'Only the LEDs of this track\'s zone show (Whole / Logo / Text).'),
+                    'Only the LEDs of this track\'s zone or group show.'),
             style: t.bodySmall),
         const SizedBox(height: 4),
         Text(

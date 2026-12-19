@@ -37,6 +37,10 @@ class SimulatedSign {
 
   final int seed;
 
+  /// Part of the sign the camera frames (sign units); null = all of it.
+  /// LEDs outside fall off the photo, like a close-up of one letter.
+  final math.Rectangle<double>? view;
+
   late final List<List<math.Point<double>>> _spots = _place();
 
   SimulatedSign(
@@ -53,6 +57,7 @@ class SimulatedSign {
     this.dead = const {},
     this.reflection = false,
     this.seed = 1,
+    this.view,
   });
 
   /// Where each LED lands on the photo (centre of its spots).
@@ -72,6 +77,13 @@ class SimulatedSign {
       minY = math.min(minY, p.y);
       maxX = math.max(maxX, p.x);
       maxY = math.max(maxY, p.y);
+    }
+    final v = view;
+    if (v != null) {
+      minX = v.left;
+      minY = v.top;
+      maxX = v.right;
+      maxY = v.bottom;
     }
     final margin = 0.08;
     final sx = imageWidth * (1 - 2 * margin) / math.max(1e-9, maxX - minX);

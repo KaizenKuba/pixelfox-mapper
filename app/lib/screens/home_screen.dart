@@ -10,9 +10,11 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../scan/rig.dart';
 import '../strings.dart';
+import '../studio/studio_common.dart' show tr;
 import '../studio/studio_screen.dart';
 import '../wled/wled_client.dart';
 import 'effects_screen.dart';
+import 'parts_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'timeline_screen.dart';
@@ -61,7 +63,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     }
   }
 
-  Future<void> _scanCamera() async {
+  Future<void> _scanCamera({bool parts = false}) async {
     final cams = await availableCameras();
     final back = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cams.first);
@@ -74,25 +76,23 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     // usually 90 degrees); turn it so the map is not sideways.
     final turns = defaultTargetPlatform == TargetPlatform.android ? (back.sensorOrientation ~/ 90) % 4 : 0;
     if (!mounted) return;
+    final rig = CameraRig(cam, _wled!, quarterTurns: turns);
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ScanScreen(
-        ledCount: _leds,
-        rig: CameraRig(cam, _wled!, quarterTurns: turns),
-        camera: cam,
-        wled: _wled,
-      ),
+      builder: (_) => parts
+          ? PartsScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled)
+          : ScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled),
     ));
     await cam.dispose();
   }
 
-  Future<void> _scanDemo() async {
+  Future<void> _scanDemo({bool parts = false}) async {
     final pts = await _demoPoints();
     if (!mounted) return;
+    final rig = SimRig.fromPoints(pts, hard: _hard);
     await Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => ScanScreen(
-        ledCount: pts.length,
-        rig: SimRig.fromPoints(pts, hard: _hard),
-      ),
+      builder: (_) => parts
+          ? PartsScanScreen(ledCount: pts.length, rig: rig)
+          : ScanScreen(ledCount: pts.length, rig: rig),
     ));
   }
 
@@ -209,6 +209,12 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             label: Text(S.of('scan')),
             onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
           ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.grid_view),
+            label: Text(tr('Escanear por partes (letrero grande)', 'Scan by parts (big sign)')),
+            onPressed: _cameraPlatform && _wled != null && _leds > 0 ? () => _scanCamera(parts: true) : null,
+          ),
           if (!_cameraPlatform) ...[
             const SizedBox(height: 10),
             FilledButton.icon(
@@ -265,6 +271,11 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             label: Text(S.of('demo')),
             onPressed: _scanDemo,
           ),
+          TextButton.icon(
+            icon: const Icon(Icons.grid_view),
+            label: Text(tr('Demo: escanear por partes', 'Demo: scan by parts')),
+            onPressed: () => _scanDemo(parts: true),
+          ),
           SwitchListTile(
             value: _hard,
             onChanged: (v) => setState(() => _hard = v),
@@ -275,6 +286,11 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             icon: const Icon(Icons.auto_awesome),
             label: Text(S.of('pfDemo')),
             onPressed: _showDemo,
+          ),
+          const SizedBox(height: 24),
+          Center(
+            child: Text('Pixel Fox · ${tr('desarrollado con', 'developed with')} DTM Innova',
+                style: t.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
           ),
         ],
       ),

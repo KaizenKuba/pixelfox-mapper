@@ -11,6 +11,7 @@ export 'src/effects.dart';
 export 'src/gray.dart';
 export 'src/gray_image.dart';
 export 'src/led_map.dart';
+export 'src/parts_scan.dart';
 export 'src/scan_plan.dart';
 export 'src/show.dart';
 export 'src/simulator.dart';

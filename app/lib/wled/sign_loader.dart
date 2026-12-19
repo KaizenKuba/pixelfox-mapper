@@ -40,3 +40,22 @@ Future<SignMap?> signFromBoard(WledClient w) async {
   } catch (_) {}
   return SignMap(leds, textFrom: textFrom, photo: photo, photoLeds: photoLeds);
 }
+
+/// LED groups stored on the board by the phone's scan by parts
+/// (/pfgroups.json: {"groups": [{"name", "leds": "0-115"}]}). Empty when
+/// there are none.
+Future<List<StudioGroup>> groupsFromBoard(WledClient w) async {
+  try {
+    final b = await w.file('/pfgroups.json');
+    if (b == null) return const [];
+    final j = jsonDecode(utf8.decode(b)) as Map<String, dynamic>;
+    final list = j['groups'] as List? ?? const [];
+    return [
+      for (var k = 0; k < list.length; k++)
+        StudioGroup('scan$k', '${list[k]['name'] ?? 'Parte ${k + 1}'}', StudioGroup.parseRanges('${list[k]['leds'] ?? ''}'),
+            color: groupColors[k % groupColors.length])
+    ];
+  } catch (_) {
+    return const [];
+  }
+}

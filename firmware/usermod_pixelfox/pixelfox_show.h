@@ -22,6 +22,9 @@
 //           u8 0, u16 0, u32 offset of the pixels in the file
 //           3 = design settings (1 column, 16 rows = the 48 bytes of
 //               pixelfox_design.h)
+//           4 = LED group: 1 column, one bit per LED (LED i = byte i >> 3,
+//               bit i & 7); the k-th mode-4 picture is group k
+//   zone (clip byte 9): 0 whole sign, 1 logo, 2 text, 3 + k = LED group k
 //   pixels: column by column, each column = height x RGB
 //   clip kinds: 0 effect, 1 picture, 2 colour, 3 painting (image = its
 //   picture, mode 2), 4 output / relay (fx = output 0..7, on during the
@@ -39,7 +42,9 @@
 namespace pixelfox {
 
 static const int SHOW_HEADER = 16, SHOW_CLIP = 32, SHOW_IMAGE = 12;
-static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 32;
+static const int SHOW_MAX_CLIPS = 400, SHOW_MAX_IMAGES = 64;
+static const int SHOW_MAX_GROUPS = 24;  // LED groups a show can use
+static const uint8_t IMAGE_GROUP = 4;   // picture mode of a group
 
 enum ClipKind : uint8_t {
   CLIP_EFFECT = 0, CLIP_IMAGE = 1, CLIP_COLOR = 2, CLIP_PAINT = 3, CLIP_OUTPUT = 4, CLIP_DESIGN = 5
@@ -80,7 +85,7 @@ enum ClipFlag : uint8_t {
 struct ShowClip {
   uint32_t start = 0, dur = 1000;  // ms
   uint8_t track = 0;               // higher tracks are drawn on top
-  uint8_t zone = 0;                // 0 = whole sign, 1 = logo, 2 = text
+  uint8_t zone = 0;                // 0 whole sign, 1 logo, 2 text, 3+k group k
   uint8_t kind = CLIP_EFFECT;
   uint8_t fx = 0;                  // PF effect number (kind effect)
   uint8_t speed = 128, amount = 128, hue = 0, size = 128;
@@ -170,13 +175,35 @@ struct ShowPlayer {
   int16_t* rankZone = nullptr;
   int zoneCount[3] = {0, 0, 0};  // all, logo, text
 
-  ~ShowPlayer() { freeRanks(); }
+  // LED groups (zone 3 + k): which LEDs (bits, only LEDs on the map), LEDs
+  // before each 32-LED word (for the rank), how many, and their bounds.
+  int groups = 0;
+  bool groupsDirty = true;
+  uint32_t* gBits[SHOW_MAX_GROUPS] = {nullptr};
+  uint16_t* gBefore[SHOW_MAX_GROUPS] = {nullptr};
+  int gCount[SHOW_MAX_GROUPS] = {0};
+  float gLeft[SHOW_MAX_GROUPS], gRight[SHOW_MAX_GROUPS], gTop[SHOW_MAX_GROUPS], gBottom[SHOW_MAX_GROUPS];
+
+  ~ShowPlayer() { freeRanks(); freeGroups(); }
 
   void freeRanks() {
     free(rankAll); free(rankZone);
     rankAll = rankZone = nullptr;
     n = 0;
+    groupsDirty = true;
   }
+
+  void freeGroups() {
+    for (int g = 0; g < SHOW_MAX_GROUPS; g++) {
+      free(gBits[g]); free(gBefore[g]);
+      gBits[g] = nullptr; gBefore[g] = nullptr;
+      gCount[g] = 0;
+    }
+    groups = 0;
+  }
+
+  // Call after loading a new show (the groups come with it).
+  void showChanged() { groupsDirty = true; }
 
   void prepareLayout(const Layout& L) {
     freeRanks();
@@ -192,13 +219,87 @@ struct ShowPlayer {
       int z = L.zone[i] ? 2 : 1;
       rankZone[i] = zoneCount[z]++;
     }
+    groupsDirty = true;
   }
 
-  static bool inZone(const Layout& L, int i, uint8_t zone) {
+  // Reads the show's group pictures for this layout.
+  void prepareGroups(const Layout& L) {
+    freeGroups();
+    groupsDirty = false;
+    if (!L.n || !column) return;
+    int words = (L.n + 31) / 32;
+    for (int im = 0; im < imageCount && groups < SHOW_MAX_GROUPS; im++) {
+      const ShowImage& m = images[im];
+      if (m.mode != IMAGE_GROUP) continue;
+      int g = groups++;
+      gBits[g] = (uint32_t*)calloc(words, sizeof(uint32_t));
+      gBefore[g] = (uint16_t*)calloc(words, sizeof(uint16_t));
+      gLeft[g] = gTop[g] = 0;
+      gRight[g] = 1;
+      gBottom[g] = L.aspect;
+      const uint8_t* px = m.w ? column(ctx, im, 0) : nullptr;
+      if (!gBits[g] || !gBefore[g] || !px) continue;
+      int bytes = m.h * 3;
+      float l = 1e9f, r = -1e9f, t = 1e9f, b = -1e9f;
+      for (int i = 0; i < L.n && (i >> 3) < bytes; i++) {
+        if (!((px[i >> 3] >> (i & 7)) & 1) || !L.has(i)) continue;
+        gBits[g][i >> 5] |= 1u << (i & 31);
+        gCount[g]++;
+        l = fminf(l, L.bx[i]); r = fmaxf(r, L.bx[i]);
+        t = fminf(t, L.by[i]); b = fmaxf(b, L.by[i]);
+      }
+      uint16_t before = 0;
+      for (int w = 0; w < words; w++) {
+        gBefore[g][w] = before;
+        before += __builtin_popcount(gBits[g][w]);
+      }
+      if (gCount[g]) {
+        // A little margin, so a single row or column of LEDs still has a size.
+        float pad = 0.02f;
+        gLeft[g] = l - pad; gRight[g] = r + pad; gTop[g] = t - pad; gBottom[g] = b + pad;
+      }
+    }
+  }
+
+  bool inZone(const Layout& L, int i, uint8_t zone) const {
     if (!L.has(i)) return false;
     if (zone == 1) return L.zone[i] == 0;
     if (zone == 2) return L.zone[i] == 1;
+    if (zone >= 3) {
+      int g = zone - 3;
+      return g < groups && gBits[g] && ((gBits[g][i >> 5] >> (i & 31)) & 1);
+    }
     return true;
+  }
+
+  // LEDs of a zone on the map.
+  int countOf(uint8_t zone) const {
+    if (zone < 3) return zoneCount[zone];
+    int g = zone - 3;
+    return g < groups ? gCount[g] : 0;
+  }
+
+  // Number of LED i inside its zone (strip order).
+  int rankOf(int i, uint8_t zone) const {
+    if (zone == 0) return rankAll[i];
+    if (zone < 3) return rankZone[i];
+    int g = zone - 3;
+    if (g >= groups || !gBits[g]) return 0;
+    uint32_t below = gBits[g][i >> 5] & ((1u << (i & 31)) - 1);
+    return gBefore[g][i >> 5] + __builtin_popcount(below);
+  }
+
+  // Bounds of a zone (in the layout's base coordinates).
+  void bounds(const Layout& L, uint8_t zone, float& left, float& right, float& top, float& bottom) const {
+    if (zone == 0) { left = 0; right = 1; top = 0; bottom = L.aspect; return; }
+    if (zone < 3) {
+      int zi = zone == 2 ? 1 : 0;
+      left = L.zoneLeft[zi]; right = L.zoneRight[zi]; top = L.zoneTop[zi]; bottom = L.zoneBottom[zi];
+      return;
+    }
+    int g = zone - 3;
+    if (g >= groups) { left = 0; right = 1; top = 0; bottom = L.aspect; return; }
+    left = gLeft[g]; right = gRight[g]; top = gTop[g]; bottom = gBottom[g];
   }
 
   static Rgb tint(const Rgb& c, const ShowClip& k) {
@@ -213,14 +314,13 @@ struct ShowPlayer {
 
   // Where LED i sits along the clip's direction, 0..1 (before the shift).
   float place(const Layout& L, int i, const ShowClip& k, uint8_t dir) const {
-    int zi = k.zone == 2 ? 1 : 0;
-    float left = k.zone ? L.zoneLeft[zi] : 0, right = k.zone ? L.zoneRight[zi] : 1;
-    float top = k.zone ? L.zoneTop[zi] : 0, bottom = k.zone ? L.zoneBottom[zi] : L.aspect;
+    float left, right, top, bottom;
+    bounds(L, k.zone, left, right, top, bottom);
     float wid = fmaxf(right - left, 1e-3f), hgt = fmaxf(bottom - top, 1e-3f);
     switch (dir) {
       case DIR_SEQUENTIAL: {
-        int r = k.zone ? rankZone[i] : rankAll[i];
-        int count = zoneCount[k.zone];
+        int r = rankOf(i, k.zone);
+        int count = countOf(k.zone);
         return count > 1 ? (float)r / count : 0;
       }
       case DIR_Y: return clamp01((L.by[i] - top) / hgt);
@@ -245,9 +345,8 @@ struct ShowPlayer {
   float placeFull(const Layout& L, int i, const ShowClip& k, uint8_t dir) const {
     float u;
     if ((dir == DIR_X || dir == DIR_Y) && k.amount != 128) {
-      int zi = k.zone == 2 ? 1 : 0;
-      float left = k.zone ? L.zoneLeft[zi] : 0, right = k.zone ? L.zoneRight[zi] : 1;
-      float top = k.zone ? L.zoneTop[zi] : 0, bottom = k.zone ? L.zoneBottom[zi] : L.aspect;
+      float left, right, top, bottom;
+      bounds(L, k.zone, left, right, top, bottom);
       float a = (k.amount - 128) / 256.0f * 6.2831853f + (dir == DIR_Y ? 1.5707963f : 0);
       float ca = cosf(a), sa = sinf(a);
       float cx = (left + right) / 2, cy = (top + bottom) / 2;
@@ -314,6 +413,7 @@ struct ShowPlayer {
   // Renders time tMs (already inside 0..length) into out[n] (0..1 colours).
   void render(Layout& L, uint32_t tMs, const Audio& audio, Rgb* out) {
     if (n != L.n) prepareLayout(L);
+    if (groupsDirty) prepareGroups(L);
     for (int i = 0; i < L.n; i++) out[i] = {0, 0, 0};
     outputs = 0;
     for (int c = 0; c < clipCount; c++) {
@@ -420,7 +520,7 @@ struct ShowPlayer {
           if (col >= m.w) col = m.w - 1;
           const uint8_t* px = column(ctx, k.image, col);
           if (!px) continue;
-          int count = zoneCount[k.zone];
+          int count = countOf(k.zone);
           if (!count) continue;
           uint8_t dir = k.dir == DIR_AUTO ? (uint8_t)DIR_SEQUENTIAL : k.dir;
           float sh = shift(k, local);
@@ -429,7 +529,7 @@ struct ShowPlayer {
             int row;
             bool plain = sh == 0 && k.size == 128 && !(k.flags & CF_MIRROR) && k.amount == 128;
             if (dir == DIR_SEQUENTIAL && plain) {
-              int r = k.zone ? rankZone[i] : rankAll[i];
+              int r = rankOf(i, k.zone);
               row = (int)((long)r * m.h / count);
             } else {
               // The picture's rows are laid along the direction (shifted).
@@ -448,9 +548,8 @@ struct ShowPlayer {
         } else {
           // Picture over the sign: its height fills the zone, and a wide
           // picture scrolls through it during the clip.
-          int z = k.zone == 2 ? 1 : 0;
-          float top = k.zone ? L.zoneTop[z] : 0, bottom = k.zone ? L.zoneBottom[z] : L.aspect;
-          float left = k.zone ? L.zoneLeft[z] : 0, right = k.zone ? L.zoneRight[z] : 1;
+          float left, right, top, bottom;
+          bounds(L, k.zone, left, right, top, bottom);
           float hgt = fmaxf(bottom - top, 1e-3f), wid = fmaxf(right - left, 1e-3f);
           float visible = m.h * wid / hgt;  // picture columns that fit
           float off = fmaxf(0.0f, m.w - visible) * prog;

@@ -243,6 +243,73 @@ void main() {
     expect(e.render(4000), withRelay);
   });
 
+  test('LED groups: a track lights only its group, pictures use the group\'s LEDs', () {
+    final z = e.zones();
+    final on = [for (var i = 0; i < leds.length; i++) if (z[i] != 255) i];
+    // Two groups: a few LEDs of the logo, and every 3rd LED of the text.
+    final g1 = StudioGroup('ears', 'Orejas', on.take(40).toList());
+    final g2 = StudioGroup('t3', 'Texto 1/3', [for (final i in on) if (z[i] == 1 && i % 3 == 0) i]);
+    final p = StudioProject(groups: [g1, g2], map: SignMap(leds, textFrom: textFrom));
+    p.tracks
+      ..clear()
+      ..addAll([
+        StudioTrack('Orejas', Zone.all, group: 'ears'),
+        StudioTrack('Texto', Zone.all, group: 't3'),
+        StudioTrack('Todo', Zone.all),
+      ]);
+    p.clips.add(StudioClip(id: 'a', track: 0, startMs: 0, durMs: 4000, kind: ClipKind.color, colorA: 0xFFFF0000));
+    p.clips.add(StudioClip(id: 'b', track: 1, startMs: 0, durMs: 4000, kind: ClipKind.color, colorA: 0xFF00FF00));
+    expect(p.zoneCode(p.tracks[0]), 3);
+    expect(p.zoneCode(p.tracks[1]), 4);
+    expect(e.loadShow(p.encode(zoneLeds: e.zoneCounts())), 4000);
+    final rgb = e.render(1000);
+    for (final i in on) {
+      final want = g1.leds.contains(i)
+          ? 0xFF0000
+          : g2.leds.contains(i)
+              ? 0x00FF00
+              : 0;
+      expect(at(rgb, i), want, reason: 'LED $i');
+    }
+    // Sequential gradient over a group runs along that group only: its
+    // first LED gets colour A, its last colour B.
+    final grad = StudioProject(groups: [g1], map: SignMap(leds, textFrom: textFrom),
+        tracks: [StudioTrack('g', Zone.all, group: 'ears')]);
+    grad.clips.add(StudioClip(id: 'g', track: 0, startMs: 0, durMs: 4000, kind: ClipKind.color,
+        tint: true, direction: ClipDirection.sequential, colorA: 0xFFFF0000, colorB: 0xFF0000FF));
+    e.loadShow(grad.encode(zoneLeds: e.zoneCounts()));
+    final g = e.render(1000);
+    expect(g[g1.leds.first * 3], greaterThan(240));
+    expect(g[g1.leds.last * 3 + 2], greaterThan(220));
+    expect(at(g, on[60]), 0, reason: 'outside the group stays dark');
+    // Project file keeps the groups and the track's group.
+    final back = StudioProject.fromJsonText(p.toJsonText());
+    expect(back.groups.map((g) => g.leds.length), [40, g2.leds.length]);
+    expect(back.tracks[1].group, 't3');
+  });
+
+  test('LED numbers as text: ranges both ways', () {
+    expect(StudioGroup.parseRanges('0-3, 7;9 12-10 x 5-'), [0, 1, 2, 3, 7, 9, 10, 11, 12]);
+    expect(StudioGroup.rangesText([5, 1, 2, 3, 9]), '1-3, 5, 9');
+    expect(StudioGroup.parseRanges('0-1000', max: 10).length, 10);
+  });
+
+  test('relays on their own track play over the light tracks', () {
+    final p = StudioProject();
+    final t = p.outputTrack();
+    expect(p.tracks[t].outputs, isTrue);
+    expect(p.outputTrack(), t, reason: 'made only once');
+    p.clips.add(StudioClip(id: 'f', track: 2, startMs: 0, durMs: 8000, fx: 2, name: 'PF Fire'));
+    p.clips.add(StudioClip(id: 'o', track: t, startMs: 3100, durMs: 400, kind: ClipKind.output, fx: 2));
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    e.render(3000);
+    expect(e.outputs, 0);
+    e.render(3200);
+    expect(e.outputs, 4, reason: 'smoke pulse in the middle of the fire clip');
+    e.render(3600);
+    expect(e.outputs, 0);
+  });
+
   test('hidden tracks are not sent', () {
     final p = StudioProject();
     p.clips.add(StudioClip(id: 'a', track: 1, startMs: 0, durMs: 2000, kind: ClipKind.color));

@@ -33,11 +33,24 @@ class ScanFrame {
 /// Photo order: dark, full, then for each bit the pattern and its inverse.
 /// 600 LEDs -> 10 bits -> 22 photos. 4000 LEDs -> 12 bits -> 26 photos.
 class ScanPlan {
+  /// LEDs this scan reads (codes 0..ledCount-1).
   final int ledCount;
   final int bits;
   final List<ScanFrame> frames;
 
-  ScanPlan._(this.ledCount, this.bits, this.frames);
+  /// Scan of one part of a big sign: code k is strip LED [first] + k, the
+  /// rest of the strip ([stripLength] LEDs in all) stays dark.
+  final int first;
+  final int stripLength;
+
+  ScanPlan._(this.ledCount, this.bits, this.frames, [this.first = 0, int? stripLength])
+      : stripLength = stripLength ?? ledCount;
+
+  /// Only LEDs [first]..[first]+[count]-1 of a strip of [stripLength].
+  factory ScanPlan.part(int stripLength, int first, int count) {
+    final p = ScanPlan(count);
+    return ScanPlan._(p.ledCount, p.bits, p.frames, first, stripLength);
+  }
 
   factory ScanPlan(int ledCount) {
     final bits = bitsFor(ledCount);
@@ -66,17 +79,20 @@ class ScanPlan {
     }
   }
 
-  /// On/off mask for every LED in [frame].
-  List<bool> mask(ScanFrame frame) =>
-      List<bool>.generate(ledCount, (i) => isOn(frame, i), growable: false);
+  /// On/off mask for every LED of the strip in [frame].
+  List<bool> mask(ScanFrame frame) => List<bool>.generate(stripLength, (i) {
+        final k = i - first;
+        return k >= 0 && k < ledCount && isOn(frame, k);
+      }, growable: false);
 
   /// RGB bytes (3 per LED) to send to the sign for [frame].
   /// Scan colour is white by default; keep it dim enough that LEDs don't
   /// bloom into each other on camera.
   Uint8List rgb(ScanFrame frame, {int r = 160, int g = 160, int b = 160}) {
-    final out = Uint8List(ledCount * 3);
-    for (var i = 0; i < ledCount; i++) {
-      if (isOn(frame, i)) {
+    final out = Uint8List(stripLength * 3);
+    for (var k = 0; k < ledCount; k++) {
+      final i = first + k;
+      if (i < stripLength && isOn(frame, k)) {
         out[i * 3] = r;
         out[i * 3 + 1] = g;
         out[i * 3 + 2] = b;
