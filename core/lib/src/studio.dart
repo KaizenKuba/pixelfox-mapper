@@ -362,16 +362,99 @@ class StudioTrack {
   Zone zone;
   bool visible;
 
-  StudioTrack(this.name, this.zone, {this.visible = true});
+  /// LED group of this track (id of a [StudioGroup]); wins over [zone].
+  String? group;
 
-  Map<String, dynamic> toJson() => {'name': name, 'zone': zone.name, 'visible': visible};
+  /// Track of outputs (relays): its blocks switch relays at any moment of
+  /// the show, on top of whatever the light tracks play. One lane per relay.
+  bool outputs;
+
+  StudioTrack(this.name, this.zone, {this.visible = true, this.group, this.outputs = false});
+
+  Map<String, dynamic> toJson() => {
+        'name': name,
+        'zone': zone.name,
+        'visible': visible,
+        'group': ?group,
+        if (outputs) 'outputs': true,
+      };
 
   factory StudioTrack.fromJson(Map<String, dynamic> j) => StudioTrack(
         '${j['name'] ?? ''}',
         Zone.values.firstWhere((z) => z.name == j['zone'], orElse: () => Zone.all),
         visible: j['visible'] != false,
+        group: j['group'] as String?,
+        outputs: j['outputs'] == true,
       );
 }
+
+/// A group of LEDs (a letter, the eyes, the ears...) that a track can
+/// light on its own. Made by clicking parts on the sign photo, by drawing
+/// a lasso, by typing LED numbers, or by the phone's scan by parts.
+class StudioGroup {
+  String id;
+  String name;
+
+  /// LED numbers (strip order), sorted, no repeats.
+  List<int> leds;
+
+  /// ARGB colour to tell the groups apart on the screen.
+  int color;
+
+  StudioGroup(this.id, this.name, List<int> leds, {this.color = 0xFF0A84FF})
+      : leds = (leds.toSet().toList()..sort());
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name, 'leds': rangesText(leds), 'color': color};
+
+  factory StudioGroup.fromJson(Map<String, dynamic> j) => StudioGroup(
+        '${j['id'] ?? 'g${DateTime.now().microsecondsSinceEpoch}'}',
+        '${j['name'] ?? ''}',
+        j['leds'] is List ? [for (final v in j['leds'] as List) (v as num).toInt()] : parseRanges('${j['leds'] ?? ''}'),
+        color: (j['color'] as num?)?.toInt() ?? 0xFF0A84FF,
+      );
+
+  /// "0-115, 200, 230-240" for the LED numbers.
+  static String rangesText(List<int> leds) {
+    final s = (leds.toSet().toList()..sort());
+    final out = <String>[];
+    for (var i = 0; i < s.length;) {
+      var j = i;
+      while (j + 1 < s.length && s[j + 1] == s[j] + 1) {
+        j++;
+      }
+      out.add(j == i ? '${s[i]}' : '${s[i]}-${s[j]}');
+      i = j + 1;
+    }
+    return out.join(', ');
+  }
+
+  /// Reads "0-115, 200 230-240" (commas, spaces or semicolons). Wrong
+  /// pieces are skipped; a range may be written backwards.
+  static List<int> parseRanges(String text, {int? max}) {
+    final out = <int>{};
+    for (final piece in text.split(RegExp(r'[,;\s]+'))) {
+      final m = RegExp(r'^(\d+)(?:-(\d+))?$').firstMatch(piece.trim());
+      if (m == null) continue;
+      var a = int.parse(m.group(1)!), b = int.parse(m.group(2) ?? m.group(1)!);
+      if (a > b) (a, b) = (b, a);
+      if (max != null) b = math.min(b, max - 1);
+      if (b - a > 20000) continue;
+      for (var i = a; i <= b; i++) {
+        out.add(i);
+      }
+    }
+    return out.toList()..sort();
+  }
+}
+
+/// Colours given to new groups, one after another.
+const List<int> groupColors = [
+  0xFF0A84FF, 0xFFFF9F0A, 0xFF30D158, 0xFFFF375F, 0xFFBF5AF2, 0xFF64D2FF,
+  0xFFFFD60A, 0xFFFF6482, 0xFF5E5CE6, 0xFFAC8E68,
+];
+
+/// Most groups a show can use on the board.
+const int studioMaxGroups = 24;
 
 /// A picture made in any design program (PNG, BMP, JPG, GIF).
 class StudioImage {
@@ -463,27 +546,67 @@ class StudioProject {
   final List<StudioTrack> tracks;
   final List<StudioClip> clips;
   final List<StudioImage> images;
+  final List<StudioGroup> groups;
   SignMap? map;
 
   /// Extra time after the last clip before the show starts again.
   int tailMs;
+
+  /// Beats per minute of the show's music (for "snap to the beat").
+  int bpm;
 
   StudioProject({
     this.name = 'Show',
     List<StudioTrack>? tracks,
     List<StudioClip>? clips,
     List<StudioImage>? images,
+    List<StudioGroup>? groups,
     this.map,
     this.tailMs = 0,
+    this.bpm = 120,
   })  : tracks = tracks ?? defaultTracks(),
         clips = clips ?? [],
-        images = images ?? [];
+        images = images ?? [],
+        groups = groups ?? [];
+
+  StudioGroup? group(String? id) {
+    for (final g in groups) {
+      if (g.id == id) return g;
+    }
+    return null;
+  }
+
+  /// Zone byte of a track on the board: 0 whole sign, 1 logo, 2 text,
+  /// 3 + k = group k (in the order of [groups]).
+  int zoneCode(StudioTrack t) {
+    if (t.group != null) {
+      final k = groups.indexWhere((g) => g.id == t.group);
+      if (k >= 0 && k < studioMaxGroups) return 3 + k;
+    }
+    return t.zone.index;
+  }
+
+  /// LEDs of a group that are on the map.
+  int groupCount(StudioGroup g) {
+    final m = map;
+    if (m == null) return g.leds.length;
+    return g.leds.where((i) => i >= 0 && i < m.length && m.leds[i] != null).length;
+  }
+
+  /// The track for relays (made when missing, at the bottom).
+  int outputTrack() {
+    final t = tracks.indexWhere((t) => t.outputs);
+    if (t >= 0) return t;
+    tracks.add(StudioTrack('Relés', Zone.all, outputs: true));
+    return tracks.length - 1;
+  }
 
   /// Top track is drawn on top: text, logo, then the whole sign.
   static List<StudioTrack> defaultTracks() => [
         StudioTrack('Texto', Zone.text),
         StudioTrack('Logo', Zone.logo),
         StudioTrack('Todo el letrero', Zone.all),
+        StudioTrack('Relés', Zone.all, outputs: true),
       ];
 
   int get lengthMs => clips.fold(0, (m, c) => math.max(m, c.endMs)) + tailMs;
@@ -500,9 +623,11 @@ class StudioProject {
         'version': 1,
         'name': name,
         'tail': tailMs,
+        if (bpm != 120) 'bpm': bpm,
         'tracks': [for (final t in tracks) t.toJson()],
         'clips': [for (final c in clips) c.toJson()],
         'images': [for (final i in images) i.toJson()],
+        if (groups.isNotEmpty) 'groups': [for (final g in groups) g.toJson()],
         if (map != null) 'map': map!.toJson(),
       };
 
@@ -513,12 +638,14 @@ class StudioProject {
     return StudioProject(
       name: '${j['name'] ?? 'Show'}',
       tailMs: (j['tail'] as num?)?.toInt() ?? 0,
+      bpm: ((j['bpm'] as num?)?.toInt() ?? 120).clamp(30, 300),
       tracks: [for (final t in j['tracks'] as List? ?? const []) StudioTrack.fromJson(t as Map<String, dynamic>)],
       clips: [for (final c in j['clips'] as List? ?? const []) StudioClip.fromJson(c as Map<String, dynamic>)],
       images: [
         for (final i in j['images'] as List? ?? const [])
           ?StudioImage.fromJson(i as Map<String, dynamic>)
       ],
+      groups: [for (final g in j['groups'] as List? ?? const []) StudioGroup.fromJson(g as Map<String, dynamic>)],
       map: j['map'] == null ? null : SignMap.fromJson(j['map'] as Map<String, dynamic>),
     );
   }
@@ -551,14 +678,41 @@ class StudioProject {
     // One picture in the file per (picture, mode, zone).
     final keys = <String, int>{};
     final pics = <(Uint8List Function(), int, int, int)>[]; // pixels, mode, w, h
-    int pictureFor(StudioClip c, Zone zone) {
+
+    // LED groups first (mode 4: one bit per LED, LED i = byte i >> 3, bit
+    // i & 7), in the order of [groups]: group k = the k-th mode-4 picture.
+    final used = <int>{
+      for (final c in out)
+        if (zoneCode(tracks[c.track]) >= 3) zoneCode(tracks[c.track]) - 3
+    };
+    final lastUsed = used.isEmpty ? -1 : used.reduce(math.max);
+    for (var k = 0; k <= lastUsed; k++) {
+      final g = groups[k];
+      final bits = math.max(map?.length ?? 0, g.leds.isEmpty ? 0 : g.leds.last + 1);
+      final h = math.max(1, (bits + 23) ~/ 24);
+      pics.add((
+        () {
+          final b = Uint8List(h * 3);
+          for (final i in g.leds) {
+            if (i >= 0 && i < bits) b[i >> 3] |= 1 << (i & 7);
+          }
+          return b;
+        },
+        4,
+        1,
+        h
+      ));
+    }
+    int zoneCount(int code) => code >= 3 ? groupCount(groups[code - 3]) : zoneLeds[code];
+
+    int pictureFor(StudioClip c, int zone) {
       final im = image(c.imageId)!;
       final mode = c.overSign ? 1 : 0;
-      final key = '${im.id}/$mode/${mode == 0 ? zone.index : 0}';
+      final key = '${im.id}/$mode/${mode == 0 ? zone : 0}';
       return keys.putIfAbsent(key, () {
         int w, h;
         if (mode == 0) {
-          h = math.max(1, math.min(maxRows, zoneLeds[zone.index]));
+          h = math.max(1, math.min(maxRows, zoneCount(zone)));
           w = math.max(1, math.min(maxColumns, im.width));
         } else {
           // Kept in the ESP32's RAM: at most 32 rows and 128 columns.
@@ -604,12 +758,12 @@ class StudioProject {
     final b = BytesBuilder();
     final clipBytes = <Uint8List>[];
     for (final c in out) {
-      final zone = tracks[c.track].zone;
+      final zone = zoneCode(tracks[c.track]);
       final d = ByteData(32);
       d.setUint32(0, c.startMs, Endian.little);
       d.setUint32(4, c.durMs, Endian.little);
       d.setUint8(8, (n - 1 - c.track).clamp(0, 255));
-      d.setUint8(9, zone.index);
+      d.setUint8(9, zone);
       d.setUint8(10, c.kind.index);
       d.setUint8(11, c.fx.clamp(0, 255));
       d.setUint8(12, c.speed.clamp(0, 255));

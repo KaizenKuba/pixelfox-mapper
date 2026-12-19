@@ -16,7 +16,11 @@ class ResultScreen extends StatefulWidget {
   final GrayImage fullPhoto;
   final WledClient? wled;
 
-  const ResultScreen({super.key, required this.result, required this.fullPhoto, this.wled});
+  /// Parts of a scan by parts: stored on the board as LED groups
+  /// (/pfgroups.json) for the PC studio.
+  final List<ScanPart>? parts;
+
+  const ResultScreen({super.key, required this.result, required this.fullPhoto, this.wled, this.parts});
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -58,6 +62,16 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
         await widget.wled!.uploadFile(Uint8List.fromList(utf8.encode(spots)), '/pfphoto.json');
       } catch (_) {
         // The studio still works without the photo.
+      }
+      final parts = widget.parts;
+      if (parts != null && parts.isNotEmpty) {
+        try {
+          final groups = [
+            for (final p in parts) {'name': p.name, 'leds': '${p.first}-${p.last}'}
+          ];
+          await widget.wled!
+              .uploadFile(Uint8List.fromList(utf8.encode(jsonEncode({'groups': groups}))), '/pfgroups.json');
+        } catch (_) {}
       }
       await widget.wled!.reboot();
       msg.showSnackBar(SnackBar(content: Text(S.of('sent'))));

@@ -74,6 +74,7 @@ PF_API int pf_show_load(const uint8_t* data, int len) {
   g_player.length = length;
   g_player.column = columnOf;
   g_player.ctx = nullptr;
+  g_player.showChanged();
   return (int)length;
 }
 

@@ -11,6 +11,10 @@ import '../wled/wled_client.dart';
 abstract class ScanRig {
   Future<void> prepare();
   Future<GrayImage> shoot(ScanPlan plan, ScanFrame frame, int shot);
+
+  /// Shows any LED pattern ([rgb] for the sign, [on] for the simulator)
+  /// and takes its photo (overview photos of the scan by parts).
+  Future<GrayImage> shootPattern(Uint8List rgb, List<bool> on, int shot);
   Future<void> finish();
 }
 
@@ -56,8 +60,12 @@ class CameraRig implements ScanRig {
   }
 
   @override
-  Future<GrayImage> shoot(ScanPlan plan, ScanFrame frame, int shot) async {
-    await wled.show(plan.rgb(frame));
+  Future<GrayImage> shoot(ScanPlan plan, ScanFrame frame, int shot) =>
+      shootPattern(plan.rgb(frame), const [], shot);
+
+  @override
+  Future<GrayImage> shootPattern(Uint8List rgb, List<bool> on, int shot) async {
+    await wled.show(rgb);
     await Future<void>.delayed(settle);
     // Take a frame that started after the LEDs changed.
     final after = _frameNo + 2;
@@ -127,6 +135,12 @@ class SimRig implements ScanRig {
   Future<GrayImage> shoot(ScanPlan plan, ScanFrame frame, int shot) async {
     await Future<void>.delayed(delay);
     return sign.photo(plan.mask(frame), shot: shot);
+  }
+
+  @override
+  Future<GrayImage> shootPattern(Uint8List rgb, List<bool> on, int shot) async {
+    await Future<void>.delayed(delay);
+    return sign.photo(on, shot: shot);
   }
 
   @override
