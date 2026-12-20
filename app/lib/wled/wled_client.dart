@@ -39,6 +39,7 @@ class WledClient {
   final String host;
   final UdpSender _udp = UdpSender();
   Timer? _keepAlive;
+  int _liveGen = 0;
   int _seq = 1;
 
   WledClient(this.host);
@@ -57,7 +58,11 @@ class WledClient {
   /// its own effect when live data stops for ~2.5 s.
   Future<void> show(Uint8List rgb) async {
     _keepAlive?.cancel();
+    _keepAlive = null;
+    final gen = ++_liveGen;
     await _push(rgb);
+    // A newer show() or a release() came while this frame was sent.
+    if (gen != _liveGen) return;
     _keepAlive = Timer.periodic(const Duration(milliseconds: 900), (_) => _push(rgb));
   }
 
@@ -69,6 +74,7 @@ class WledClient {
   /// Sends one frame of an animation (no keep-alive: the next frame
   /// follows within a few ms).
   Future<void> stream(Uint8List rgb) {
+    _liveGen++;
     _keepAlive?.cancel();
     _keepAlive = null;
     return _push(rgb);
@@ -122,6 +128,7 @@ class WledClient {
 
   /// Stops live mode; WLED goes back to its normal effect.
   void release() {
+    _liveGen++;
     _keepAlive?.cancel();
     _keepAlive = null;
   }
@@ -148,6 +155,34 @@ class WledClient {
   Future<Uint8List?> file(String path) async {
     final r = await http.get(_u(path)).timeout(const Duration(seconds: 20));
     return r.statusCode == 200 ? r.bodyBytes : null;
+  }
+
+  /// The board's file list (WLED file editor), or null when the board
+  /// doesn't give one.
+  Future<List<Map<String, dynamic>>?> listFiles() async {
+    try {
+      final r = await http.get(_u('/edit?list=/')).timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(r.body);
+      return j is List ? [for (final e in j) if (e is Map) e.cast<String, dynamic>()] : null;
+    } on FormatException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  /// Name of the board's own hotspot and of the shop Wi-Fi it joins
+  /// (empty when not set). Passwords are never readable.
+  Future<({String hotspot, String shop})> wifiNames() async {
+    final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    String ssid(Object? m) => m is Map && m['ssid'] is String ? m['ssid'] as String : '';
+    final ap = j is Map ? ssid(j['ap']) : '';
+    final ins = j is Map && j['nw'] is Map ? (j['nw'] as Map)['ins'] : null;
+    final shop = ins is List && ins.isNotEmpty ? ssid(ins.first) : '';
+    return (hotspot: ap, shop: shop);
   }
 
   /// Pixel Fox settings from the firmware (textFrom, studioFx, ...).

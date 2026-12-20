@@ -20,6 +20,7 @@ import 'effects_screen.dart';
 import 'parts_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
+import 'sign_care_screen.dart';
 import 'timeline_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -298,6 +299,15 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               label: Text(tr('Modo cliente (PIN)', 'Client mode (PIN)')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => ClientSetupScreen(wled: _wled!))),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.build_circle_outlined),
+              label: Text(tr('Instalación y mantenimiento', 'Install and care')),
+              onPressed: _info == null
+                  ? null
+                  : () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => SignCareScreen(wled: _wled!, info: _info!))),
             ),
             const SizedBox(height: 10),
             TextButton.icon(

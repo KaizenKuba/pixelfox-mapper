@@ -330,6 +330,19 @@ Desde ese momento, cualquier teléfono con la app que se conecte al letrero abre
 
 Consejo: en WLED (*Config → Security & Updates*) pon también un **Settings PIN**, así nadie cambia la configuración desde el navegador.
 
+## 14. Instalación y mantenimiento (desde 0.21)
+
+Con el letrero conectado, pulsa **Instalación y mantenimiento**. Tiene tres herramientas:
+
+1. **Prueba de instalación.** La app enciende el letrero paso a paso y tú contestas **OK** o **Falla** (con una nota si quieres):
+   - **Todo blanco al 30 %**: todos los LED encendidos y del mismo blanco hasta el final. Si al final se ven amarillos, falta inyectar corriente.
+   - **Rojo, verde y azul**: si el rojo se ve verde, cambia el orden de color a GRB en WLED (*Config → LED Preferences*).
+   - **Cada grupo** (los del escaneo por grupos, o toda la cinta si no hay grupos): solo ese grupo encendido, el **primer LED verde** y el **último rojo**. Así ves de inmediato si un grupo quedó al revés o si falta una letra.
+
+   Al terminar te da el **Acta de instalación** en PDF: el resultado de cada prueba, la etiqueta del letrero y espacio para la firma del instalador y del cliente.
+2. **Etiqueta del letrero (QR).** Una etiqueta de **10 × 7 cm** para pegar dentro del letrero, junto a la placa: nombre, LED, fuente, fecha y tu teléfono (de *Mi empresa* en el Planificador). Un QR **conecta al Wi-Fi** del letrero y otro **abre el control**. La clave del Wi-Fi es opcional: déjala vacía si no quieres que se vea. Imprime al 100 %.
+3. **Respaldo en un archivo.** **Guardar respaldo** baja todo lo del letrero (mapa, grupos, shows, presets, modo cliente, foto y ajustes) a un archivo `.pfbackup`. Si la placa se daña o quieres clonar un letrero, pones una placa nueva con el firmware Pixel Fox, conectas y **Restaurar respaldo**. Marca **Mantener los ajustes de esta placa** si la nueva placa ya tiene su nombre, pines y Wi-Fi configurados. Las claves del Wi-Fi nunca se guardan en el respaldo.
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |
