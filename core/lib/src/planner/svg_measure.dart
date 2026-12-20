@@ -50,6 +50,10 @@ class SvgPart {
         for (final p in lines) [for (final q in p) math.Point(q.x * f, q.y * f)]
       ]);
 
+  /// Fewer points, same shape within [tolMm] (Douglas-Peucker): smaller
+  /// plan and cut files.
+  SvgPart simplified(double tolMm) => SvgPart(name, [for (final l in lines) simplifyLine(l, tolMm)]);
+
   SvgPart merged(SvgPart other, String newName) => SvgPart(newName, [...lines, ...other.lines]);
 
   /// Points every [stepMm] along the outlines (LED positions for a map
@@ -488,6 +492,41 @@ class _Affine {
     }
     return t;
   }
+}
+
+/// Douglas-Peucker: drops points closer than [tol] to the line between
+/// their neighbours. Keeps the first and last point.
+List<math.Point<double>> simplifyLine(List<math.Point<double>> l, double tol) {
+  if (l.length < 3 || tol <= 0) return l;
+  final keep = List<bool>.filled(l.length, false);
+  keep[0] = keep[l.length - 1] = true;
+  final stack = <(int, int)>[(0, l.length - 1)];
+  while (stack.isNotEmpty) {
+    final (a, b) = stack.removeLast();
+    var best = -1.0, at = -1;
+    for (var i = a + 1; i < b; i++) {
+      final d = _segDist(l[i], l[a], l[b]);
+      if (d > best) {
+        best = d;
+        at = i;
+      }
+    }
+    if (at >= 0 && best > tol) {
+      keep[at] = true;
+      stack
+        ..add((a, at))
+        ..add((at, b));
+    }
+  }
+  return [for (var i = 0; i < l.length; i++) if (keep[i]) l[i]];
+}
+
+double _segDist(math.Point<double> p, math.Point<double> a, math.Point<double> b) {
+  final dx = b.x - a.x, dy = b.y - a.y;
+  final len2 = dx * dx + dy * dy;
+  if (len2 == 0) return p.distanceTo(a);
+  final t = (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+  return p.distanceTo(math.Point(a.x + dx * t, a.y + dy * t));
 }
 
 double _area(List<math.Point<double>> p) {

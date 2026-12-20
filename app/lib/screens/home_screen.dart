@@ -285,6 +285,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             label: Text(tr('Planificador: materiales, cotización y armado', 'Planner: parts, quote and assembly')),
             onPressed: () => Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => PlannerScreen(
+                wled: _wled,
                 onScanGroups: _cameraPlatform && _wled != null
                     ? (groups) => _scanCamera(parts: true, planGroups: groups)
                     : null,

@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.14)
+# Manual de Pixel Fox (versión 0.15)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -287,6 +287,15 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 **Biblioteca de componentes** (botón **Biblioteca**): todos los productos con precio, dónde se compran y sus datos técnicos. Puedes **agregar** (por ejemplo una cinta nueva que salga en 6 meses), **duplicar**, **editar** y **borrar**. Lo tuyo queda marcado con ★ y se guarda en `%APPDATA%\PixelFox\Componentes.json`. **Exportar / Importar CSV** abre la lista en Excel para cambiar muchos precios de una vez. El campo **Uso automático** dice para qué lo usa el planificador (cable de poder, fusible, micrófono…): siempre elige el más barato de cada uso.
 
 **Del plan al letrero**: guarda el plan (`.pfplan`), ábrelo en el teléfono conectado al letrero y pulsa **Escanear este plan**: el escaneo por grupos empieza con los grupos y LEDs del plan.
+
+### 12b. Mapa sin escanear, vista de noche y archivos de corte (pestaña 6)
+
+Funciona con los grupos que vienen de **Importar logo SVG** (el programa guarda el dibujo de cada grupo).
+
+- **Mapa sin escanear**: cada LED queda en su lugar según el dibujo. En **contorno** la cinta sigue la línea del SVG en su orden y sentido; en **relleno** va en filas de arriba hacia abajo, en zigzag, cada *X* cm; los **módulos** (píxeles de 12 mm) quedan en una cuadrícula dentro de la letra. El punto verde marca el primer LED de cada grupo (activa **Ruta de la cinta** para verla). **Instala la cinta igual que la ruta**; si no se puede, usa el escaneo de siempre.
+- **Enviar mapa al letrero** (con el letrero conectado en la pantalla de inicio) o **Guardar ledmap.json**. También envía los grupos y una imagen del letrero para el Estudio.
+- **Vista de noche**: carga una **foto de la fachada**, arrastra el letrero a su lugar, cambia el tamaño con la rueda del mouse o el deslizador y elige un efecto. **Guardar imagen para el cliente (PNG)** sirve para mandarla junto con la cotización.
+- **Archivos de corte (SVG / DXF)** para Aspire, LightBurn o Illustrator, a escala 1:1 en mm, con capas: **CORTE** (rojo) el dibujo, **AGUJEROS** (azul) un agujero por píxel en los grupos de módulos (diámetro editable, 12 mm por defecto), **RUTA** (verde) el camino de la cinta con sus saltos y **TEXTO** con el nombre y los LED de cada grupo.
 
 ## 11. Problemas frecuentes
 

@@ -174,6 +174,19 @@ to the new names).
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
 
+## v0.15: map without scanning, night view, cut files
+- `PlanGroup.shape` keeps the SVG drawing (mm, simplified to 0.3 mm) in the
+  `.pfplan`; `SignLayout` (`core/lib/src/planner/layout.dart`) places every
+  pixel with the plan's numbering: outline = evenly along the drawn lines,
+  fill = zig-zag rows every `spacingCm`, modules = grid inside the shape;
+  copies share spots. Gives the WLED `ledmap.json`, `/pfgroups.json` and a
+  studio photo (`/pfphoto.jpg` + `.json`), like a camera scan.
+- `cut_files.dart`: SVG and DXF (R12) 1:1 in mm with layers CORTE, AGUJEROS
+  (pixel holes), RUTA (strip path and jumps), TEXTO.
+- Planner tab **6 · Mapa y vista de noche**: facade photo, drag/scale the
+  sign, live Pixel Fox effect glow, PNG for the client, cut files, send map.
+- `dart run tool/svg_plan_demo.dart logo.svg <width mm> <out dir>`.
+
 ## v0.14: hardware planner (A to Z: from idea to shopping list, quote and assembly)
 - Windows → **Planificador**: groups of the sign in data order (outline metres,
   backlit fill area + row spacing, or modules; copies), or **SVG import**

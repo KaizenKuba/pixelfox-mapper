@@ -9,7 +9,9 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../strings.dart';
 import '../studio/studio_common.dart';
+import '../wled/wled_client.dart';
 import 'library_screen.dart';
+import 'map_tab.dart';
 import 'planner_store.dart';
 import 'svg_import.dart';
 
@@ -23,9 +25,12 @@ bool get _es => S.lang.value == 'es';
 class PlannerScreen extends StatefulWidget {
   final void Function(List<({String name, int count})> groups)? onScanGroups;
 
-  /// Tab shown first (0 = sign ... 4 = guide).
+  /// Tab shown first (0 = sign ... 5 = map and night view).
   final int initialTab;
-  const PlannerScreen({super.key, this.onScanGroups, this.initialTab = 0});
+
+  /// The connected sign, to send the map made from the drawing.
+  final WledClient? wled;
+  const PlannerScreen({super.key, this.onScanGroups, this.initialTab = 0, this.wled});
 
   @override
   State<PlannerScreen> createState() => _PlannerScreenState();
@@ -40,7 +45,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
   String _saved = '';
   int _ver = 0; // bumps when rows are rebuilt from the plan
   bool _loading = true;
-  late final TabController _tabs = TabController(length: 5, vsync: this, initialIndex: widget.initialTab);
+  late final TabController _tabs = TabController(length: 6, vsync: this, initialIndex: widget.initialTab);
 
   static const _planType = XTypeGroup(label: 'Pixel Fox Plan', extensions: ['pfplan']);
 
@@ -273,6 +278,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
               Tab(text: tr('3 · Compras', '3 · Shopping')),
               Tab(text: tr('4 · Cotización', '4 · Quote')),
               Tab(text: tr('5 · Guía de armado', '5 · Assembly guide')),
+              Tab(text: tr('6 · Mapa y vista de noche', '6 · Map and night view')),
             ],
           ),
         ),
@@ -287,6 +293,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                     _buyTab(r),
                     _quoteTab(r),
                     _guideTab(r),
+                    MapTab(result: r, wled: widget.wled, onFacade: (v) => _set(_plan.copyWith(facade: v))),
                   ]),
                 ),
               ]),
