@@ -174,6 +174,13 @@ to the new names).
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
 
+## v0.19: planner on the phone
+- Below 700 px the planner packs its toolbar into a ⋮ menu and shows the
+  client total first; tab 6 lists the night view and its controls in one
+  scrolling list.
+- On Android/iOS the PDFs and the `.pfplan` go to the share sheet
+  (`share_plus`) instead of a save dialog.
+
 ## v0.18: show video export
 - `core/lib/src/video_export.dart`: `ShowVideo` draws LED glow frames on the
   darkened scan photo or black; `gif()` (always) and `png()` frames.
