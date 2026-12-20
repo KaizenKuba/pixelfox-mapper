@@ -184,6 +184,15 @@ void main() {
         if (lines[i] == '20') expect(double.parse(lines[i + 1]), greaterThanOrEqualTo(-0.01));
       }
     });
+
+    test('our own cut DXF reads back at the same size', () {
+      final l = SignLayout.fromResult(planSign(plan(), lib));
+      final back = readDxf(cutDxf(l, options: const CutOptions(labels: false)));
+      expect(back.parts, isNotEmpty);
+      expect(back.parts.length, greaterThanOrEqualTo(l.groups.length)); // a letter can have holes
+      expect(back.widthMm, closeTo(l.bounds.width, 1));
+      expect(back.warnings.single, contains('RUTA')); // only says the guide layers were left out
+    });
   });
 
   group('plan file', () {

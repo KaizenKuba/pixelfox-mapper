@@ -19,7 +19,9 @@ void main() {
   Widget home = PlannerScreen(initialTab: tab);
   if (env['PF_SCREEN'] == 'lib') home = LibraryScreen(library: defaultLibrary());
   if (env['PF_SCREEN'] == 'svg') {
-    final d = readSvg(File(env['PF_SVG']!).readAsStringSync());
+    final path = env['PF_SVG']!;
+    final text = File(path).readAsStringSync();
+    final d = path.toLowerCase().endsWith('.dxf') ? readDxf(text) : readSvg(text);
     home = Scaffold(
         body: SvgImportDialog(design: d.withWidth(2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
   }

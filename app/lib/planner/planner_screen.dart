@@ -191,11 +191,14 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
   }
 
   Future<void> _importSvg() async {
-    final f = await openFile(acceptedTypeGroups: [const XTypeGroup(label: 'SVG', extensions: ['svg'])]);
+    final f = await openFile(acceptedTypeGroups: [
+      const XTypeGroup(label: 'SVG / DXF', extensions: ['svg', 'dxf']),
+    ]);
     if (f == null) return;
+    final isDxf = f.name.toLowerCase().endsWith('.dxf');
     SvgDesign d;
     try {
-      d = readSvg(await f.readAsString());
+      d = await compute(_readDesign, (isDxf, await f.readAsBytes()));
     } catch (e) {
       _snack('${S.of('error')}: $e');
       return;
@@ -210,10 +213,11 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     var p = _plan;
     if (p.groups.length == SignPlan.example().groups.length && p.title == SignPlan.example().title) {
       // Replace the example sign with the real logo.
-      p = p.copyWith(groups: const [], title: f.name.replaceAll(RegExp(r'\.svg$', caseSensitive: false), ''));
+      p = p.copyWith(groups: const [], title: f.name.replaceAll(RegExp(r'\.(svg|dxf)$', caseSensitive: false), ''));
     }
     _set(p.copyWith(groups: [...p.groups, ...groups]), rebuild: true);
-    _snack(tr('${groups.length} grupos agregados desde el SVG.', '${groups.length} groups added from the SVG.'));
+    final kind = isDxf ? 'DXF' : 'SVG';
+    _snack(tr('${groups.length} grupos agregados desde el $kind.', '${groups.length} groups added from the $kind.'));
   }
 
   Future<PdfFonts> _fonts() async =>
@@ -499,7 +503,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
             if (_desktop)
               OutlinedButton.icon(
                 icon: const Icon(Icons.draw_outlined),
-                label: Text(tr('Importar logo SVG (Illustrator / Aspire)', 'Import SVG logo (Illustrator / Aspire)')),
+                label: Text(tr('Importar logo SVG o DXF (Illustrator / Aspire)', 'Import SVG or DXF logo (Illustrator / Aspire)')),
                 onPressed: _importSvg,
               ),
           ]),
@@ -1044,4 +1048,17 @@ class _NewSignDialog extends StatelessWidget {
         subtitle: Text(desc),
         onTap: () => Navigator.of(context).pop(choice),
       );
+}
+
+/// Reads an SVG or DXF off the UI thread. Old AutoCAD DXF files are ANSI
+/// (Windows-1252), not UTF-8, so those fall back to Latin-1.
+SvgDesign _readDesign((bool, Uint8List) file) {
+  final (isDxf, bytes) = file;
+  String text;
+  try {
+    text = utf8.decode(bytes);
+  } on FormatException {
+    text = latin1.decode(bytes);
+  }
+  return isDxf ? readDxf(text) : readSvg(text);
 }

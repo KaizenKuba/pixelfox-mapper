@@ -210,6 +210,9 @@ to the new names).
   fill = zig-zag rows every `spacingCm`, modules = grid inside the shape;
   copies share spots. Gives the WLED `ledmap.json`, `/pfgroups.json` and a
   studio photo (`/pfphoto.jpg` + `.json`), like a camera scan.
+- `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
+  bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
+  touching loose lines are chained into outlines, `$INSUNITS` sets the scale.
 - `cut_files.dart`: SVG and DXF (R12) 1:1 in mm with layers CORTE, AGUJEROS
   (pixel holes), RUTA (strip path and jumps), TEXTO.
 - Planner tab **6 · Mapa y vista de noche**: facade photo, drag/scale the
