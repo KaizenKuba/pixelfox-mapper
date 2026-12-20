@@ -115,6 +115,7 @@ List<String> sellingPoints(PlanResult r, {bool es = true}) {
   final ids = {for (final l in r.lines) l.comp.role};
   final hasMic = ids.contains('mic') || (r.controller?.flag('hasMic') ?? false);
   final neon = NeonComparison.of(r);
+  final volts = lightVoltages(r);
   return [
     if (r.pixels > 0)
       t('${r.pixels} píxeles controlados uno a uno: animaciones, colores y textos a gusto.',
@@ -129,11 +130,17 @@ List<String> sellingPoints(PlanResult r, {bool es = true}) {
       t('Consumo estimado: ${num2(r.kwhPerMonth, decimals: 1)} kWh al mes ≈ ${money(r.energyCostPerMonth)} (${num2(r.plan.settings.hoursPerDay, decimals: 0)} h/día).',
           'Estimated use: ${num2(r.kwhPerMonth, decimals: 1, spanish: false)} kWh per month ≈ ${money(r.energyCostPerMonth)} (${num2(r.plan.settings.hoursPerDay, decimals: 0, spanish: false)} h/day).'),
     if (neon != null)
-      t('Frente a un letrero de neón de vidrio del mismo largo usa ${neon.percentLess} % menos luz: ahorra ≈ ${money(neon.savingPerYear)} al año.',
-          'Compared with a glass neon sign of the same length it uses ${neon.percentLess} % less electricity: saves ≈ ${money(neon.savingPerYear)} a year.'),
-    t('Baja tensión (5–24 V): sin transformador de alto voltaje ni tubos de vidrio que se quiebren.',
-        'Low voltage (5–24 V): no high-voltage transformer and no glass tubes to break.'),
+      t('Frente a un neón de vidrio de ${num2(neon.metres, decimals: 1)} m usa aprox. ${neon.percentLess} % menos electricidad: ahorra cerca de ${money(neon.savingPerYear)} al año (estimado).',
+          'Compared with ${num2(neon.metres, decimals: 1, spanish: false)} m of glass neon it uses about ${neon.percentLess} % less electricity: saves around ${money(neon.savingPerYear)} a year (estimate).'),
+    if (volts != null)
+      t('Luces en baja tensión (${_voltText(volts)}): sin alto voltaje en el letrero ni tubos de vidrio que se quiebren.',
+          'Low-voltage lights (${_voltText(volts)}): no high voltage in the sign and no glass tubes to break.'),
   ];
+}
+
+String _voltText((double, double) v) {
+  String n(double x) => x == x.roundToDouble() ? '${x.round()}' : '$x';
+  return v.$1 == v.$2 ? '${n(v.$1)} V' : '${n(v.$1)}–${n(v.$2)} V';
 }
 
 /// [preview] = a picture of the sign for the client (PNG or JPEG, e.g.
