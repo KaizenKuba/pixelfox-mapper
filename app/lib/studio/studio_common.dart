@@ -119,7 +119,7 @@ String waveLabel(DesignWave w) => switch (w) {
 bool isSoundEffect(String name) => name == 'PF Sound shapes' || name == 'PF Music heart';
 
 String zoneLabel(Zone z) => switch (z) {
-      Zone.all => tr('Todo el letrero', 'Whole sign'),
+      Zone.all => tr('Todos los LED', 'All LEDs'),
       Zone.logo => tr('Logo', 'Logo'),
       Zone.text => tr('Texto', 'Text'),
     };

@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.12)
+# Manual de Pixel Fox (versión 0.13)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -6,7 +6,7 @@ Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32
 1. Instalar el firmware Pixel Fox en el ESP32 (una vez).
 2. Instalar la app en el teléfono.
 3. Escanear el letrero con la cámara y enviar el mapa.
-4. Decir dónde empieza el texto (`textFrom`).
+4. (Solo letrero grande) escanear por grupos, uno a la vez.
 5. Elegir efectos o armar un show, y guardarlo en el letrero.
 
 ---
@@ -64,21 +64,24 @@ La pantalla principal tiene:
 
 Si el resultado sale mal: **Borrar mapa del letrero**, y escanea otra vez.
 
-### 4b. Letrero grande: escanear por partes (desde 0.12)
+### 4b. Letrero grande: escanear por grupos (desde 0.12, mejorado en 0.13)
 
-Si el letrero no cabe en una foto (letras de 1 metro o más), usa **Escanear por partes (letrero grande)**:
+Si el letrero no cabe en una foto (letras de 1 metro o más), usa **Escanear por grupos (letrero grande)**. Se escanea un grupo a la vez, y si uno sale mal repites solo ese grupo, sin empezar de cero.
 
-1. Escribe las partes **en el orden de la cinta**: nombre y cuántos LEDs tiene cada una (por ejemplo `P` 120, `I` 60, `X` 140...). La suma debe ser igual al total de LEDs.
-2. Para cada parte: acércate hasta que **esa parte llene la pantalla** y toca **Escanear parte**. Solo se encienden sus LEDs. Revisa "N de N LEDs encontrados", toca **Siguiente** (o **Repetir**).
-3. **Foto de conjunto**: aléjate hasta ver **todo** el letrero en la pantalla (no hace falta ver cada LED) y toca **Tomar foto de conjunto**. Cada parte se enciende sola un momento y la app ve dónde está.
-4. **Unir**: la app pone cada parte en su lugar. Si una quedó corrida, elígela y muévela con las flechas o la lupa. Toca **Unir y continuar** y luego **Enviar mapa al letrero**, como siempre.
-5. Cada parte queda guardada en el letrero como **grupo** (archivo `/pfgroups.json`): el Estudio del PC los carga solo, listos para darle un efecto a cada letra.
+1. La app muestra el **total de LEDs**. Elige la **cantidad de grupos** con **−** / **+** (por ejemplo PIXEL FOX gigante = 9 grupos: el logo y cada letra). **Repartir los LEDs por igual** llena los números solo.
+2. Escribe cada grupo **en el orden de la cinta**: nombre y cuántos LEDs esperas en ese grupo (por ejemplo `Logo` 400, `P` 120, `I` 60...). La suma debe ser igual al total.
+3. Para cada grupo: acércate hasta que **ese grupo llene la pantalla** y toca **Escanear grupo**. Solo se encienden sus LEDs. Revisa "N de N LEDs encontrados", toca **Siguiente** (o **Repetir**).
+4. **Foto de conjunto**: aléjate hasta ver **todo** el letrero (no hace falta ver cada LED) y toca **Tomar foto de conjunto**. Cada grupo se enciende solo un momento y la app ve dónde está.
+5. **Unir**: la app pone cada grupo en su lugar. Si uno quedó corrido, elígelo y muévelo con las flechas o la lupa. Si a un grupo le faltan LEDs, elígelo y toca **Repetir este grupo**: escaneas solo ese y vuelves a esta pantalla. Toca **Unir y continuar** y luego **Enviar mapa al letrero**, como siempre.
+6. Cada grupo queda guardado en el letrero (archivo `/pfgroups.json`): el Estudio del PC los carga solo, listos para darle un efecto a cada letra.
 
-Consejo: el teléfono puede moverse entre parte y parte, pero en la foto de conjunto déjalo quieto.
+Letrero chico (como la muestra Pixel Fox): basta el escaneo normal, todo cabe en una foto.
 
-## 5. Logo y texto (`textFrom`)
+Consejo: el teléfono puede moverse entre grupo y grupo, pero en la foto de conjunto déjalo quieto.
 
-Los efectos Pixel Fox dividen cualquier letrero en dos zonas: **logo / imagen** y **texto**.
+## 5. Dos zonas para algunos efectos PF (`textFrom`)
+
+Solo algunos efectos Pixel Fox del ESP32 (por ejemplo *PF Spell*, *PF Logo wink*) dividen el letrero en dos zonas. El Estudio no las usa: ahí cada pista ilumina el grupo de LED que tú eliges.
 
 - En WLED: **Config > Usermods > PixelFox > textFrom** = número del primer LED del texto (cuenta desde 0).
 - Ejemplo del letrero PIXEL FOX: zorro = LEDs 0 a 115, texto empieza en **116**.
@@ -132,19 +135,19 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 5. **Iniciar al encender**: el show arranca solo cuando se enciende el letrero.
 6. **Guardar en el letrero y reproducir**: el show queda guardado en el ESP32 y se repite, también después de un corte de luz. El teléfono ya no hace falta.
 
-## 7b. Estudio Pixel Fox (en el PC, como Bekonix)
+## 7b. Estudio Pixel Fox (en el PC)
 
 1. **Firmware 0.9** en el ESP32 (trae el efecto nuevo *PF Studio show*).
 2. En el teléfono, escanea el letrero y pulsa **Enviar mapa al letrero**: ahora también guarda una foto del letrero para el PC.
 3. En el PC (Windows): descomprime `pixelfox-mapper-0.9.0-windows.zip`, abre `pixelfox_mapper.exe`, conéctate al Wi-Fi del letrero, escribe la dirección (4.3.2.1) y pulsa **Conectar**, luego **Estudio Pixel Fox**. Sin conexión abre con el zorro demo.
 4. **Izquierda**: efectos (cada uno dibujado como una tira de colores), colores y **Mis imágenes** (botón *Importar imagen*: PNG, BMP, JPG o GIF).
-5. **Arrastra** un efecto, color o imagen a una **pista**: *Texto*, *Logo* o *Todo el letrero*. Las pistas de arriba se ven encima de las de abajo. Toca el nombre de una pista para renombrarla, cambiar su zona o agregar / borrar pistas. El ojo oculta una pista.
+5. **Arrastra** un efecto, color o imagen a una **pista**. Un show nuevo empieza con dos pistas: **Salidas** arriba (relés: humo, luces...) y **Todos los LED**. Tú agregas las pistas que necesites, cada una con el **grupo de LED** que debe iluminar (una letra, una figura, el borde...). Las pistas de arriba se ven encima de las de abajo. Toca el nombre de una pista para renombrarla, elegir su grupo o agregar / borrar pistas. El ojo oculta una pista.
 6. **Mueve** un bloque con el ratón (también a otra pista) y **estira sus bordes** para cambiar la duración. Se pega a los bordes de otros bloques.
 7. Haz **clic** en un bloque: a la derecha cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
 8. **Mis imágenes** (desde 0.9.2): cada imagen importada se guarda en el PC (`%APPDATA%\PixelFox\Biblioteca`) y aparece siempre, también al abrir el Estudio de nuevo o en otro show. La **x** la quita de la lista. En un bloque de imagen tienes **Velocidad**, **Repetir**, **Al revés**, **Cambiar color**, **Mis colores** (A y B), **Dirección**, **Ángulo**, **Tamaño**, **Posición**, **Espejo** y **Mover**.
 8b. **Imágenes**: cada fila = un LED en el orden de la cinta, cada columna = un momento; el programa ajusta el tamaño. Con *Imagen sobre el letrero* la imagen se ve encima del letrero y avanza de izquierda a derecha (ideal para un banner ancho).
 9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Música de prueba* simula música para ver los efectos con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
-9b. **Dirección** (desde 0.9.1, como en Bekonix): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta*, *Ola* o *Temblor* (wiggle), con *Ritmo* = vueltas por segundo. En Horizontal / Vertical, *Ángulo* inclina la dirección; *Tamaño* estira o repite la imagen; *Espejo* la refleja desde el centro.
+9b. **Dirección** (desde 0.9.1): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta*, *Ola* o *Temblor* (wiggle), con *Ritmo* = vueltas por segundo. En Horizontal / Vertical, *Ángulo* inclina la dirección; *Tamaño* estira o repite la imagen; *Espejo* la refleja desde el centro.
 10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
 11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
 
@@ -157,7 +160,7 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 - **Pintar todo** / **Borrar pintura**: todos los LEDs de la zona de la pista.
 - El cuadrado de color elige el color del pincel.
 
-Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs de la zona de la pista (*Todo*, *Logo* o *Texto*).
+Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs del grupo de la pista.
 
 **En el teléfono:** botón **Pintar el letrero (LED por LED)**. Pintas con el dedo y el letrero lo muestra en vivo. *Todo*, *Logo* y *Texto* rellenan esa zona. **Guardar en el letrero** (icono arriba a la derecha) deja la pintura fija en el letrero, también después de un corte de luz (reemplaza el show del Estudio guardado en el letrero).
 
@@ -184,7 +187,7 @@ Un diseño ocupa solo 48 bytes en el ESP32: puedes usar todos los que quieras en
 
 ### 7g. Grupos de LEDs (desde 0.12)
 
-Un **grupo** es una parte del letrero: los ojos, las orejas, una letra, el borde... Cada pista puede iluminar un grupo con su propio efecto, para cualquier letrero (no solo logo + texto).
+Un **grupo** es una parte del letrero: los ojos, las orejas, una letra, el borde... Cada pista ilumina un grupo con su propio efecto, para cualquier letrero.
 
 1. Botón **Grupos** arriba. A la derecha: **Nuevo grupo**.
 2. Elige los LEDs sobre el letrero:
@@ -193,7 +196,7 @@ Un **grupo** es una parte del letrero: los ojos, las orejas, una letra, el borde
    - **Quitar**: clic o lazo para sacar LEDs.
    - **Números de LED**: escribe por ejemplo `0-115, 200, 230-240` y Enter.
 3. Ponle nombre y color, y toca **Pista para este grupo**: aparece una pista arriba solo para él. Arrastra efectos a esa pista.
-4. También puedes cambiar lo que ilumina cualquier pista: clic en el nombre de la pista > **Ilumina**: Todo / Logo / Texto / un grupo.
+4. También puedes cambiar lo que ilumina cualquier pista: clic en el nombre de la pista > **Ilumina**: *Todos los LED* o un grupo.
 5. Hasta 24 grupos por show. Si escaneaste por partes, los grupos ya vienen hechos.
 
 ### 7h. Más cómodo (desde 0.12)
@@ -207,7 +210,7 @@ Un **grupo** es una parte del letrero: los ojos, las orejas, una letra, el borde
 
 1. Conecta un **módulo de relé con optoacoplador** a un pin libre del ESP32 (por ejemplo 4, 16, 17, 18, 19, 21, 22 o 23; no uses 32, 15 y 14 del micrófono). Nunca conectes un motor o una válvula directo al pin (da solo 3,3 V y muy poca corriente).
 2. En WLED: **Config > Usermods > PixelFox > relayPins**: escribe el GPIO de cada relé (relé 1 a 8, -1 = sin usar). Marca **relayActiveLow** si tu módulo se enciende con LOW (la mayoría de las placas de relé azules). Guarda.
-3. En el Estudio, carpeta **Pintura y relés**: arrastra **Relé 1…8** (o haz clic: se pone donde está el cursor de tiempo). Desde 0.12 los relés van en su **propia pista "Relés"** (una fila por relé), así que se encienden **en cualquier momento**, también en medio de un efecto: humo, neblina, luces... El relé está **ENCENDIDO** mientras dura el bloque (puede ser un pulso corto de 0,1 s) y apagado fuera de él. Arrastra el bloque arriba / abajo para cambiar de relé. En la vista previa, las lámparas **R1…R8** muestran cuándo se encienden.
+3. En el Estudio, carpeta **Pintura y relés**: arrastra **Relé 1…8** (o haz clic: se pone donde está el cursor de tiempo). Los relés van en su **propia pista "Salidas"** (arriba desde 0.13) (una fila por relé), así que se encienden **en cualquier momento**, también en medio de un efecto: humo, neblina, luces... El relé está **ENCENDIDO** mientras dura el bloque (puede ser un pulso corto de 0,1 s) y apagado fuera de él. Arrastra el bloque arriba / abajo para cambiar de relé. En la vista previa, las lámparas **R1…R8** muestran cuándo se encienden.
 4. Los relés solo siguen el show mientras corre *PF Studio show*. Con otro efecto o con la luz apagada, quedan apagados.
 5. En la página **Info** de WLED, la línea *Pixel Fox relays* muestra los pines y si cada relé está ON / off.
 

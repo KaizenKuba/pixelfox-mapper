@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
-/// Pixel Fox Studio: a show made of clips on tracks (Bekonix style),
+/// Pixel Fox Studio: a show made of clips on tracks,
 /// edited on the PC and played by the ESP32 on its own ("PF Studio show").
 ///
 /// The project file (.pfstudio, JSON) keeps everything to edit it again,
@@ -593,13 +593,28 @@ class StudioProject {
     return g.leds.where((i) => i >= 0 && i < m.length && m.leds[i] != null).length;
   }
 
-  /// The track for relays (made when missing, at the bottom).
+  /// The track for relays and other outputs (made when missing, at the
+  /// top, like an "Entradas / salidas" lane above the light tracks).
   int outputTrack() {
     final t = tracks.indexWhere((t) => t.outputs);
     if (t >= 0) return t;
-    tracks.add(StudioTrack('Relés', Zone.all, outputs: true));
-    return tracks.length - 1;
+    tracks.insert(0, StudioTrack('Salidas', Zone.all, outputs: true));
+    for (final c in clips) {
+      c.track++;
+    }
+    return 0;
   }
+
+  /// Index where a new light track goes on top (just under the outputs).
+  int get firstLightTrack => tracks.isNotEmpty && tracks.first.outputs ? 1 : 0;
+
+  /// Tracks of a new show: the outputs lane on top and one track for all
+  /// LEDs. The designer adds a track per LED group as needed; nothing is
+  /// tied to one kind of sign (no fixed "logo" or "text").
+  static List<StudioTrack> startTracks() => [
+        StudioTrack('Salidas', Zone.all, outputs: true),
+        StudioTrack('Todos los LED', Zone.all),
+      ];
 
   /// Top track is drawn on top: text, logo, then the whole sign.
   static List<StudioTrack> defaultTracks() => [

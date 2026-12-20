@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 /// A light show: steps played one after another, like clips on a
-/// timeline (Bekonix style). The board plays it on its own as a WLED
+/// timeline. The board plays it on its own as a WLED
 /// playlist, so the phone is only needed to edit it.
 class ShowStep {
   /// WLED effect id and its name (the name keeps the show readable and lets

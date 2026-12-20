@@ -21,7 +21,7 @@ import 'props.dart';
 import 'studio_common.dart';
 import 'timeline.dart';
 
-/// Estudio Pixel Fox: Bekonix-style show designer for the PC.
+/// Estudio Pixel Fox: show designer for the PC.
 ///
 /// Left: palette of effects (drawn as colour strips), colours and the
 /// installer's own pictures, dragged onto the timeline. Top: live preview
@@ -40,7 +40,7 @@ class StudioScreen extends StatefulWidget {
 class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderStateMixin, LangAware {
   PfEngine? _eng;
   String? _engError;
-  StudioProject _p = StudioProject(name: 'Show');
+  StudioProject _p = StudioProject(name: 'Show', tracks: StudioProject.startTracks());
   String? _path;
   List<String> _fxNames = [];
   final Map<int, ui.Image> _fxThumbs = {};
@@ -61,7 +61,6 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   final List<StudioImage> _library = [];
   ui.Image? _photo;
   List<int> _zoneCounts = const [0, 0, 0];
-  int _parts = 0;
 
   late final Ticker _ticker = createTicker(_tick);
   Duration _last = Duration.zero;
@@ -300,13 +299,11 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   /// A small show to start from, so the timeline is not empty.
   void _example(StudioProject p) {
     int fx(String name) => math.max(0, _fxNames.indexOf(name));
-    final all = p.tracks.indexWhere((t) => t.zone == Zone.all);
-    final text = p.tracks.indexWhere((t) => t.zone == Zone.text);
-    if (all < 0 || text < 0 || _fxNames.isEmpty) return;
+    final all = p.tracks.indexWhere((t) => !t.outputs && t.zone == Zone.all && t.group == null);
+    if (all < 0 || _fxNames.isEmpty) return;
     p.clips.addAll([
       StudioClip(id: 'e1', track: all, startMs: 0, durMs: 10000, fx: fx('PF Neon on'), name: 'PF Neon on', fadeOutMs: 800),
       StudioClip(id: 'e2', track: all, startMs: 10000, durMs: 10000, fx: fx('PF Fire'), name: 'PF Fire', fadeInMs: 800, fadeOutMs: 800),
-      StudioClip(id: 'e3', track: text, startMs: 12000, durMs: 8000, fx: fx('PF Spell'), name: 'PF Spell', fadeInMs: 500),
     ]);
   }
 
@@ -324,7 +321,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         if (g.isNotEmpty) {
           _p.groups.addAll(g);
           _state = _stateText();
-          _snack(tr('${g.length} grupos del escaneo por partes: úsalos en las pistas.',
+          _snack(tr('${g.length} grupos del escaneo por grupos: úsalos en las pistas.',
               '${g.length} groups from the scan by parts: use them on the tracks.'));
         }
       }
@@ -362,7 +359,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _applyMap() async {
     final e = _eng, map = _p.map;
     if (e == null || map == null) return;
-    _parts = e.layout(map.leds, textFrom: map.textFrom);
+    e.layout(map.leds, textFrom: map.textFrom);
     _zoneCounts = e.zoneCounts();
     _ledParts = e.parts();
     _ledZones = e.zones();
@@ -732,7 +729,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   /// Second line of a track header: what it lights and how many LEDs.
   String _trackInfo(int t) {
     final tr0 = _p.tracks[t];
-    if (tr0.outputs) return tr('Salidas (humo, luces...)', 'Outputs (smoke, lights...)');
+    if (tr0.outputs) return tr('Relés: humo, luces...', 'Relays: smoke, lights...');
     final g = _p.group(tr0.group);
     if (g != null) return '${tr('Grupo', 'Group')} · ${_p.groupCount(g)} LEDs';
     final n = '${_zoneCounts.length > tr0.zone.index ? _zoneCounts[tr0.zone.index] : 0} LEDs';
@@ -774,7 +771,9 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                 isExpanded: true,
                 decoration: InputDecoration(labelText: tr('Ilumina', 'Lights')),
                 items: [
-                  for (final z in Zone.values) DropdownMenuItem(value: z.name, child: Text(zoneLabel(z))),
+                  for (final z in Zone.values)
+                    if (z == Zone.all || z == tr0.zone && tr0.group == null)
+                      DropdownMenuItem(value: z.name, child: Text(zoneLabel(z))),
                   for (final g in _p.groups)
                     DropdownMenuItem(
                       value: g.id,
@@ -790,8 +789,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
             if (!tr0.outputs && _p.groups.isEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text(tr('Crea grupos (ojos, orejas, letras...) con el botón "Grupos" arriba.',
-                    'Make groups (eyes, ears, letters...) with the "Groups" button at the top.'),
+                child: Text(tr('Crea grupos de LED (cada letra, una figura, un borde...) con el botón "Grupos" arriba o con el escaneo por grupos.',
+                    'Make LED groups (each letter, a shape, an outline...) with the "Groups" button at the top or with the scan by groups.'),
                     style: Theme.of(c).textTheme.bodySmall),
               ),
             const SizedBox(height: 8),
@@ -825,8 +824,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         }
       }
     } else if (r == 'add') {
-      if (tr0.outputs) t = _p.tracks.indexWhere((x) => x.outputs);
-      _p.tracks.insert(t, StudioTrack('${tr('Pista', 'Track')} ${_p.tracks.length + 1}', Zone.all));
+      if (tr0.outputs) t = _p.firstLightTrack;
+      _p.tracks.insert(t, StudioTrack('${tr('Pista', 'Track')} ${_p.tracks.where((x) => !x.outputs).length + 1}', Zone.all));
       for (final c in _p.clips) {
         if (c.track >= t) c.track++;
       }
@@ -848,7 +847,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     if (!await _okToDrop()) return;
     final map = _p.map;
     setState(() {
-      _p = StudioProject(name: 'Show', map: map);
+      _p = StudioProject(name: 'Show', map: map, tracks: StudioProject.startTracks());
       _example(_p);
       _path = null;
       _undo.clear();
@@ -950,21 +949,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _signSettings() async {
     final map = _p.map;
     if (map == null) return;
-    final ctl = TextEditingController(text: '${map.textFrom}');
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(tr('Letrero', 'Sign')),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${map.length} LEDs · $_parts ${tr('partes', 'parts')}'),
-          Text('${tr('Logo', 'Logo')}: ${_zoneCounts[1]} LEDs · ${tr('Texto', 'Text')}: ${_zoneCounts[2]} LEDs'),
-          const SizedBox(height: 12),
-          TextField(
-            controller: ctl,
-            keyboardType: TextInputType.number,
-            decoration: InputDecoration(
-                labelText: tr('Primer LED del texto (0 = automático)', 'First LED of the text (0 = auto)')),
-          ),
+          Text('${map.length} LEDs · ${_p.groups.length} ${tr('grupos', 'groups')}'),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
@@ -973,15 +963,6 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ),
     );
     if (ok != true) return;
-    map.textFrom = int.tryParse(ctl.text.trim()) ?? map.textFrom;
-    await _applyMap();
-    if (_wled != null) {
-      try {
-        await _wled!.setTextFrom(map.textFrom);
-      } catch (e) {
-        _snack('${S.of('error')}: $e');
-      }
-    }
     setState(() {});
   }
 
@@ -1218,8 +1199,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
             '2. Move the block with the mouse; drag its edges to change the length.'),
         tr('3. Haz clic en un bloque para cambiar velocidad, colores, aparecer / desaparecer...',
             '3. Click a block to change speed, colours, fade in / out...'),
-        tr('4. Las pistas de arriba se ven encima: Texto y Logo sobre Todo el letrero.',
-            '4. Upper tracks are drawn on top: Text and Logo over Whole sign.'),
+        tr('4. Cada pista ilumina un grupo de LED que tú eliges (clic en el nombre de la pista). Las pistas de arriba se ven encima.',
+            '4. Each track lights an LED group you choose (click the track name). Upper tracks are drawn on top.'),
         tr('5. Espacio = reproducir / pausa. Supr = borrar. Ctrl+Z = deshacer.',
             '5. Space = play / pause. Delete = delete. Ctrl+Z = undo.'),
         tr('6. "Enviar al letrero": el ESP32 guarda el show y lo repite solo, también después de un corte de luz.',
@@ -1842,9 +1823,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           'There is already a track "${_p.tracks[existing].name}" for this group.'));
       return;
     }
-    _p.tracks.insert(0, StudioTrack(g.name, Zone.all, group: g.id));
+    final at = _p.firstLightTrack;
+    _p.tracks.insert(at, StudioTrack(g.name, Zone.all, group: g.id));
     for (final c in _p.clips) {
-      c.track++;
+      if (c.track >= at) c.track++;
     }
     _commit();
     _snack(tr('Pista "${g.name}" arriba: arrastra efectos a ella.', 'Track "${g.name}" on top: drag effects onto it.'));
