@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
+import 'package:share_plus/share_plus.dart' as share;
 
 import '../strings.dart';
 import '../studio/studio_common.dart';
@@ -16,6 +17,9 @@ import 'planner_store.dart';
 import 'svg_import.dart';
 
 bool get _es => S.lang.value == 'es';
+
+/// Below this width (phones) the planner packs its toolbar and layouts.
+const double _narrowWidth = 700;
 
 /// Hardware planner: the sign's groups → LEDs, power, controller,
 /// shopping list, client quote (PDF) and assembly guide.
@@ -232,6 +236,10 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
         bytes = await guidePdf(r, _co, f, es: _es);
         name = '${tr('Guia de armado', 'Assembly guide')} ${_safe(_plan.title)}.pdf';
     }
+    if (!_desktop) {
+      await _shareFile(bytes, name, 'application/pdf');
+      return;
+    }
     final loc = await getSaveLocation(
         suggestedName: name, acceptedTypeGroups: [const XTypeGroup(label: 'PDF', extensions: ['pdf'])]);
     if (loc == null) return;
@@ -243,11 +251,29 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     } catch (_) {}
   }
 
+  /// Phones: the file goes to WhatsApp, mail, Drive... through the share
+  /// sheet (a temp copy; Android cleans the cache folder).
+  Future<void> _shareFile(Uint8List bytes, String name, String mime) async {
+    try {
+      final dir = await Directory.systemTemp.createTemp('pfshare');
+      final path = '${dir.path}/$name';
+      await File(path).writeAsBytes(bytes);
+      await share.SharePlus.instance.share(share.ShareParams(files: [share.XFile(path, mimeType: mime)], subject: name));
+    } on Exception catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  Future<void> _sharePlan() =>
+      _shareFile(utf8.encode(_plan.toJsonText()), '${_safe(_plan.title)}.pfplan', 'application/json');
+
   // ---------------------------------------------------------------- UI
 
   @override
   Widget build(BuildContext context) {
     final r = _r;
+    final narrow = MediaQuery.sizeOf(context).width < _narrowWidth;
+    final canScan = widget.onScanGroups != null && r != null && r.scanGroups().isNotEmpty;
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (did, _) async {
@@ -259,7 +285,10 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
       },
       child: Scaffold(
         appBar: AppBar(
-          title: Text('${tr('Planificador', 'Planner')} · ${_plan.title.isEmpty ? tr('sin nombre', 'untitled') : _plan.title}${_dirty ? ' •' : ''}'),
+          title: Text(
+            '${narrow ? '' : '${tr('Planificador', 'Planner')} · '}${_plan.title.isEmpty ? tr('sin nombre', 'untitled') : _plan.title}${_dirty ? ' •' : ''}',
+            overflow: TextOverflow.ellipsis,
+          ),
           actions: [
             IconButton(tooltip: tr('Nuevo', 'New'), icon: const Icon(Icons.note_add_outlined), onPressed: _new),
             IconButton(tooltip: tr('Abrir', 'Open'), icon: const Icon(Icons.folder_open_outlined), onPressed: _open),
@@ -267,15 +296,35 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
               IconButton(tooltip: tr('Guardar', 'Save'), icon: const Icon(Icons.save_outlined), onPressed: () => _save()),
               IconButton(tooltip: tr('Guardar como…', 'Save as…'), icon: const Icon(Icons.save_as_outlined), onPressed: () => _save(as: true)),
             ],
-            const VerticalDivider(width: 16, indent: 12, endIndent: 12),
-            TextButton.icon(icon: const Icon(Icons.inventory_2_outlined), label: Text(tr('Biblioteca', 'Library')), onPressed: _openLibrary),
-            TextButton.icon(icon: const Icon(Icons.business_outlined), label: Text(tr('Mi empresa', 'My company')), onPressed: _editCompany),
-            if (widget.onScanGroups != null && r != null && r.scanGroups().isNotEmpty)
-              TextButton.icon(
-                icon: const Icon(Icons.grid_view),
-                label: Text(tr('Escanear este plan', 'Scan this plan')),
-                onPressed: () => widget.onScanGroups!(r.scanGroups()),
-              ),
+            if (narrow)
+              PopupMenuButton<String>(
+                tooltip: tr('Más', 'More'),
+                onSelected: (v) => switch (v) {
+                  'lib' => _openLibrary(),
+                  'company' => _editCompany(),
+                  'share' => _sharePlan(),
+                  _ => widget.onScanGroups?.call(r!.scanGroups()),
+                },
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'lib', child: Text(tr('Biblioteca', 'Library'))),
+                  PopupMenuItem(value: 'company', child: Text(tr('Mi empresa', 'My company'))),
+                  if (!_desktop) PopupMenuItem(value: 'share', child: Text(tr('Compartir plan (.pfplan)', 'Share plan (.pfplan)'))),
+                  if (canScan) PopupMenuItem(value: 'scan', child: Text(tr('Escanear este plan', 'Scan this plan'))),
+                ],
+              )
+            else ...[
+              const VerticalDivider(width: 16, indent: 12, endIndent: 12),
+              TextButton.icon(icon: const Icon(Icons.inventory_2_outlined), label: Text(tr('Biblioteca', 'Library')), onPressed: _openLibrary),
+              TextButton.icon(icon: const Icon(Icons.business_outlined), label: Text(tr('Mi empresa', 'My company')), onPressed: _editCompany),
+              if (!_desktop)
+                IconButton(tooltip: tr('Compartir plan', 'Share plan'), icon: const Icon(Icons.share_outlined), onPressed: _sharePlan),
+              if (canScan)
+                TextButton.icon(
+                  icon: const Icon(Icons.grid_view),
+                  label: Text(tr('Escanear este plan', 'Scan this plan')),
+                  onPressed: () => widget.onScanGroups!(r.scanGroups()),
+                ),
+            ],
             const SizedBox(width: 8),
           ],
           bottom: TabBar(
@@ -327,11 +376,15 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
           ]),
         );
     final serious = r.warnings.where((w) => w.serious).length;
+    final narrow = MediaQuery.sizeOf(context).width < _narrowWidth;
+    final total = tile(tr('Total cliente', 'Client total'),
+        money(r.total, currency: _plan.settings.currency, usdRate: _plan.settings.usdRate), color: cs.primary);
     return Material(
       color: cs.surfaceContainerLow,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
+          if (narrow) total,
           tile(tr('Píxeles', 'Pixels'), '${r.pixels}'),
           tile('LED', '${r.leds}'),
           tile(tr('Metros', 'Metres'), num2(r.metres, spanish: _es)),
@@ -339,7 +392,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
           tile(tr('Fuentes', 'Supplies'), r.psus.isEmpty ? '—' : r.psus.map((b) => '${b.count}×${b.psu.spec('watts').round()} W').join(' + ')),
           tile(tr('Controlador', 'Controller'), r.controller == null ? '—' : '${r.controllerCount}× ${r.controller!.brand.isEmpty ? r.controller!.name.split(' ').take(2).join(' ') : r.controller!.brand}'),
           tile(tr('Costo materiales', 'Parts cost'), money(r.partsCost)),
-          tile(tr('Total cliente', 'Client total'), money(r.total, currency: _plan.settings.currency, usdRate: _plan.settings.usdRate), color: cs.primary),
+          if (!narrow) total,
           if (r.warnings.isNotEmpty)
             tile(tr('Avisos', 'Warnings'), '${r.warnings.length}', color: serious > 0 ? cs.error : Colors.orange),
         ]),
@@ -708,8 +761,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     return ListView(padding: const EdgeInsets.all(16), children: [
       Row(children: [
         Expanded(child: Text('${tr('Costo total de materiales', 'Total parts cost')}: ${money(r.partsCost)}', style: t.titleMedium)),
-        if (_desktop)
-          FilledButton.icon(
+        FilledButton.icon(
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: Text(tr('Lista de compra PDF', 'Shopping list PDF')),
               onPressed: () => _exportPdf('buy')),
@@ -814,8 +866,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                 'Your profit: ${money(r.profit)} (parts ${money(r.partsCost)} → ${money(r.partsPrice)}, labour ${num2(r.labourHours, decimals: 1, spanish: false)} h).'),
             style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
       ]),
-      if (_desktop)
-        Wrap(spacing: 10, runSpacing: 10, children: [
+      Wrap(spacing: 10, runSpacing: 10, children: [
           FilledButton.icon(icon: const Icon(Icons.picture_as_pdf), label: Text(tr('Cotización PDF', 'Quote PDF')), onPressed: () => _exportPdf('quote')),
           OutlinedButton.icon(icon: const Icon(Icons.business_outlined), label: Text(tr('Logo y datos de mi empresa', 'My logo and company data')), onPressed: _editCompany),
         ]),
@@ -828,8 +879,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     final t = Theme.of(context).textTheme;
     final steps = buildGuide(r, es: _es);
     return ListView(padding: const EdgeInsets.all(16), children: [
-      if (_desktop)
-        Align(
+      Align(
           alignment: Alignment.centerRight,
           child: FilledButton.icon(
               icon: const Icon(Icons.picture_as_pdf_outlined), label: Text(tr('Guía de armado PDF', 'Assembly guide PDF')), onPressed: () => _exportPdf('guide')),

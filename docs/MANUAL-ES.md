@@ -312,6 +312,13 @@ Funciona con los grupos que vienen de **Importar logo SVG** (el programa guarda 
 - La **Cotización PDF** muestra el letrero (vista de noche o dibujo) bajo los datos del cliente.
 - La **Guía de armado PDF** trae la página **Ruta de la cinta**: dónde empieza cada grupo (punto), hacia dónde va (flecha), los números de LED y los saltos de cable (línea punteada).
 
+### 12d. Planificador en el teléfono
+
+El Planificador también funciona en el teléfono (Android), para cotizar en el local del cliente:
+- Arriba se ve siempre el **Total cliente**. **Biblioteca**, **Mi empresa** y **Compartir plan** están en el menú **⋮**.
+- **Cotización PDF**, **Lista de compra PDF** y **Guía de armado PDF** se abren en **Compartir**: mándalos por WhatsApp o correo al momento.
+- **Compartir plan (.pfplan)** pasa el plan al PC (correo, Drive…) para seguir allá con el Estudio o los archivos de corte.
+
 ## 13. Modo cliente (PIN): control simple para el dueño del local
 
 Con el letrero conectado, pulsa **Modo cliente (PIN)**:

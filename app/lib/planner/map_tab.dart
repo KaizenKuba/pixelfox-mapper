@@ -346,13 +346,15 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     return LayoutBuilder(builder: (context, box) {
       final wide = box.maxWidth > 900;
       final view = _preview();
-      final side = _side(t, cs);
       return wide
           ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               Expanded(child: Padding(padding: const EdgeInsets.all(12), child: view)),
-              SizedBox(width: 340, child: side),
+              SizedBox(width: 340, child: _side(t, cs)),
             ])
-          : ListView(padding: const EdgeInsets.all(12), children: [AspectRatio(aspectRatio: 4 / 3, child: view), side]);
+          : ListView(padding: const EdgeInsets.all(12), children: [
+              AspectRatio(aspectRatio: 4 / 3, child: view),
+              ..._sideItems(t, cs),
+            ]);
     });
   }
 
@@ -393,10 +395,15 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     );
   }
 
-  Widget _side(TextTheme t, ColorScheme cs) {
+  /// Side panel on wide screens; on phones its items go under the view in
+  /// the same scrolling list (a list inside a list has no height).
+  Widget _side(TextTheme t, ColorScheme cs) =>
+      ListView(padding: const EdgeInsets.fromLTRB(4, 12, 16, 16), children: _sideItems(t, cs));
+
+  List<Widget> _sideItems(TextTheme t, ColorScheme cs) {
     final f = _f;
     final missing = _l.missing;
-    return ListView(padding: const EdgeInsets.fromLTRB(4, 12, 16, 16), children: [
+    return [
       Text(tr('Mapa sin escanear', 'Map without scanning'), style: t.titleMedium),
       const SizedBox(height: 4),
       Text(tr('${_l.placed} de ${_l.pixelCount} píxeles ubicados según el dibujo.',
@@ -545,7 +552,7 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
         Text(tr('Conecta el letrero en la pantalla de inicio para enviar el mapa directo.',
             'Connect the sign on the home screen to send the map directly.'),
             style: t.bodySmall),
-    ]);
+    ];
   }
 }
 
