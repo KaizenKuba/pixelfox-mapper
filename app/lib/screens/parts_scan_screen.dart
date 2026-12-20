@@ -27,7 +27,11 @@ class PartsScanScreen extends StatefulWidget {
   final CameraController? camera;
   final WledClient? wled;
 
-  const PartsScanScreen({super.key, required this.ledCount, required this.rig, this.camera, this.wled});
+  /// Groups from a hardware plan (name + LED count, in strip order).
+  final List<({String name, int count})>? planGroups;
+
+  const PartsScanScreen(
+      {super.key, required this.ledCount, required this.rig, this.camera, this.wled, this.planGroups});
 
   @override
   State<PartsScanScreen> createState() => _PartsScanScreenState();
@@ -59,8 +63,15 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
     if (widget.camera != null) {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     }
-    // Start with two parts sharing the LEDs; the installer changes them.
-    _setGroupCount(2);
+    final fromPlan = widget.planGroups;
+    if (fromPlan != null && fromPlan.isNotEmpty) {
+      for (final g in fromPlan) {
+        _addPart(g.name, g.count);
+      }
+    } else {
+      // Start with two parts sharing the LEDs; the installer changes them.
+      _setGroupCount(2);
+    }
   }
 
   @override

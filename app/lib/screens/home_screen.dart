@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../scan/rig.dart';
+import '../planner/planner_screen.dart';
 import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
 import '../studio/studio_screen.dart';
@@ -63,7 +64,17 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     }
   }
 
-  Future<void> _scanCamera({bool parts = false}) async {
+  Future<void> _scanCamera({bool parts = false, List<({String name, int count})>? planGroups}) async {
+    if (planGroups != null) {
+      final total = planGroups.fold(0, (a, g) => a + g.count);
+      if (total > _leds) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(tr(
+                'El plan tiene $total LED y el letrero $_leds. Cambia el largo en WLED (Config → LED Preferences) o el número de LEDs aquí.',
+                'The plan has $total LEDs and the sign $_leds. Change the length in WLED (Config → LED Preferences) or the LED number here.'))));
+        return;
+      }
+    }
     final cams = await availableCameras();
     final back = cams.firstWhere((c) => c.lensDirection == CameraLensDirection.back,
         orElse: () => cams.first);
@@ -79,7 +90,12 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     final rig = CameraRig(cam, _wled!, quarterTurns: turns);
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => parts
-          ? PartsScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled)
+          ? PartsScanScreen(
+              ledCount: planGroups == null ? _leds : planGroups.fold(0, (a, g) => a + g.count),
+              rig: rig,
+              camera: cam,
+              wled: _wled,
+              planGroups: planGroups)
           : ScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled),
     ));
     await cam.dispose();
@@ -263,6 +279,18 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               padding: const EdgeInsets.only(top: 6),
               child: Text(S.of('noCamera'), style: t.bodySmall),
             ),
+          const SizedBox(height: 10),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.calculate_outlined),
+            label: Text(tr('Planificador: materiales, cotización y armado', 'Planner: parts, quote and assembly')),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => PlannerScreen(
+                onScanGroups: _cameraPlatform && _wled != null
+                    ? (groups) => _scanCamera(parts: true, planGroups: groups)
+                    : null,
+              ),
+            )),
+          ),
           const SizedBox(height: 28),
           const Divider(),
           const SizedBox(height: 8),

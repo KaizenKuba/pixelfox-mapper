@@ -95,6 +95,8 @@ jobs:
             --title "Pixel Fox Mapper v$V (test version)" \
             --notes "Test version of phase 1: camera LED scan for WLED signs.
 
+          - Manual (ES): https://github.com/KaizenKuba/pixelfox-mapper/blob/main/docs/MANUAL-ES.md
+          - Windows: Planificador (component library, hardware plan, quote PDF, shopping list, assembly guide, SVG import) + Estudio Pixel Fox
           - Android (any phone): pixelfox-mapper-*-android.apk
           - Android, smaller file (most modern phones, e.g. Samsung A34): pixelfox-mapper-*-android-arm64-small.apk
           - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe: Estudio Pixel Fox (show designer) + demo (the camera scan runs on the phone)
