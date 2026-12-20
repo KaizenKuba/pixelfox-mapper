@@ -124,4 +124,55 @@ void main() {
     expect(d.parts, hasLength(1));
     expect(d.widthMm, closeTo(100, 0.01));
   });
+
+  test('two outlines drawn with lines that share a corner stay two parts', () {
+    List<Object> line(double x1, double y1, double x2, double y2) =>
+        ['0', 'LINE', '10', x1, '20', y1, '11', x2, '21', y2];
+    final d = readDxf(_dxf([
+      ...line(0, 0, 10, 0), ...line(10, 0, 10, 10), ...line(10, 10, 0, 10), ...line(0, 10, 0, 0),
+      ...line(10, 10, 20, 10), ...line(20, 10, 20, 20), ...line(20, 20, 10, 20), ...line(10, 20, 10, 10),
+    ]));
+    expect(d.parts, hasLength(2));
+    for (final p in d.parts) {
+      expect(p.lengthMm, closeTo(40, 0.01));
+    }
+  });
+
+  test('the join gap is in millimetres whatever the drawing unit', () {
+    // Metres: 0.03 = 30 mm apart, must not be joined.
+    final d = readDxf(_dxf([
+      '0', 'LINE', '10', '0', '20', '0', '11', '1', '21', '0',
+      '0', 'LINE', '10', '1.03', '20', '0', '11', '2', '21', '0',
+    ], units: 6));
+    expect(d.parts, hasLength(2));
+  });
+
+  test('broken angles and numbers never hang the import', () {
+    final d = readDxf(_dxf([
+      '0', 'ARC', '10', '0', '20', '0', '40', '10', '50', '0', '51', '-1e300',
+      '0', 'ARC', '10', '50', '20', '0', '40', '10', '50', '0', '51', '1e12',
+      '0', 'ELLIPSE', '10', '0', '20', '0', '11', '10', '21', '0', '40', '0.5', '41', '0', '42', '1e15',
+      '0', 'CIRCLE', '10', 'NaN', '20', '0', '40', '5',
+      '0', 'SPLINE', '71', '9', '10', '0', '20', '0', '10', '5', '20', '5',
+    ]));
+    for (final p in d.parts) {
+      expect(p.lengthMm.isFinite, isTrue);
+    }
+  });
+
+  test('old Mac line breaks and lower case layer names work', () {
+    final text = _dxf([..._square(0, 0, 100), ..._square(200, 0, 50).map((e) => e == 'CORTE' ? 'ruta' : e)])
+        .replaceAll('\n', '\r');
+    final d = readDxf(text);
+    expect(d.parts, hasLength(1));
+  });
+
+  test('a piece of an ellipse joins the lines that touch it', () {
+    // Half ellipse from (10,0) over the top to (-10,0), closed by a line.
+    final d = readDxf(_dxf([
+      '0', 'ELLIPSE', '10', '0', '20', '0', '11', '10', '21', '0', '40', '0.5', '41', '0', '42', '${math.pi}',
+      '0', 'LINE', '10', '-10', '20', '0', '11', '10', '21', '0',
+    ]));
+    expect(d.parts, hasLength(1));
+  });
 }

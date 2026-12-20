@@ -30,7 +30,7 @@ const _layerColours = {'CORTE': 1, 'AGUJEROS': 5, 'RUTA': 3, 'TEXTO': 7};
 
 /// Layers of our cut files that are guides, not the drawing: the DXF import
 /// leaves them out.
-const cutHelperLayers = {'AGUJEROS', 'RUTA', 'TEXTO'};
+const cutHelperLayers = {'AGUJEROS', 'RUTA', 'TEXTO'}; // upper case
 const _svgColours = {'CORTE': '#ff0000', 'AGUJEROS': '#0000ff', 'RUTA': '#00a000', 'TEXTO': '#000000'};
 
 class _Holes {

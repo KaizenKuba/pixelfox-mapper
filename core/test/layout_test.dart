@@ -191,7 +191,7 @@ void main() {
       expect(back.parts, isNotEmpty);
       expect(back.parts.length, greaterThanOrEqualTo(l.groups.length)); // a letter can have holes
       expect(back.widthMm, closeTo(l.bounds.width, 1));
-      expect(back.warnings, isEmpty);
+      expect(back.warnings.single, contains('RUTA')); // only says the guide layers were left out
     });
   });
 
