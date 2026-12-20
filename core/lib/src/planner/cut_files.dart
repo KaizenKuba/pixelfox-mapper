@@ -97,8 +97,8 @@ String cutSvg(SignLayout l, {CutOptions options = const CutOptions(), String tit
 
   group('CORTE', () {
     for (final d in l.drawings) {
-      for (final line in d.shape) {
-        final closed = line.length > 2 && line.first.distanceTo(line.last) < 0.5;
+      for (final line in d.shape.where((x) => x.length >= 2)) {
+        final closed = line.length > 3 && line.first.distanceTo(line.last) < 0.5;
         s.writeln('<${closed ? 'polygon' : 'polyline'} points="${line.map(pt).join(' ')}"/>');
       }
     }
@@ -147,7 +147,8 @@ String cutSvg(SignLayout l, {CutOptions options = const CutOptions(), String tit
 String _esc(String v) =>
     v.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 
-/// DXF (R12, ASCII) cut file, millimetres, y up as CAD expects.
+/// DXF (R12, ASCII) cut file, millimetres (R12 has no unit field: import
+/// as mm), y up as CAD expects.
 String cutDxf(SignLayout l, {CutOptions options = const CutOptions()}) {
   final b = l.bounds;
   final top = b.top + b.height;
@@ -165,11 +166,20 @@ String cutDxf(SignLayout l, {CutOptions options = const CutOptions()}) {
   c(2, 'HEADER');
   c(9, r'$ACADVER');
   c(1, 'AC1009');
-  c(9, r'$INSUNITS');
-  c(70, 4);
   c(0, 'ENDSEC');
   c(0, 'SECTION');
   c(2, 'TABLES');
+  c(0, 'TABLE');
+  c(2, 'LTYPE');
+  c(70, 1);
+  c(0, 'LTYPE');
+  c(2, 'CONTINUOUS');
+  c(70, 0);
+  c(3, 'Solid line');
+  c(72, 65);
+  c(73, 0);
+  c(40, 0.0);
+  c(0, 'ENDTAB');
   c(0, 'TABLE');
   c(2, 'LAYER');
   c(70, _layerColours.length);
@@ -213,8 +223,8 @@ String cutDxf(SignLayout l, {CutOptions options = const CutOptions()}) {
   }
 
   for (final d in l.drawings) {
-    for (final line in d.shape) {
-      final closed = line.length > 2 && line.first.distanceTo(line.last) < 0.5;
+    for (final line in d.shape.where((x) => x.length >= 2)) {
+      final closed = line.length > 3 && line.first.distanceTo(line.last) < 0.5;
       poly('CORTE', closed ? line.sublist(0, line.length - 1) : line, closed: closed);
     }
   }

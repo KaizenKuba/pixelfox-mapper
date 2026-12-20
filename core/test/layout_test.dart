@@ -107,6 +107,36 @@ void main() {
       expect(l.pixelCount, 24);
       expect(l.spots[12], l.spots[0]);
       expect(l.isComplete, isTrue);
+      // On the WLED map the second face sits beside the first: no LED lost.
+      final m = l.ledMap('x');
+      expect(m.dropped, isEmpty);
+      expect(m.cells.where((c) => c >= 0).length, 24);
+    });
+
+    test('fill without a closed shape follows the lines instead of stacking at 0,0', () {
+      final p = SignPlan(groups: [
+        PlanGroup(
+            name: 'L',
+            componentId: 'led-ws2812b-5v-30',
+            mode: GroupMode.fill,
+            areaM2: 0.02,
+            spacingCm: 5,
+            shape: [
+              [const math.Point(100.0, 100.0), const math.Point(300.0, 100.0)]
+            ]),
+      ]);
+      final l = SignLayout.fromResult(planSign(p, lib));
+      expect(l.placed, l.pixelCount);
+      for (final s in l.spots) {
+        expect(s!.x, inInclusiveRange(100, 300));
+        expect(s.y, 100);
+      }
+    });
+
+    test('tiny row spacing on a big shape is capped and still covers it', () {
+      final rows = SignLayout.fillRows([rect(0, 0, 100, 5000)], 0.1);
+      expect(rows.length, lessThanOrEqualTo(2000));
+      expect(rows.last.first.y, greaterThan(4990));
     });
 
     test('WLED map, groups and studio photo come out of it', () {
@@ -145,6 +175,8 @@ void main() {
       int count(String s) => lines.where((x) => x == s).length;
       expect(dxf.trimRight().endsWith('EOF'), isTrue);
       expect(count('LAYER'), 5); // table + 4 layers
+      expect(count('CONTINUOUS'), greaterThanOrEqualTo(5)); // linetype table + layers
+      expect(dxf.contains(r'\$INSUNITS'), isFalse);
       expect(count('CIRCLE'), greaterThanOrEqualTo(20));
       expect(count('POLYLINE'), count('SEQEND'));
       // All y values are >= 0 (origin bottom left).

@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -40,8 +40,16 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
   _Fx _fx = _Fx.show;
   ShapeEffect? _effect;
   late final Ticker _ticker = createTicker(_tick);
-  double _t = 0;
+  Duration _lastFrame = Duration.zero;
   bool _play = true;
+
+  /// Bumped for every effect frame: repaints only the preview.
+  final _frame = ValueNotifier<int>(0);
+
+  /// Where the sign sits on the photo while the user moves it; saved in
+  /// the plan when the gesture ends.
+  late final _view = ValueNotifier<FacadeView>(widget.result.plan.facade);
+  Timer? _commit;
   bool _route = false;
   bool _sending = false;
   ui.Image? _photo;
@@ -49,7 +57,17 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
   final _shot = GlobalKey();
   final _hole = TextEditingController(text: '12');
 
-  FacadeView get _f => widget.result.plan.facade;
+  FacadeView get _f => _view.value;
+
+  void _move(FacadeView v, {bool save = false}) {
+    _view.value = v;
+    _commit?.cancel();
+    if (save) {
+      widget.onFacade(v);
+    } else {
+      _commit = Timer(const Duration(milliseconds: 400), () => widget.onFacade(_view.value));
+    }
+  }
 
   @override
   void initState() {
@@ -63,16 +81,22 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     super.didUpdateWidget(old);
     final a = old.result, b = widget.result;
     // Moving the sign on the photo only changes the facade: keep the layout.
+    if (_commit?.isActive != true && a.plan.facade.toJson().toString() != b.plan.facade.toJson().toString()) {
+      _view.value = b.plan.facade; // another plan was opened
+    }
     if (!identical(a.plan.groups, b.plan.groups) || !identical(a.plan.settings, b.plan.settings) || a.pixels != b.pixels) {
       _build();
-    } else if (b.plan.facade.photoPath != _photoPath) {
-      unawaited(_loadPhoto(b.plan.facade.photoPath));
+    } else if (_f.photoPath != _photoPath) {
+      unawaited(_loadPhoto(_f.photoPath));
     }
   }
 
   @override
   void dispose() {
     _ticker.dispose();
+    _commit?.cancel();
+    _frame.dispose();
+    _view.dispose();
     _hole.dispose();
     _photo?.dispose();
     super.dispose();
@@ -107,30 +131,55 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
       };
 
   void _tick(Duration d) {
-    if (!_play || _shape == null) return;
-    _t = d.inMicroseconds / 1e6;
+    final shape = _shape;
+    // About 30 frames per second is plenty for the preview.
+    if (!_play || shape == null || d - _lastFrame < const Duration(milliseconds: 33)) return;
+    _lastFrame = d;
     final e = _effect;
     if (e == null) {
       _rgb.fillRange(0, _rgb.length, 1);
     } else {
-      e.render(_shape!, _t, _rgb);
+      e.render(shape, d.inMicroseconds / 1e6, _rgb);
     }
-    setState(() {});
+    _frame.value++;
+  }
+
+  void _setPhoto(ui.Image? img) {
+    final old = _photo;
+    if (mounted) {
+      setState(() => _photo = img);
+    } else {
+      img?.dispose();
+    }
+    if (old != null && old != img) {
+      // Free the old picture after the frame that stops drawing it.
+      WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    }
   }
 
   Future<void> _loadPhoto(String path) async {
     _photoPath = path;
     if (path.isEmpty) {
-      setState(() => _photo = null);
+      _setPhoto(null);
       return;
     }
     try {
       final bytes = await File(path).readAsBytes();
-      final codec = await ui.instantiateImageCodec(bytes, targetWidth: 2000);
+      final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+      final desc = await ui.ImageDescriptor.encoded(buffer);
+      // Big photos are scaled down to 2000 px wide; small ones stay as they are.
+      final codec = await desc.instantiateCodec(targetWidth: desc.width > 2000 ? 2000 : null);
       final frame = await codec.getNextFrame();
-      if (!mounted || _photoPath != path) return;
-      setState(() => _photo = frame.image);
+      codec.dispose();
+      desc.dispose();
+      buffer.dispose();
+      if (!mounted || _photoPath != path) {
+        frame.image.dispose();
+        return;
+      }
+      _setPhoto(frame.image);
     } on Exception catch (e) {
+      _photoPath = ''; // try again next time
       _snack(tr('No pude abrir la foto: $e', 'Could not open the photo: $e'));
     }
   }
@@ -140,7 +189,8 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
       const XTypeGroup(label: 'Foto', extensions: ['jpg', 'jpeg', 'png', 'webp'])
     ]);
     if (f == null) return;
-    widget.onFacade(_f.copyWith(photoPath: f.path));
+    _move(_f.copyWith(photoPath: f.path), save: true);
+    unawaited(_loadPhoto(f.path));
   }
 
   void _snack(String s) {
@@ -156,26 +206,73 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     final loc = await getSaveLocation(suggestedName: name, acceptedTypeGroups: [XTypeGroup(label: label, extensions: [ext])]);
     if (loc == null) return null;
     final path = loc.path.toLowerCase().endsWith('.$ext') ? loc.path : '${loc.path}.$ext';
-    await File(path).writeAsBytes(bytes);
+    try {
+      await File(path).writeAsBytes(bytes);
+    } on FileSystemException catch (e) {
+      _snack(tr('No pude guardar: ${e.message} ($path)', 'Could not save: ${e.message} ($path)'));
+      return null;
+    }
     _snack(tr('Guardado: $path', 'Saved: $path'));
     return path;
   }
 
-  CutOptions get _cut => CutOptions(holeMm: parseNumber(_hole.text) ?? 0, route: true, labels: true);
+  CutOptions? get _cut {
+    final hole = parseNumber(_hole.text);
+    if (hole == null || hole < 0 || hole > 200) {
+      _snack(tr('Escribe el diámetro del agujero en mm (0 = sin agujeros).', 'Type the hole diameter in mm (0 = no holes).'));
+      return null;
+    }
+    return CutOptions(holeMm: hole);
+  }
+
+  Future<void> _saveCut(bool dxf) async {
+    final o = _cut;
+    if (o == null) return;
+    final text = dxf ? cutDxf(_l, options: o) : cutSvg(_l, options: o, title: widget.result.plan.title);
+    await _saveText('${tr('Corte', 'Cut')} $_name.${dxf ? 'dxf' : 'svg'}', dxf ? 'dxf' : 'svg', dxf ? 'DXF' : 'SVG', text.toUtf8());
+  }
 
   Future<void> _savePng() async {
     final b = _shot.currentContext?.findRenderObject();
     if (b is! RenderRepaintBoundary) return;
-    final img = await b.toImage(pixelRatio: 2);
-    final data = await img.toByteData(format: ui.ImageByteFormat.png);
-    img.dispose();
+    // About 3000 px wide at most.
+    final ratio = (3000 / math.max(1.0, b.size.width)).clamp(1.0, 2.0);
+    final img = await b.toImage(pixelRatio: ratio);
+    ByteData? data;
+    try {
+      data = await img.toByteData(format: ui.ImageByteFormat.png);
+    } finally {
+      img.dispose();
+    }
     if (data == null) return;
     await _saveText('${tr('Vista', 'Preview')} $_name.png', 'png', 'PNG', data.buffer.asUint8List());
   }
 
+  Future<bool> _sendAnyway() async {
+    final m = _map;
+    final lost = (m?.dropped.length ?? 0) + (_l.pixelCount - _l.placed);
+    if (lost == 0) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('El mapa está incompleto', 'The map is incomplete')),
+        content: Text(tr(
+            '$lost LED quedan fuera del mapa (grupos sin dibujo o LED que no caben) y no se verán en los efectos 2D. '
+                'Para ellos usa el escaneo. ¿Enviar igual?',
+            '$lost LEDs are not on the map (groups without a drawing or LEDs that do not fit) and will not show in 2D '
+                'effects. Scan them instead. Send anyway?')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Enviar igual', 'Send anyway'))),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
   Future<void> _send() async {
     final w = widget.wled;
-    if (w == null) return;
+    if (w == null || !await _sendAnyway() || !mounted) return;
     setState(() => _sending = true);
     try {
       final m = _map;
@@ -191,6 +288,7 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
       _snack(tr('Mapa enviado. El letrero se reinicia.', 'Map sent. The sign restarts.'));
       for (var i = 0; i < 10; i++) {
         await Future<void>.delayed(const Duration(seconds: 3));
+        if (!mounted) return;
         try {
           await w.fullSegment(m.width, m.height);
           break;
@@ -198,7 +296,8 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
           // Still rebooting.
         }
       }
-    } on Exception catch (e) {
+    } catch (e) {
+      // Network errors, and an ArgumentError from the map builder.
       _snack('${S.of('error')}: $e');
     } finally {
       if (mounted) setState(() => _sending = false);
@@ -243,7 +342,6 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
   }
 
   Widget _preview() {
-    final f = _f;
     final photo = _photo;
     final aspect = photo == null ? 16 / 9 : photo.width / photo.height;
     return Center(
@@ -254,21 +352,22 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
             onPointerSignal: (e) {
               if (e is PointerScrollEvent) {
                 final k = e.scrollDelta.dy > 0 ? 0.95 : 1.05;
-                widget.onFacade(f.copyWith(width: (f.width * k).clamp(0.02, 5.0)));
+                _move(_f.copyWith(width: (_f.width * k).clamp(0.02, 5.0)));
               }
             },
             child: GestureDetector(
-              onPanUpdate: (d) => widget.onFacade(f.copyWith(
-                centerX: (f.centerX + d.delta.dx / box.maxWidth).clamp(-1.0, 2.0),
-                centerY: (f.centerY + d.delta.dy / box.maxHeight).clamp(-1.0, 2.0),
+              onPanUpdate: (d) => _move(_f.copyWith(
+                centerX: (_f.centerX + d.delta.dx / box.maxWidth).clamp(-1.0, 2.0),
+                centerY: (_f.centerY + d.delta.dy / box.maxHeight).clamp(-1.0, 2.0),
               )),
+              onPanEnd: (_) => _move(_f, save: true),
               child: RepaintBoundary(
                 key: _shot,
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(8),
                   child: CustomPaint(
                     size: Size(box.maxWidth, box.maxHeight),
-                    painter: _NightPainter(_l, _rgb, photo, f, _route),
+                    painter: _NightPainter(_l, _rgb, photo, _view, _route, Listenable.merge([_frame, _view])),
                   ),
                 ),
               ),
@@ -331,8 +430,7 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
           icon: Icon(_play ? Icons.pause : Icons.play_arrow),
           onPressed: () => setState(() => _play = !_play),
         ),
-        const Spacer(),
-        Flexible(child: Text(tr('Ruta de la cinta', 'Strip path'), overflow: TextOverflow.ellipsis)),
+        Expanded(child: Text(tr('Ruta de la cinta', 'Strip path'), textAlign: TextAlign.end, overflow: TextOverflow.ellipsis)),
         Switch(value: _route, onChanged: (v) => setState(() => _route = v)),
       ]),
       Wrap(spacing: 8, runSpacing: 8, children: [
@@ -342,17 +440,28 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
           onPressed: _pickPhoto,
         ),
         if (f.photoPath.isNotEmpty)
-          TextButton(onPressed: () => widget.onFacade(f.copyWith(photoPath: '')), child: Text(tr('Quitar foto', 'Remove photo'))),
+          TextButton(
+            onPressed: () {
+              setState(() => _move(_f.copyWith(photoPath: ''), save: true));
+              unawaited(_loadPhoto(''));
+            },
+            child: Text(tr('Quitar foto', 'Remove photo')),
+          ),
       ]),
       const SizedBox(height: 8),
       Text(tr('Noche', 'Night')),
-      Slider(value: f.night, onChanged: (v) => widget.onFacade(f.copyWith(night: v))),
+      Slider(
+        value: f.night,
+        onChanged: (v) => setState(() => _move(_f.copyWith(night: v))),
+        onChangeEnd: (v) => _move(_f.copyWith(night: v), save: true),
+      ),
       Text(tr('Tamaño en la foto', 'Size on the photo')),
       Slider(
         value: f.width.clamp(0.05, 1.5),
         min: 0.05,
         max: 1.5,
-        onChanged: (v) => widget.onFacade(f.copyWith(width: v)),
+        onChanged: (v) => setState(() => _move(_f.copyWith(width: v))),
+        onChangeEnd: (v) => _move(_f.copyWith(width: v), save: true),
       ),
       Text(tr('Arrastra el letrero para moverlo; la rueda del mouse cambia el tamaño.',
           'Drag the sign to move it; the mouse wheel changes the size.'),
@@ -386,13 +495,12 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
         OutlinedButton.icon(
           icon: const Icon(Icons.content_cut),
           label: const Text('SVG'),
-          onPressed: () => _saveText('${tr('Corte', 'Cut')} $_name.svg', 'svg', 'SVG',
-              cutSvg(_l, options: _cut, title: widget.result.plan.title).toUtf8()),
+          onPressed: () => _saveCut(false),
         ),
         OutlinedButton.icon(
           icon: const Icon(Icons.content_cut),
           label: const Text('DXF'),
-          onPressed: () => _saveText('${tr('Corte', 'Cut')} $_name.dxf', 'dxf', 'DXF', cutDxf(_l, options: _cut).toUtf8()),
+          onPressed: () => _saveCut(true),
         ),
       ]),
       const Divider(height: 28),
@@ -419,17 +527,20 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
 }
 
 /// The facade photo darkened for the night, the sign drawing faintly lit
-/// and every pixel as a glowing dot in its effect colour.
+/// and every pixel as a glowing dot in its effect colour. Repaints on its
+/// own for each effect frame and each move ([repaint]), without
+/// rebuilding the tab.
 class _NightPainter extends CustomPainter {
   final SignLayout l;
   final Float32List rgb;
   final ui.Image? photo;
-  final FacadeView f;
+  final ValueListenable<FacadeView> view;
   final bool route;
-  _NightPainter(this.l, this.rgb, this.photo, this.f, this.route);
+  _NightPainter(this.l, this.rgb, this.photo, this.view, this.route, Listenable repaint) : super(repaint: repaint);
 
   @override
   void paint(Canvas canvas, Size size) {
+    final f = view.value;
     final img = photo;
     if (img != null) {
       paintImage(canvas: canvas, rect: Offset.zero & size, image: img, fit: BoxFit.cover);
@@ -438,9 +549,13 @@ class _NightPainter extends CustomPainter {
       canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF0B0908));
     }
     final b = l.bounds;
-    if (b.width <= 0 && b.height <= 0) return;
-    final signW = (img == null ? 0.8 : f.width) * size.width;
-    final k = signW / math.max(1e-6, b.width);
+    final span = math.max(b.width, b.height);
+    if (span <= 0 || size.isEmpty) return;
+    // On the photo: the width the user set. Without a photo: fit the view.
+    final k = img == null
+        ? 0.85 * math.min(size.width / math.max(b.width, 1e-6), size.height / math.max(b.height, 1e-6))
+        : f.width * size.width / math.max(b.width, span * 0.05);
+    if (!k.isFinite || k <= 0) return;
     final cx = (img == null ? 0.5 : f.centerX) * size.width, cy = (img == null ? 0.5 : f.centerY) * size.height;
     Offset at(math.Point<double> p) => Offset(cx + (p.x - b.left - b.width / 2) * k, cy + (p.y - b.top - b.height / 2) * k);
 
@@ -448,52 +563,68 @@ class _NightPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = math.max(1, 3 * k)
       ..color = const Color(0x66FFFFFF);
+    final neon = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = math.max(2, 8 * k)
+      ..color = const Color(0xFFFF6A3D)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
     for (final d in l.drawings) {
       for (final line in d.shape) {
-        final path = Path()..moveTo(at(line.first).dx, at(line.first).dy);
+        if (line.length < 2) continue;
+        final first = at(line.first);
+        final path = Path()..moveTo(first.dx, first.dy);
         for (final p in line.skip(1)) {
-          path.lineTo(at(p).dx, at(p).dy);
+          final o = at(p);
+          path.lineTo(o.dx, o.dy);
         }
-        // Single-colour neon: drawn as a warm glowing line.
-        canvas.drawPath(
-            path,
-            d.addressable
-                ? face
-                : (Paint()
-                  ..style = PaintingStyle.stroke
-                  ..strokeWidth = math.max(2, 8 * k)
-                  ..color = const Color(0xFFFF6A3D)
-                  ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4)));
+        // Single-colour neon: a warm glowing line.
+        canvas.drawPath(path, d.addressable ? face : neon);
       }
     }
     final r = math.max(1.5, 6 * k);
-    final glow = Paint()..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.6);
-    final core = Paint();
+    final colours = List<Color?>.filled(l.spots.length, null);
+    final centres = List<Offset?>.filled(l.spots.length, null);
     for (var i = 0; i < l.spots.length; i++) {
       final p = l.spots[i];
       if (p == null || i * 3 + 2 >= rgb.length) continue;
-      final c = Color.fromARGB(
-          255, (rgb[i * 3].clamp(0.0, 1.0) * 255).round(), (rgb[i * 3 + 1].clamp(0.0, 1.0) * 255).round(), (rgb[i * 3 + 2].clamp(0.0, 1.0) * 255).round());
-      final o = at(p);
-      canvas.drawCircle(o, r * 2.2, glow..color = c.withValues(alpha: 0.55));
-      canvas.drawCircle(o, r * 0.7, core..color = Color.lerp(c, Colors.white, 0.35)!);
+      centres[i] = at(p);
+      colours[i] = Color.fromARGB(255, (rgb[i * 3].clamp(0.0, 1.0) * 255).round(),
+          (rgb[i * 3 + 1].clamp(0.0, 1.0) * 255).round(), (rgb[i * 3 + 2].clamp(0.0, 1.0) * 255).round());
+    }
+    // Glow: all halos in one layer, blurred once.
+    canvas.saveLayer(Offset.zero & size, Paint()..imageFilter = ui.ImageFilter.blur(sigmaX: r * 1.6, sigmaY: r * 1.6));
+    final halo = Paint();
+    for (var i = 0; i < centres.length; i++) {
+      final o = centres[i];
+      if (o != null) canvas.drawCircle(o, r * 2.2, halo..color = colours[i]!.withValues(alpha: 0.6));
+    }
+    canvas.restore();
+    final core = Paint();
+    for (var i = 0; i < centres.length; i++) {
+      final o = centres[i];
+      if (o != null) canvas.drawCircle(o, r * 0.7, core..color = Color.lerp(colours[i], Colors.white, 0.35)!);
     }
     if (route) {
       final line = Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.5
         ..color = const Color(0xFF34D399);
+      final dot = Paint()..color = const Color(0xFF34D399);
       for (final g in l.groups) {
-        final pts = [for (var i = g.first; i <= g.last && i < l.spots.length; i++) if (l.spots[i] != null) at(l.spots[i]!)];
+        final pts = [
+          for (var i = g.first; i <= g.last && i < centres.length; i++)
+            if (centres[i] != null) centres[i]!
+        ];
         if (pts.length < 2) continue;
         canvas.drawPoints(ui.PointMode.polygon, pts, line);
-        canvas.drawCircle(pts.first, 5, Paint()..color = const Color(0xFF34D399));
+        canvas.drawCircle(pts.first, 5, dot);
       }
     }
   }
 
   @override
-  bool shouldRepaint(_NightPainter old) => true;
+  bool shouldRepaint(_NightPainter old) =>
+      !identical(old.l, l) || !identical(old.rgb, rgb) || old.photo != photo || old.route != route || old.view != view;
 }
 
 extension on String {

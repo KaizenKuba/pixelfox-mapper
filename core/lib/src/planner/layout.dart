@@ -36,7 +36,10 @@ class LayoutGroup {
   /// true for pixel modules (holes in the face for each pixel).
   final bool modules;
 
-  const LayoutGroup(this.name, this.first, this.count, this.shape, this.path, {this.modules = false});
+  /// Identical faces: copy c uses pixels first + c * count / copies.
+  final int copies;
+
+  const LayoutGroup(this.name, this.first, this.count, this.shape, this.path, {this.modules = false, this.copies = 1});
 
   int get last => first + count - 1;
 }
@@ -89,10 +92,25 @@ class SignLayout {
           if (spots[i] != null) i: spots[i]!
       };
 
-  /// WLED 2D map, same builder as the camera scan.
-  LedMap ledMap(String name, {LedMapBuilder builder = const LedMapBuilder()}) => builder.build(name, {
-        for (final e in points.entries) e.key: LedPoint(e.key, e.value.x, e.value.y, pixels: 1, confidence: 1)
-      });
+  /// WLED 2D map, same builder as the camera scan. A map cell holds one
+  /// LED, so copies (identical faces sharing spots) are put side by side
+  /// on the map, one sign width apart.
+  LedMap ledMap(String name, {LedMapBuilder builder = const LedMapBuilder()}) {
+    final shift = bounds.width + 50;
+    final out = <int, LedPoint>{};
+    points.forEach((i, p) => out[i] = LedPoint(i, p.x, p.y, pixels: 1, confidence: 1));
+    for (final g in groups) {
+      if (g.copies <= 1) continue;
+      final per = g.count ~/ g.copies;
+      for (var i = g.first + per; i <= g.last; i++) {
+        final p = out[i];
+        if (p == null) continue;
+        final c = (i - g.first) ~/ per;
+        out[i] = LedPoint(i, p.x + c * shift, p.y, pixels: 1, confidence: 1);
+      }
+    }
+    return builder.build(name, out);
+  }
 
   /// LED groups for the studio (`/pfgroups.json`).
   String groupsJson() => jsonEncode({
@@ -123,7 +141,9 @@ class SignLayout {
       final perCopy = g.pixels ~/ copies;
       final modules = g.light!.cat == CompCat.module;
       final rows = pg.mode == GroupMode.fill || (modules && pg.mode != GroupMode.outline);
-      final path = rows ? fillRows(pg.shape, _rowStepMm(pg, g.light!, perCopy)) : pg.shape;
+      final filled = rows ? fillRows(pg.shape, _rowStepMm(pg, perCopy)) : const <List<math.Point<double>>>[];
+      // No closed shape to fill: follow the lines instead.
+      final path = filled.isNotEmpty ? filled : [for (final l in pg.shape) if (l.isNotEmpty) l];
       final pts = spread(path, perCopy);
       for (var c = 0; c < copies; c++) {
         for (var i = 0; i < pts.length; i++) {
@@ -131,12 +151,12 @@ class SignLayout {
           if (n < total) spots[n] = pts[i];
         }
       }
-      groups.add(LayoutGroup(pg.name, g.firstPixel, g.pixels, pg.shape, path, modules: modules));
+      groups.add(LayoutGroup(pg.name, g.firstPixel, g.pixels, pg.shape, path, modules: modules, copies: copies));
     }
     return SignLayout(total, spots, groups, missing, drawings);
   }
 
-  static double _rowStepMm(PlanGroup g, Component light, int pixels) {
+  static double _rowStepMm(PlanGroup g, int pixels) {
     if (g.spacingCm > 0) return g.spacingCm * 10;
     // No row spacing given: square grid for the number of modules.
     final area = _areaOf(g.shape);
@@ -146,7 +166,8 @@ class SignLayout {
   /// [n] points evenly along [lines] (each spot in the middle of its
   /// share), jumping from one line to the next without counting the gap.
   static List<math.Point<double>> spread(List<List<math.Point<double>>> lines, int n) {
-    if (n <= 0) return const [];
+    lines = [for (final l in lines) if (l.isNotEmpty) l];
+    if (n <= 0 || lines.isEmpty) return const [];
     var total = 0.0;
     for (final l in lines) {
       for (var i = 1; i < l.length; i++) {
@@ -192,11 +213,13 @@ class SignLayout {
     }
     final h = maxY - minY;
     if (h <= 0) return const [];
+    // At most this many rows (a tiny spacing on a big sign).
+    stepMm = math.max(stepMm, h / _maxRows);
     final rowsN = math.max(1, (h / stepMm).floor());
     // Centre the rows in the height.
     final start = minY + (h - (rowsN - 1) * stepMm) / 2;
     final out = <List<math.Point<double>>>[];
-    for (var r = 0; r < rowsN && r < 5000; r++) {
+    for (var r = 0; r < rowsN; r++) {
       final y = start + r * stepMm;
       final xs = <double>[];
       for (final l in polys) {
@@ -220,6 +243,8 @@ class SignLayout {
     }
     return out;
   }
+
+  static const _maxRows = 2000;
 
   static double _areaOf(List<List<math.Point<double>>> shape) {
     var a = 0.0;
