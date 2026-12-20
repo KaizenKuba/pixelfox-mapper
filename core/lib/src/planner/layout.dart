@@ -86,6 +86,30 @@ class SignLayout {
     return math.Rectangle(minX, minY, maxX - minX, maxY - minY);
   }
 
+  /// The LEDs of [g] in strip order, cut into runs where the strip jumps
+  /// (a wire from one shape to the next, longer than 2.5 x the usual step).
+  List<List<math.Point<double>>> runsOf(LayoutGroup g) {
+    final pts = <math.Point<double>>[];
+    for (var i = g.first; i <= g.last && i < spots.length; i++) {
+      final p = spots[i];
+      if (p != null && (pts.isEmpty || pts.last != p)) pts.add(p);
+    }
+    if (pts.length < 2) return const [];
+    final steps = [for (var i = 1; i < pts.length; i++) pts[i].distanceTo(pts[i - 1])]..sort();
+    final jump = steps[steps.length ~/ 2] * 2.5;
+    final runs = <List<math.Point<double>>>[
+      [pts.first]
+    ];
+    for (var i = 1; i < pts.length; i++) {
+      if (pts[i].distanceTo(pts[i - 1]) > jump) {
+        runs.add([pts[i]]);
+      } else {
+        runs.last.add(pts[i]);
+      }
+    }
+    return runs;
+  }
+
   /// Placed pixels for the effects preview and the map builder.
   Map<int, math.Point<double>> get points => {
         for (var i = 0; i < spots.length; i++)

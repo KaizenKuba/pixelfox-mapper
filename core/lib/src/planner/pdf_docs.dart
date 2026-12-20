@@ -6,7 +6,9 @@ import 'package:pdf/widgets.dart' as pw;
 
 import 'calc.dart';
 import 'guide.dart';
+import 'layout.dart';
 import 'money.dart';
+import 'pdf_drawing.dart';
 import 'plan.dart';
 
 /// The three documents of the planner, as PDF bytes:
@@ -124,7 +126,11 @@ List<String> sellingPoints(PlanResult r, {bool es = true}) {
   ];
 }
 
-Future<Uint8List> quotePdf(PlanResult r, CompanyProfile co, PdfFonts fonts, {bool es = true, DateTime? date}) async {
+/// [preview] = a picture of the sign for the client (PNG or JPEG, e.g.
+/// the night view on the facade). Without it, the sign is drawn from the
+/// SVG drawing of the plan, if there is one.
+Future<Uint8List> quotePdf(PlanResult r, CompanyProfile co, PdfFonts fonts,
+    {bool es = true, DateTime? date, Uint8List? preview}) async {
   String t(String a, String b) => es ? a : b;
   final p = r.plan;
   final s = p.settings;
@@ -133,6 +139,18 @@ Future<Uint8List> quotePdf(PlanResult r, CompanyProfile co, PdfFonts fonts, {boo
   final doc = pw.Document(theme: _theme(fonts), title: '${t('Cotización', 'Quote')} ${p.title}', author: co.name);
 
   final lines = r.quoteLines(es);
+  final layout = SignLayout.fromResult(r);
+  pw.Widget? picture;
+  if (preview != null && preview.isNotEmpty) {
+    try {
+      picture = pw.Center(child: pw.Image(pw.MemoryImage(preview), height: 230, fit: pw.BoxFit.contain));
+    } catch (_) {
+      picture = null; // not an image: fall back to the drawing
+    }
+  }
+  if (picture == null && layout.drawings.isNotEmpty) {
+    picture = pw.Center(child: signDrawingPdf(layout, height: 210));
+  }
   final body = <pw.Widget>[];
   if (s.showDetail) {
     body.add(_table(
@@ -184,6 +202,7 @@ Future<Uint8List> quotePdf(PlanResult r, CompanyProfile co, PdfFonts fonts, {boo
           t('Validez: ${s.validityDays} días', 'Valid for ${s.validityDays} days'),
         ])),
       ]),
+      if (picture != null) ...[pw.SizedBox(height: 12), picture],
       pw.SizedBox(height: 12),
       pw.Text(t('Incluye', 'Includes'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
       pw.SizedBox(height: 4),
@@ -289,6 +308,27 @@ Future<Uint8List> guidePdf(PlanResult r, CompanyProfile co, PdfFonts fonts, {boo
       pw.SizedBox(height: 4),
       wiringDiagram(r, es: es),
       pw.SizedBox(height: 10),
+      ...() {
+        final l = SignLayout.fromResult(r);
+        if (l.groups.every((g) => l.runsOf(g).isEmpty)) return <pw.Widget>[];
+        return [
+          pw.Text(t('Ruta de la cinta', 'Strip path'), style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12, color: _blue)),
+          pw.SizedBox(height: 3),
+          pw.Bullet(
+              text: t('Pon la cinta siguiendo la línea verde: el punto y la flecha marcan el primer LED de cada grupo y hacia dónde va. '
+                  'Así el mapa del programa calza sin escanear.',
+                  'Lay the strip along the green line: the dot and arrow mark the first LED of each group and its direction. '
+                  'Then the map from the drawing matches without scanning.'),
+              style: const pw.TextStyle(fontSize: 9.5)),
+          pw.Bullet(
+              text: t('Línea gris punteada = cable de salto a la siguiente forma (sin LED).',
+                  'Dotted grey line = jump wire to the next shape (no LEDs).'),
+              style: const pw.TextStyle(fontSize: 9.5)),
+          pw.SizedBox(height: 4),
+          pw.Center(child: signDrawingPdf(l, style: SignStyle.route, height: 330)),
+          pw.SizedBox(height: 10),
+        ];
+      }(),
       for (final st in steps) ...[
         pw.Text(st.title, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12, color: _blue)),
         pw.SizedBox(height: 3),

@@ -50,29 +50,7 @@ _Holes _holes(SignLayout l, CutOptions o) {
   return _Holes(at, o.holeMm / 2);
 }
 
-/// The LEDs of [g] in strip order, cut into runs where the strip jumps
-/// (a wire from one shape to the next, longer than 2.5 x the usual step).
-List<List<math.Point<double>>> _routeOf(SignLayout l, LayoutGroup g) {
-  final pts = <math.Point<double>>[];
-  for (var i = g.first; i <= g.last && i < l.spots.length; i++) {
-    final p = l.spots[i];
-    if (p != null && (pts.isEmpty || pts.last != p)) pts.add(p);
-  }
-  if (pts.length < 2) return const [];
-  final steps = [for (var i = 1; i < pts.length; i++) pts[i].distanceTo(pts[i - 1])]..sort();
-  final jump = steps[steps.length ~/ 2] * 2.5;
-  final runs = <List<math.Point<double>>>[
-    [pts.first]
-  ];
-  for (var i = 1; i < pts.length; i++) {
-    if (pts[i].distanceTo(pts[i - 1]) > jump) {
-      runs.add([pts[i]]);
-    } else {
-      runs.last.add(pts[i]);
-    }
-  }
-  return runs;
-}
+List<List<math.Point<double>>> _routeOf(SignLayout l, LayoutGroup g) => l.runsOf(g);
 
 String _f(double v) => v.toStringAsFixed(2);
 

@@ -174,6 +174,14 @@ to the new names).
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
 
+## v0.16: documents for the client and starting templates
+- `pdf_drawing.dart`: `signDrawingPdf` draws the sign in the PDF (night look
+  or strip route with start dot, arrow, LED numbers, dashed jumps).
+- Quote PDF shows the night-view PNG ("Usar esta vista en la cotización")
+  or, without it, the drawing; assembly guide adds the "Ruta de la cinta" page.
+- `templates.dart`: `planTemplates` (lit letters, light box, neon logo, 12 mm
+  pixel screen, shop front outline) offered by **Nuevo**; only default ids.
+
 ## v0.15: map without scanning, night view, cut files
 - `PlanGroup.shape` keeps the SVG drawing (mm, simplified to 0.3 mm) in the
   `.pfplan`; `SignLayout` (`core/lib/src/planner/layout.dart`) places every

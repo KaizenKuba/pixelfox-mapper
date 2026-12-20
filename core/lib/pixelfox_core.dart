@@ -25,4 +25,6 @@ export 'src/planner/money.dart';
 export 'src/planner/plan.dart';
 export 'src/planner/guide.dart';
 export 'src/planner/pdf_docs.dart';
+export 'src/planner/pdf_drawing.dart';
+export 'src/planner/templates.dart';
 export 'src/planner/svg_measure.dart';

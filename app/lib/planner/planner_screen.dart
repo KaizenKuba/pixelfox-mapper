@@ -41,6 +41,9 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
   CompanyProfile _co = const CompanyProfile();
   SignPlan _plan = SignPlan.example();
   PlanResult? _r;
+
+  /// Night view picture for the quote (this session only).
+  Uint8List? _preview;
   String? _path;
   String _saved = '';
   int _ver = 0; // bumps when rows are rebuilt from the plan
@@ -123,9 +126,15 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
 
   Future<void> _new() async {
     if (!await _okToDrop()) return;
+    if (!mounted) return;
+    final picked = await showDialog<_NewChoice>(context: context, builder: (_) => const _NewSignDialog());
+    if (picked == null) return;
     _path = null;
     _saved = '';
-    _set(SignPlan(title: tr('Letrero nuevo', 'New sign'), settings: _plan.settings), rebuild: true);
+    _preview = null;
+    final plan = picked.template?.start(_plan.settings, es: _es) ??
+        SignPlan(title: tr('Letrero nuevo', 'New sign'), settings: _plan.settings);
+    _set(plan, rebuild: true);
   }
 
   Future<void> _open() async {
@@ -136,6 +145,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
       final p = SignPlan.fromJsonText(await f.readAsString());
       _path = f.path;
       _saved = p.toJsonText();
+      _preview = null;
       _set(p, rebuild: true);
     } catch (e) {
       _snack('${S.of('error')}: $e');
@@ -213,7 +223,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     final String name;
     switch (which) {
       case 'quote':
-        bytes = await quotePdf(r, _co, f, es: _es);
+        bytes = await quotePdf(r, _co, f, es: _es, preview: _preview);
         name = '${tr('Cotizacion', 'Quote')} ${_safe(_plan.title)}.pdf';
       case 'buy':
         bytes = await shoppingPdf(r, _co, f, es: _es);
@@ -293,7 +303,12 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                     _buyTab(r),
                     _quoteTab(r),
                     _guideTab(r),
-                    MapTab(result: r, wled: widget.wled, onFacade: (v) => _set(_plan.copyWith(facade: v))),
+                    MapTab(
+                      result: r,
+                      wled: widget.wled,
+                      onFacade: (v) => _set(_plan.copyWith(facade: v)),
+                      onPreview: (png) => setState(() => _preview = png),
+                    ),
                   ]),
                 ),
               ]),
@@ -728,7 +743,28 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     final s = _plan.settings;
     String m(double v) => money(v, currency: s.currency, usdRate: s.usdRate);
     final totals = r.sectionTotals(_es);
+    final drawn = _plan.groups.any((g) => g.hasShape);
     return ListView(padding: const EdgeInsets.all(16), children: [
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Row(children: [
+          Icon(_preview != null || drawn ? Icons.image_outlined : Icons.info_outline, size: 18, color: cs.onSurfaceVariant),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              _preview != null
+                  ? tr('El PDF lleva la vista de noche de la pestaña 6.', 'The PDF shows the night view from tab 6.')
+                  : drawn
+                      ? tr('El PDF lleva el dibujo del letrero encendido. Para la foto de la fachada: pestaña 6, «Usar esta vista en la cotización».',
+                          'The PDF shows the lit sign drawing. For the facade photo: tab 6, "Use this view in the quote".')
+                      : tr('Importa el SVG del letrero para que el PDF muestre cómo se verá.',
+                          'Import the SVG of the sign so the PDF shows how it will look.'),
+              style: t.bodySmall,
+            ),
+          ),
+          if (_preview != null) TextButton(onPressed: () => setState(() => _preview = null), child: Text(tr('Quitar', 'Remove'))),
+        ]),
+      ),
       _section(tr('Precio', 'Pricing'), [
         Wrap(spacing: 12, runSpacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
           _textField(tr('N° de cotización', 'Quote number'), _plan.quoteNumber, (v) => _set(_plan.copyWith(quoteNumber: v)), width: 150),
@@ -898,4 +934,47 @@ class _CompanyDialogState extends State<_CompanyDialog> {
       ],
     );
   }
+}
+
+/// What "Nuevo" starts from: an empty plan ([template] null) or a template.
+class _NewChoice {
+  final PlanTemplate? template;
+  const _NewChoice(this.template);
+}
+
+/// Picks an empty sign or one of the ready templates.
+class _NewSignDialog extends StatelessWidget {
+  const _NewSignDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final es = _es;
+    return SimpleDialog(
+      title: Text(tr('Letrero nuevo', 'New sign')),
+      children: [
+        _option(context, Icons.crop_square, tr('Vacío', 'Empty'),
+            tr('Empieza de cero o importa tu SVG.', 'Start from scratch or import your SVG.'), const _NewChoice(null)),
+        const Divider(),
+        for (final t in planTemplates)
+          _option(context, _icon(t.id), t.label(es), t.description(es), _NewChoice(t)),
+      ],
+    );
+  }
+
+  static IconData _icon(String id) => switch (id) {
+        'letters' => Icons.text_fields,
+        'lightbox' => Icons.wb_iridescent_outlined,
+        'neon' => Icons.gesture,
+        'pixels' => Icons.grid_on,
+        'facade' => Icons.storefront_outlined,
+        _ => Icons.lightbulb_outline,
+      };
+
+  Widget _option(BuildContext context, IconData icon, String title, String desc, _NewChoice choice) =>
+      ListTile(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(desc),
+        onTap: () => Navigator.of(context).pop(choice),
+      );
 }
