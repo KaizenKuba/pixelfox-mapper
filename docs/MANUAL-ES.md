@@ -342,6 +342,20 @@ Con el letrero conectado, pulsa **Instalación y mantenimiento**. Tiene tres her
    Al terminar te da el **Acta de instalación** en PDF: el resultado de cada prueba, la etiqueta del letrero y espacio para la firma del instalador y del cliente.
 2. **Etiqueta del letrero (QR).** Una etiqueta de **10 × 7 cm** para pegar dentro del letrero, junto a la placa: nombre, LED, fuente, fecha y tu teléfono (de *Mi empresa* en el Planificador). Un QR **conecta al Wi-Fi** del letrero y otro **abre el control**. La clave del Wi-Fi es opcional: déjala vacía si no quieres que se vea. Imprime al 100 %.
 3. **Respaldo en un archivo.** **Guardar respaldo** baja todo lo del letrero (mapa, grupos, shows, presets, modo cliente, foto y ajustes) a un archivo `.pfbackup`. Si la placa se daña o quieres clonar un letrero, pones una placa nueva con el firmware Pixel Fox, conectas y **Restaurar respaldo**. Marca **Mantener los ajustes de esta placa** si la nueva placa ya tiene su nombre, pines y Wi-Fi configurados. Las claves del Wi-Fi nunca se guardan en el respaldo.
+4. **Salud del letrero.** Una lista con verde (bien), amarillo (revisar) o rojo (atención) y qué hacer en cada caso: firmware, hora de la placa, reinicios (cortes de luz), señal Wi-Fi, corriente frente al límite de la fuente, velocidad de los efectos, memoria y espacio de archivos. Se actualiza cada 5 s. El botón de arriba a la derecha **copia un informe** para enviarlo por WhatsApp o correo.
+
+## 15. Horario inteligente (desde 0.22)
+
+Con el letrero conectado, pulsa **Horario inteligente**. El letrero se enciende y apaga solo, sin teléfono:
+
+- **Ciudad**: elige la más cercana (Arica a Punta Arenas). Con ella la placa calcula la **puesta de sol** de cada día.
+- **Encender al atardecer** (puedes adelantar o atrasar hasta 59 min) o **a una hora fija**. La app muestra a qué hora se pone el sol hoy.
+- **Qué se muestra**: el show del editor, el show del Estudio o cualquier preset con nombre.
+- **Apagar a una hora** (opcional) y los **días** de la semana.
+
+Pulsa **Guardar en el letrero**. Se guarda en la placa (en los temporizadores de WLED).
+
+**La hora:** sin internet la placa no sabe la hora. La app se la envía **cada vez que te conectas**, también el cambio de horario de verano. Si el letrero se queda sin luz, conéctate una vez con la app. Para que nunca la pierda, pon un reloj **DS3231** en la placa.
 
 ## 11. Problemas frecuentes
 

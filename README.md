@@ -216,6 +216,13 @@ to the new names).
 - `install_check.dart` + `install_pdf.dart`: install test steps and frames
   (white 30 %, R/G/B 50 %, each group with first LED green / last red),
   handover report PDF and the 10 × 7 cm sign sticker with Wi-Fi and control QR.
+- `schedule.dart`: smart schedule in WLED's own timers (slot 0 fixed on, slot 1
+  off via API preset 250, slot 9 sunset ± 59 min), place for the sunset
+  (`if.ntp.lt/ln`, tz 0 + phone offset) and the NOAA sunset WLED uses. The app
+  sends the phone time at every connection (`{"time": epoch}`).
+- `sign_health.dart`: plain-words checks from `/json/info` (firmware pf version,
+  clock year, uptime, Wi-Fi signal, ABL current vs limit, fps, free heap, fs use)
+  with OK / info / warn / bad and a text report.
 - `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
   bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
   touching loose lines are chained into outlines, `$INSUNITS` sets the scale.
