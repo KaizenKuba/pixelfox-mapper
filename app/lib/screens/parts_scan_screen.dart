@@ -60,9 +60,7 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
       SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
     }
     // Start with two parts sharing the LEDs; the installer changes them.
-    final half = widget.ledCount ~/ 2;
-    _addPart('Logo', half);
-    _addPart('Texto', widget.ledCount - half);
+    _setGroupCount(2);
   }
 
   @override
@@ -77,6 +75,42 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
   void _addPart(String name, int count) {
     _names.add(TextEditingController(text: name));
     _counts.add(TextEditingController(text: '$count'));
+  }
+
+  /// Makes the list [n] groups long: keeps what is typed in the first
+  /// ones and shares the LEDs not yet given out among the new ones.
+  void _setGroupCount(int n) {
+    n = n.clamp(1, 64);
+    while (_names.length > n) {
+      _removeGroup(_names.length - 1);
+    }
+    final add = n - _names.length;
+    if (add > 0) {
+      final left = math.max(0, widget.ledCount - _sum);
+      for (var i = 0; i < add; i++) {
+        final share = left ~/ add + (i < left % add ? 1 : 0);
+        _addPart('${tr('Grupo', 'Group')} ${_names.length + 1}', share);
+      }
+    }
+  }
+
+  /// Removes group [i]; its LEDs go to the group before it (or after), so
+  /// the total stays right.
+  void _removeGroup(int i) {
+    final moved = int.tryParse(_counts[i].text.trim()) ?? 0;
+    _names.removeAt(i).dispose();
+    _counts.removeAt(i).dispose();
+    if (_counts.isEmpty) return;
+    final to = _counts[math.max(0, i - 1)];
+    to.text = '${(int.tryParse(to.text.trim()) ?? 0) + moved}';
+  }
+
+  /// Same number of LEDs in every group (the last ones get the rest).
+  void _shareEqually() {
+    final n = _counts.length;
+    for (var i = 0; i < n; i++) {
+      _counts[i].text = '${widget.ledCount ~/ n + (i < widget.ledCount % n ? 1 : 0)}';
+    }
   }
 
   int get _sum => _counts.fold(0, (s, c) => s + (int.tryParse(c.text.trim()) ?? 0));
@@ -127,10 +161,25 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
 
   static ScanResult _decode((int, List<GrayImage>) a) => ScanDecoder(ScanPlan(a.$1)).decode(a.$2);
 
+  /// Scanning one group again from the join screen.
+  bool _redoOne = false;
+
+  void _rescan(int k) {
+    setState(() {
+      _k = k;
+      _redoOne = true;
+      _status = '';
+      _step = _Step.part;
+    });
+  }
+
   void _nextPart() {
     setState(() {
       _status = '';
-      if (_k + 1 < _parts.length) {
+      if (_redoOne) {
+        _redoOne = false;
+        _step = _boxes.isEmpty ? _Step.overview : _Step.combine;
+      } else if (_k + 1 < _parts.length) {
         _k++;
       } else {
         _step = _Step.overview;
@@ -215,18 +264,18 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(tr('Escanear por partes', 'Scan by parts'))),
+      appBar: AppBar(title: Text(tr('Escanear por grupos', 'Scan by groups'))),
       body: switch (_step) {
         _Step.setup => _setup(),
         _Step.part => _camera(
-            tr('Parte ${_k + 1} de ${_parts.length}: «${_parts[_k].name}» (LEDs ${_parts[_k].first}–${_parts[_k].last})',
-                'Part ${_k + 1} of ${_parts.length}: "${_parts[_k].name}" (LEDs ${_parts[_k].first}–${_parts[_k].last})'),
-            tr('Acércate hasta que esta parte llene la pantalla. Solo se encienden sus LEDs.',
-                'Move close until this part fills the screen. Only its LEDs light up.'),
+            tr('Grupo ${_k + 1} de ${_parts.length}: «${_parts[_k].name}» (LEDs ${_parts[_k].first}–${_parts[_k].last})',
+                'Group ${_k + 1} of ${_parts.length}: "${_parts[_k].name}" (LEDs ${_parts[_k].first}–${_parts[_k].last})'),
+            tr('Acércate hasta que este grupo llene la pantalla. Solo se encienden sus LEDs.',
+                'Move close until this group fills the screen. Only its LEDs light up.'),
             [
               FilledButton.icon(
                 icon: const Icon(Icons.play_arrow),
-                label: Text(_results[_k] == null ? tr('Escanear parte', 'Scan part') : tr('Repetir', 'Repeat')),
+                label: Text(_results[_k] == null ? tr('Escanear grupo', 'Scan group') : tr('Repetir', 'Repeat')),
                 onPressed: _busy ? null : _scanPart,
               ),
               if (_results[_k] != null)
@@ -239,9 +288,9 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
         _Step.overview => _camera(
             tr('Foto de conjunto', 'Overview photo'),
             tr('Aléjate hasta ver TODO el letrero en la pantalla (no hace falta ver cada LED). '
-                    'Cada parte se enciende sola un momento.',
+                    'Cada grupo se enciende solo un momento.',
                 'Step back until the WHOLE sign is on the screen (no need to see each LED). '
-                    'Each part lights up alone for a moment.'),
+                    'Each group lights up alone for a moment.'),
             [
               FilledButton.icon(
                 icon: const Icon(Icons.photo_camera),
@@ -259,12 +308,37 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
     final sum = _sum;
     return ListView(padding: const EdgeInsets.all(16), children: [
       Text(
-          tr('Para letreros grandes que no caben en una foto. Escribe las partes en el orden de la cinta '
-                  '(la primera parte empieza en el LED 0). Cada parte será también un grupo en el Estudio.',
-              'For big signs that do not fit in one photo. List the parts in strip order '
-                  '(the first part starts at LED 0). Each part also becomes a group in the Studio.'),
+          tr('Para letreros grandes que no caben en una foto: se escanea un grupo a la vez (por ejemplo el logo y '
+                  'cada letra). Escribe los grupos en el orden de la cinta (el primero empieza en el LED 0). '
+                  'Si un grupo sale mal, repites solo ese grupo. Cada grupo queda también como grupo en el Estudio.',
+              'For big signs that do not fit in one photo: one group is scanned at a time (for example the logo and '
+                  'each letter). List the groups in strip order (the first starts at LED 0). '
+                  'If one group goes wrong, you repeat only that group. Each group also becomes a group in the Studio.'),
           style: t.bodyMedium),
       const SizedBox(height: 12),
+      Text(tr('LEDs en total: ${widget.ledCount}', 'LEDs in total: ${widget.ledCount}'), style: t.titleMedium),
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(child: Text(tr('Cantidad de grupos', 'Number of groups'), style: t.titleMedium)),
+        IconButton.filledTonal(
+          icon: const Icon(Icons.remove),
+          onPressed: _names.length <= 1 ? null : () => setState(() => _setGroupCount(_names.length - 1)),
+        ),
+        SizedBox(width: 44, child: Text('${_names.length}', textAlign: TextAlign.center, style: t.titleLarge)),
+        IconButton.filledTonal(
+          icon: const Icon(Icons.add),
+          onPressed: () => setState(() => _setGroupCount(_names.length + 1)),
+        ),
+      ]),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          icon: const Icon(Icons.balance),
+          label: Text(tr('Repartir los LEDs por igual', 'Share the LEDs equally')),
+          onPressed: () => setState(_shareEqually),
+        ),
+      ),
+      const SizedBox(height: 8),
       for (var i = 0; i < _names.length; i++)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -274,7 +348,7 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
               flex: 3,
               child: TextField(
                 controller: _names[i],
-                decoration: InputDecoration(labelText: tr('Nombre (letra, logo...)', 'Name (letter, logo...)')),
+                decoration: InputDecoration(labelText: tr('Nombre (letra, figura...)', 'Name (letter, shape...)')),
               ),
             ),
             const SizedBox(width: 8),
@@ -292,10 +366,7 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
               icon: const Icon(Icons.remove_circle_outline),
               onPressed: _names.length <= 1
                   ? null
-                  : () => setState(() {
-                        _names.removeAt(i).dispose();
-                        _counts.removeAt(i).dispose();
-                      }),
+                  : () => setState(() => _removeGroup(i)),
             ),
           ]),
         ),
@@ -303,8 +374,8 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
         alignment: Alignment.centerLeft,
         child: TextButton.icon(
           icon: const Icon(Icons.add),
-          label: Text(tr('Añadir parte', 'Add part')),
-          onPressed: () => setState(() => _addPart('', 0)),
+          label: Text(tr('Añadir grupo', 'Add group')),
+          onPressed: () => setState(() => _setGroupCount(_names.length + 1)),
         ),
       ),
       const SizedBox(height: 8),
@@ -362,8 +433,10 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
         );
     return ListView(padding: const EdgeInsets.all(12), children: [
       Text(
-          tr('Revisa que cada parte quede sobre su lugar en la foto. Si una está corrida, elígela y muévela.',
-              'Check that every part sits on its place in the photo. If one is off, pick it and move it.'),
+          tr('Revisa que cada grupo quede sobre su lugar en la foto. Si uno está corrido, elígelo y muévelo. '
+                  'Si a un grupo le faltan LEDs, elígelo y pulsa "Repetir este grupo".',
+              'Check that every group sits on its place in the photo. If one is off, pick it and move it. '
+                  'If a group misses LEDs, pick it and press "Repeat this group".'),
           style: t.bodyMedium),
       const SizedBox(height: 8),
       AspectRatio(
@@ -393,6 +466,13 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
         nudge(Icons.zoom_in, () => a.scale *= 1.05),
         TextButton(onPressed: () => setState(() => _adjust[_selPart] = PartAdjust()), child: Text(tr('Reiniciar', 'Reset'))),
       ]),
+      Align(
+        child: TextButton.icon(
+          icon: const Icon(Icons.refresh),
+          label: Text(tr('Repetir este grupo (${_parts[_selPart].name})', 'Repeat this group (${_parts[_selPart].name})')),
+          onPressed: () => _rescan(_selPart),
+        ),
+      ),
       const SizedBox(height: 12),
       Text(tr('${merged.found.length} de ${widget.ledCount} LEDs en el mapa.',
           '${merged.found.length} of ${widget.ledCount} LEDs on the map.')),

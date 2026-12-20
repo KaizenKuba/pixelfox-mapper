@@ -310,6 +310,19 @@ void main() {
     expect(e.outputs, 0);
   });
 
+  test('new shows: outputs on top, all LEDs below, no logo or text', () {
+    final p = StudioProject(tracks: StudioProject.startTracks());
+    expect(p.tracks.first.outputs, isTrue);
+    expect(p.tracks.any((t) => t.zone != Zone.all), isFalse);
+    expect(p.outputTrack(), 0);
+    expect(p.firstLightTrack, 1);
+    // A project without an outputs lane gets it on top; clips keep their track.
+    final q = StudioProject(tracks: [StudioTrack('a', Zone.all), StudioTrack('b', Zone.all)]);
+    q.clips.add(StudioClip(id: 'x', track: 1, startMs: 0, durMs: 1000, kind: ClipKind.color));
+    expect(q.outputTrack(), 0);
+    expect(q.tracks[q.clips.first.track].name, 'b');
+  });
+
   test('hidden tracks are not sent', () {
     final p = StudioProject();
     p.clips.add(StudioClip(id: 'a', track: 1, startMs: 0, durMs: 2000, kind: ClipKind.color));

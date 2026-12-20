@@ -5,7 +5,7 @@ import '../strings.dart';
 import '../wled/effects.dart';
 import '../wled/wled_client.dart';
 
-/// Bekonix-style show editor: a timeline of steps (effect + time + fade +
+/// Show editor: a timeline of steps (effect + time + fade +
 /// colours). Saved on the board as a WLED playlist, so the sign plays the
 /// show alone, in a loop, also after a power cut.
 class TimelineScreen extends StatefulWidget {

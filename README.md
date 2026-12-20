@@ -99,7 +99,7 @@ Fox & text, Sound shapes (INMP441 via AudioReactive; fake beat without mic).
 - The Pixel Fox effects are our own code (ideas common in LED art:
   plasma, aurora, radar...), not copied from other projects.
 
-## Show editor (v0.6, Bekonix-style timeline)
+## Show editor (v0.6, timeline)
 
 `app/lib/screens/timeline_screen.dart`, model in `core/lib/src/show.dart`.
 A show is a list of steps (effect, time, fade, brightness, speed,
@@ -143,7 +143,7 @@ to the new names).
   on the ESP32 now); "Effects (PF + WLED)" is the main effects button.
 - Spanish user manual: [docs/MANUAL-ES.md](docs/MANUAL-ES.md).
 
-## v0.9: Estudio Pixel Fox (PC show designer, Bekonix style)
+## v0.9: Estudio Pixel Fox (PC show designer)
 - Windows app → **Estudio Pixel Fox**: side palette of all PF effects drawn as
   colour strips, plain colours/gradients and the installer's own pictures
   (PNG/BMP/JPG/GIF), dragged onto a multi-track timeline (default tracks:
@@ -162,3 +162,14 @@ to the new names).
   preset, and the new effect **PF Studio show** plays it on its own.
 - The phone app now also stores the scan photo (`/pfphoto.jpg` + `/pfphoto.json`)
   when it sends the map, for the studio preview.
+
+## v0.13: tracks for any sign, scan by groups
+- Studio: a new show starts with only two tracks, **Salidas** (relays) on
+  top and **Todos los LED**. No fixed "logo" / "text" tracks any more: the
+  designer adds tracks and picks the LED group each one lights. Old
+  projects open unchanged.
+- Phone: "Escanear por grupos" asks the number of groups first (− / +),
+  can share the LEDs equally, keeps the total right when groups are removed,
+  and the join screen has "Repetir este grupo" to scan one group again
+  without starting over.
+- Manual updated (sections 4b, 5, 7b, groups).

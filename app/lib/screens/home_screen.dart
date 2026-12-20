@@ -212,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
           const SizedBox(height: 8),
           OutlinedButton.icon(
             icon: const Icon(Icons.grid_view),
-            label: Text(tr('Escanear por partes (letrero grande)', 'Scan by parts (big sign)')),
+            label: Text(tr('Escanear por grupos (letrero grande)', 'Scan by groups (big sign)')),
             onPressed: _cameraPlatform && _wled != null && _leds > 0 ? () => _scanCamera(parts: true) : null,
           ),
           if (!_cameraPlatform) ...[
@@ -273,7 +273,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
           ),
           TextButton.icon(
             icon: const Icon(Icons.grid_view),
-            label: Text(tr('Demo: escanear por partes', 'Demo: scan by parts')),
+            label: Text(tr('Demo: escanear por grupos', 'Demo: scan by groups')),
             onPressed: () => _scanDemo(parts: true),
           ),
           SwitchListTile(
