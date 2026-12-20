@@ -359,6 +359,17 @@ Pulsa **Guardar en el letrero**. Se guarda en la placa (en los temporizadores de
 
 **La hora:** sin internet la placa no sabe la hora. La app se la envía **cada vez que te conectas**, también el cambio de horario de verano. Si el letrero se queda sin luz, conéctate una vez con la app. Para que nunca la pierda, pon un reloj **DS3231** en la placa.
 
+## 16. Texto en vivo (desde 0.23)
+
+Para letreros de **píxeles** (pantallas de módulos o píxeles de 12 mm). En letras o logos de contorno el texto no se lee.
+
+1. Con el letrero conectado, pulsa **Texto en vivo (letreros de píxeles)**.
+2. Escribe el texto o toca un atajo: **Hora**, **Fecha**, ABIERTO, OFERTA -50 %... La hora y la fecha las pone la placa sola y cambian solas.
+3. Elige color, velocidad y tamaño de letra, y pulsa **Mostrar en el letrero**. Sigue corriendo sin el teléfono.
+4. **Mostrar y guardar como botón** lo guarda como preset: aparece como botón en el **modo cliente**, así el dueño del local cambia el texto con un toque.
+
+Los acentos y la ñ se muestran sin tilde (la placa solo dibuja letras simples). Máximo 64 letras.
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |

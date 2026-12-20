@@ -22,6 +22,7 @@ import 'effects_screen.dart';
 import 'parts_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
+import 'live_text_screen.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
 import 'timeline_screen.dart';
@@ -303,6 +304,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               label: Text(tr('Modo cliente (PIN)', 'Client mode (PIN)')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => ClientSetupScreen(wled: _wled!))),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.text_fields),
+              label: Text(tr('Texto en vivo (letreros de píxeles)', 'Live text (pixel signs)')),
+              onPressed: () =>
+                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => LiveTextScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
             FilledButton.tonalIcon(
