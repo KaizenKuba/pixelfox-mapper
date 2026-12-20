@@ -39,6 +39,7 @@ class WledClient {
   final String host;
   final UdpSender _udp = UdpSender();
   Timer? _keepAlive;
+  int _liveGen = 0;
   int _seq = 1;
 
   WledClient(this.host);
@@ -57,7 +58,11 @@ class WledClient {
   /// its own effect when live data stops for ~2.5 s.
   Future<void> show(Uint8List rgb) async {
     _keepAlive?.cancel();
+    _keepAlive = null;
+    final gen = ++_liveGen;
     await _push(rgb);
+    // A newer show() or a release() came while this frame was sent.
+    if (gen != _liveGen) return;
     _keepAlive = Timer.periodic(const Duration(milliseconds: 900), (_) => _push(rgb));
   }
 
@@ -69,6 +74,7 @@ class WledClient {
   /// Sends one frame of an animation (no keep-alive: the next frame
   /// follows within a few ms).
   Future<void> stream(Uint8List rgb) {
+    _liveGen++;
     _keepAlive?.cancel();
     _keepAlive = null;
     return _push(rgb);
@@ -122,6 +128,7 @@ class WledClient {
 
   /// Stops live mode; WLED goes back to its normal effect.
   void release() {
+    _liveGen++;
     _keepAlive?.cancel();
     _keepAlive = null;
   }
@@ -169,10 +176,12 @@ class WledClient {
   /// (empty when not set). Passwords are never readable.
   Future<({String hotspot, String shop})> wifiNames() async {
     final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));
-    final j = jsonDecode(r.body) as Map<String, dynamic>;
-    final ap = (j['ap'] as Map?)?['ssid'] as String? ?? '';
-    final ins = (j['nw'] as Map?)?['ins'] as List?;
-    final shop = ins != null && ins.isNotEmpty ? ((ins.first as Map)['ssid'] as String? ?? '') : '';
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    String ssid(Object? m) => m is Map && m['ssid'] is String ? m['ssid'] as String : '';
+    final ap = j is Map ? ssid(j['ap']) : '';
+    final ins = j is Map && j['nw'] is Map ? (j['nw'] as Map)['ins'] : null;
+    final shop = ins is List && ins.isNotEmpty ? ssid(ins.first) : '';
     return (hotspot: ap, shop: shop);
   }
 

@@ -23,7 +23,10 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
   late final List<InstallStep> _steps = installSteps(widget.info.ledCount, widget.groups);
   final List<InstallResult?> _answers = [];
   final _note = TextEditingController();
+  final Map<int, String> _drafts = {};
   int _at = 0;
+  bool _busy = false;
+  bool _done = false;
   String? _error;
 
   bool get _es => S.lang.value == 'es';
@@ -39,6 +42,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
     try {
       await widget.wled.prepareLive();
       await widget.wled.setPower(true);
+      if (!mounted) return;
       await _light();
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -46,6 +50,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
   }
 
   Future<void> _light() async {
+    if (!mounted || _done) return;
     try {
       await widget.wled.show(_steps[_at].frame(widget.info.ledCount));
       if (mounted && _error != null) setState(() => _error = null);
@@ -54,29 +59,35 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
     }
   }
 
+  /// One answer per tap: a double tap must not skip a step unseen.
   Future<void> _answer(bool ok) async {
+    if (_busy || _done) return;
     _answers[_at] = InstallResult(_steps[_at], ok, note: _note.text.trim());
     if (_at == _steps.length - 1) {
       _finish();
       return;
     }
-    setState(() {
-      _at++;
-      _note.text = _answers[_at]?.note ?? '';
-    });
-    await _light();
+    await _go(_at + 1);
   }
 
   Future<void> _back() async {
-    if (_at == 0) return;
+    if (_at == 0 || _busy || _done) return;
+    _drafts[_at] = _note.text;
+    await _go(_at - 1);
+  }
+
+  Future<void> _go(int step) async {
     setState(() {
-      _at--;
-      _note.text = _answers[_at]?.note ?? '';
+      _busy = true;
+      _at = step;
+      _note.text = _answers[step]?.note ?? _drafts[step] ?? '';
     });
     await _light();
+    if (mounted) setState(() => _busy = false);
   }
 
   void _finish() {
+    _done = true;
     widget.wled.release();
     Navigator.of(context).pop(InstallReport(
       signName: widget.info.name,
@@ -89,6 +100,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
 
   @override
   void dispose() {
+    _done = true;
     widget.wled.release();
     _note.dispose();
     super.dispose();
@@ -109,7 +121,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
               child: OutlinedButton.icon(
                 icon: const Icon(Icons.close),
                 label: Text(tr('Falla', 'Fail')),
-                onPressed: () => _answer(false),
+                onPressed: _busy ? null : () => _answer(false),
               ),
             ),
             const SizedBox(width: 12),
@@ -117,7 +129,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
               child: FilledButton.icon(
                 icon: const Icon(Icons.check),
                 label: const Text('OK'),
-                onPressed: () => _answer(true),
+                onPressed: _busy ? null : () => _answer(true),
               ),
             ),
           ]),
@@ -157,7 +169,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
               child: TextButton.icon(
                 icon: const Icon(Icons.arrow_back),
                 label: Text(tr('Paso anterior', 'Previous step')),
-                onPressed: _back,
+                onPressed: _busy ? null : _back,
               ),
             ),
         ],

@@ -18,8 +18,13 @@ const knownSignFiles = [
 /// Board files that never go in a backup: Wi-Fi passwords and the web UI.
 const _neverBackUp = {'/wsec.json', '/edit.htm', '/edit.htm.gz', '/index.htm', '/skin.css'};
 
-/// Biggest single file kept (the ESP32 file system is about 1 MB).
-const _maxFileBytes = 2 * 1024 * 1024;
+/// Biggest single file kept, and all files together: the ESP32 file
+/// system holds about 1 MB.
+const _maxFileBytes = 1024 * 1024;
+const _maxTotalBytes = 1400 * 1024;
+
+/// Longest file name the ESP32 file system takes (LittleFS, 31 + slash).
+const _maxNameLength = 32;
 
 const _kind = 'pixelfox-backup';
 const _formatVersion = 1;
@@ -27,8 +32,11 @@ const _formatVersion = 1;
 /// A safe name for a file on the board: "/name.ext", no folders.
 String? _safeName(String raw) {
   final n = raw.startsWith('/') ? raw : '/$raw';
-  if (!RegExp(r'^/[A-Za-z0-9_.-]+$').hasMatch(n) || n.contains('..')) return null;
-  return _neverBackUp.contains(n.toLowerCase()) ? null : n;
+  if (n.length > _maxNameLength || !RegExp(r'^/[A-Za-z0-9_.-]+$').hasMatch(n) || n.contains('..')) return null;
+  if (!RegExp(r'[A-Za-z0-9]').hasMatch(n)) return null;
+  if (_neverBackUp.contains(n.toLowerCase())) return null;
+  // Only sign data: WLED's own .json files and the Pixel Fox /pf* files.
+  return n.endsWith('.json') || n.startsWith('/pf') ? n : null;
 }
 
 /// The board files to save, from WLED's file list (`/edit?list=/`, entries
@@ -40,7 +48,6 @@ List<String> backupFileNames(List<Map<String, dynamic>>? listing) {
     final name = _safeName('${f['name'] ?? ''}');
     final size = (f['size'] as num?)?.toInt() ?? 0;
     if (name == null || size > _maxFileBytes) continue;
-    if (!name.endsWith('.json') && !name.startsWith('/pf')) continue;
     out.add(name);
   }
   return out;
@@ -84,11 +91,17 @@ class SignBackup {
     if (j is! Map || j['kind'] != _kind) throw const FormatException('No es un respaldo de Pixel Fox');
     final raw = j['files'];
     final files = <String, Uint8List>{};
+    var total = 0;
     if (raw is Map) {
       for (final e in raw.entries) {
         final name = _safeName('${e.key}');
-        if (name == null || e.value is! String) continue;
-        files[name] = base64.decode(e.value as String);
+        final v = e.value;
+        // base64 is 4/3 of the bytes: skip big files before decoding them.
+        if (name == null || v is! String || v.length > _maxFileBytes * 4 ~/ 3 + 4) continue;
+        final bytes = base64.decode(v);
+        total += bytes.length;
+        if (total > _maxTotalBytes) throw const FormatException('El respaldo es más grande que la memoria del letrero');
+        files[name] = bytes;
       }
     }
     return SignBackup(

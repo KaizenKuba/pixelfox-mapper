@@ -97,7 +97,14 @@ class _SignCareScreenState extends State<SignCareScreen> with LangAware {
   }
 
   Future<void> _test() async {
-    final groups = await groupsFromBoard(widget.wled);
+    if (_busy) return;
+    setState(() => _busy = true);
+    final List<StudioGroup> groups;
+    try {
+      groups = await groupsFromBoard(widget.wled);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
     if (!mounted) return;
     final report = await Navigator.of(context).push<InstallReport>(MaterialPageRoute(
         builder: (_) => InstallTestScreen(wled: widget.wled, info: widget.info, groups: groups)));
@@ -138,17 +145,31 @@ class _SignCareScreenState extends State<SignCareScreen> with LangAware {
       });
 
   Future<void> _restore() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await _pickAndRestore();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _pickAndRestore() async {
     final f = await openFile(acceptedTypeGroups: [_backupType]);
     if (f == null) return;
     final SignBackup backup;
     try {
       backup = SignBackup.decode(await f.readAsBytes());
     } on FormatException catch (e) {
-      setState(() => _status = '${S.of('error')}: ${e.message}');
+      if (mounted) setState(() => _status = '${S.of('error')}: ${e.message}');
       return;
     }
     if (!mounted) return;
     final names = backup.restoreOrder(settings: !_keepSettings);
+    if (names.isEmpty) {
+      setState(() => _status = tr('Este respaldo no tiene nada para restaurar.', 'This backup has nothing to restore.'));
+      return;
+    }
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -164,18 +185,30 @@ class _SignCareScreenState extends State<SignCareScreen> with LangAware {
         ],
       ),
     );
-    if (go != true) return;
-    await _run(tr('Restaurando…', 'Restoring…'), () async {
+    if (go != true || !mounted) return;
+    var sent = 0;
+    try {
       for (final n in names) {
         if (mounted) setState(() => _status = tr('Enviando $n…', 'Sending $n…'));
         await widget.wled.uploadFile(backup.files[n]!, n);
+        sent++;
       }
-      await widget.wled.reboot();
+    } on Exception catch (e) {
+      // Nothing is lost: the backup file is still there, so trying again
+      // sends every file again.
       if (mounted) {
-        setState(() => _status = tr('Listo: ${names.length} archivos. El letrero se está reiniciando; vuelve a conectar en unos segundos.',
-            'Done: ${names.length} files. The sign is restarting; connect again in a few seconds.'));
+        setState(() => _status = tr(
+            'Restauración incompleta ($sent de ${names.length} archivos): $e. Revisa la conexión y vuelve a restaurar.',
+            'Restore incomplete ($sent of ${names.length} files): $e. Check the connection and restore again.'));
       }
-    });
+      return;
+    }
+    // WLED restarts by itself after receiving cfg.json.
+    if (!names.contains('/cfg.json')) await widget.wled.reboot();
+    if (mounted) {
+      setState(() => _status = tr('Listo: ${names.length} archivos. El letrero se está reiniciando; vuelve a conectar en unos segundos.',
+          'Done: ${names.length} files. The sign is restarting; connect again in a few seconds.'));
+    }
   }
 
   Widget _section(String title, String help, List<Widget> children) {

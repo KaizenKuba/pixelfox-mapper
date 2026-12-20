@@ -67,7 +67,7 @@ class InstallStep {
       case InstallStepKind.blue:
         all(0, 0, _colourLevel);
       case InstallStepKind.group:
-        final leds = [for (final i in group?.leds ?? const <int>[]) if (i < ledCount) i];
+        final leds = [for (final i in group?.leds ?? const <int>[]) if (i >= 0 && i < ledCount) i];
         for (final i in leds) {
           set(i, _groupLevel, _groupLevel, _groupLevel);
         }
@@ -153,7 +153,7 @@ class SignLabel {
     this.installed = '',
   });
 
-  String get url => address.startsWith('http') ? address : 'http://$address';
+  String get url => RegExp(r'^https?://').hasMatch(address) ? address : 'http://$address';
 }
 
 /// The text of a "join this Wi-Fi" QR code (phones read it from the camera).

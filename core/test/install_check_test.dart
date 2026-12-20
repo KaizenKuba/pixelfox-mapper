@@ -91,4 +91,9 @@ void main() {
     expect(wifiQrText('Mi;Red', r'pa:ss\1'), r'WIFI:T:WPA;S:Mi\;Red;P:pa\:ss\\1;;');
     expect(wifiQrText('Abierta', ''), 'WIFI:T:nopass;S:Abierta;;');
   });
+
+  test('a host that starts with http is still given the scheme', () {
+    expect(const SignLabel(signName: '', address: 'httpbin.local').url, 'http://httpbin.local');
+    expect(const SignLabel(signName: '', address: 'https://x.cl').url, 'https://x.cl');
+  });
 }

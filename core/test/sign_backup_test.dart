@@ -82,4 +82,27 @@ void main() {
       expect(full.restoreOrder(settings: false), ['/ledmap.json', '/presets.json']);
     });
   });
+
+  group('opening a backup from someone else', () {
+    Uint8List backupWith(Map<String, Object> files) => _b(jsonEncode({'kind': 'pixelfox-backup', 'files': files}));
+
+    test('keeps only sign data', () {
+      final back = SignBackup.decode(backupWith({
+        '/ledmap.json': base64.encode([1]),
+        '/pfstudio.bin': base64.encode([2]),
+        '/index.htm': base64.encode([3]),
+        '/favicon.ico': base64.encode([4]),
+        '/.': base64.encode([5]),
+        '/${'a' * 40}.json': base64.encode([6]),
+      }));
+      expect(back.files.keys, ['/ledmap.json', '/pfstudio.bin']);
+    });
+
+    test('skips a file bigger than the board and refuses a backup bigger than its memory', () {
+      final big = base64.encode(Uint8List(1024 * 1024 + 10));
+      expect(SignBackup.decode(backupWith({'/pfstudio.bin': big})).files, isEmpty);
+      final part = base64.encode(Uint8List(800 * 1024));
+      expect(() => SignBackup.decode(backupWith({'/pfa.bin': part, '/pfb.bin': part})), throwsFormatException);
+    });
+  });
 }
