@@ -46,6 +46,9 @@ class WledClient {
 
   static bool get canStream => udpSupported;
 
+  /// How far the clock is moved back to make WLED work out the sunset again.
+  static const _clockNudgeSeconds = 120;
+
   Uri _u(String path) => Uri.parse('http://$host$path');
 
   Future<WledInfo> info() async {
@@ -183,6 +186,76 @@ class WledClient {
     final ins = j is Map && j['nw'] is Map ? (j['nw'] as Map)['ins'] : null;
     final shop = ins is List && ins.isNotEmpty ? ssid(ins.first) : '';
     return (hotspot: ap, shop: shop);
+  }
+
+  /// The board's cfg.json as JSON.
+  Future<Map<String, dynamic>> config() async {
+    final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    if (j is! Map<String, dynamic>) throw const FormatException('cfg.json');
+    return j;
+  }
+
+  Future<void> _postConfig(Map<String, dynamic> body) async {
+    final r = await http
+        .post(_u('/json/cfg'), headers: {'Content-Type': 'application/json'}, body: jsonEncode(body))
+        .timeout(const Duration(seconds: 8));
+    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
+  }
+
+  /// Gives the board the phone's time. Without internet it has no other
+  /// clock, and the schedule needs it. When the board runs on UTC plus an
+  /// offset (how the schedule sets it), the offset follows the phone, so
+  /// daylight saving time changes are picked up at the next connection.
+  Future<void> syncClock({DateTime? now}) async {
+    final t = now ?? DateTime.now();
+    await _state({'time': t.millisecondsSinceEpoch ~/ 1000});
+    final ntp = ((await config())['if'] as Map?)?['ntp'] as Map?;
+    final offset = t.timeZoneOffset.inSeconds;
+    // Only boards the schedule set up (place saved, tz 0): a plain WLED
+    // board keeps its own time zone.
+    final placed = ntp != null && ((ntp['lt'] as num?) ?? 0) != 0 && ((ntp['ln'] as num?) ?? 0) != 0;
+    if (placed && (ntp['tz'] as num?)?.toInt() == 0 && (ntp['offset'] as num?)?.toInt() != offset) {
+      await _postConfig({
+        'if': {
+          'ntp': {'offset': offset}
+        }
+      });
+      await _setClockAndSunset(t);
+    }
+  }
+
+  /// WLED works out today's sunset only when its clock moves by a minute
+  /// or more (or at midnight), so after changing the place or the offset
+  /// the clock is set a little back, then to the right time.
+  Future<void> _setClockAndSunset(DateTime t) async {
+    final s = t.millisecondsSinceEpoch ~/ 1000;
+    await _state({'time': s - _clockNudgeSeconds});
+    await _state({'time': s});
+  }
+
+  /// Stores the schedule in the board's timers, with the place (sunset)
+  /// and the phone's time offset. The off preset is written first.
+  Future<void> saveSchedule(SignSchedule s, Place place, {DateTime? now}) async {
+    final t = now ?? DateTime.now();
+    if (s.enabled && s.offEnabled) {
+      // Saving an API preset also runs it (the sign goes dark), so the
+      // power is put back whatever happens.
+      final was = await power();
+      try {
+        await _state(offPresetJson());
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+      } finally {
+        await _state({'on': was.on});
+      }
+    }
+    await _postConfig(s.locationJson(lat: place.lat, lon: place.lon, utcOffset: t.timeZoneOffset));
+    // Clock first (WLED works out the sunset for the new place), timers
+    // after, so moving the clock can't fire the new timers.
+    await _setClockAndSunset(t);
+    await _postConfig(s.clearedTimersJson());
+    await _postConfig(s.timersJson());
   }
 
   /// Pixel Fox settings from the firmware (textFrom, studioFx, ...).

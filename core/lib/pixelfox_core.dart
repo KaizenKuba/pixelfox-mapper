@@ -17,6 +17,7 @@ export 'src/show.dart';
 export 'src/client_mode.dart';
 export 'src/sign_backup.dart';
 export 'src/install_check.dart';
+export 'src/schedule.dart';
 export 'src/video_export.dart';
 export 'src/simulator.dart';
 export 'src/studio.dart';
