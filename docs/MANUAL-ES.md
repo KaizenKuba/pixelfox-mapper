@@ -296,6 +296,13 @@ Funciona con los grupos que vienen de **Importar logo SVG** (el programa guarda 
 - **Enviar mapa al letrero** (con el letrero conectado en la pantalla de inicio) o **Guardar ledmap.json**. También envía los grupos y una imagen del letrero para el Estudio.
 - **Vista de noche**: carga una **foto de la fachada**, arrastra el letrero a su lugar, cambia el tamaño con la rueda del mouse o el deslizador y elige un efecto. **Guardar imagen para el cliente (PNG)** sirve para mandarla junto con la cotización.
 - **Archivos de corte (SVG / DXF)** para Aspire, LightBurn o Illustrator, a escala 1:1 en mm, con capas: **CORTE** (rojo) el dibujo, **AGUJEROS** (azul) un agujero por píxel en los grupos de módulos (diámetro editable, 12 mm por defecto), **RUTA** (verde) el camino de la cinta con sus saltos y **TEXTO** con el nombre y los LED de cada grupo.
+- **Usar esta vista en la cotización**: la imagen de noche va en la **Cotización PDF** para que el cliente vea su letrero encendido. Sin imagen, la cotización lleva el dibujo del letrero con sus LED.
+
+### 12c. Plantillas y documentos para el cliente
+
+- **Nuevo** (icono de hoja con +) ofrece **Vacío** o una **plantilla**: *Letras 3D iluminadas*, *Caja de luz*, *Logo de neón*, *Pantalla de píxeles 12 mm* y *Contorno de fachada*. Cada una trae grupos, LEDs, materiales y horas típicas: cambia medidas y precios y listo. Tus precios, margen e IVA se mantienen.
+- La **Cotización PDF** muestra el letrero (vista de noche o dibujo) bajo los datos del cliente.
+- La **Guía de armado PDF** trae la página **Ruta de la cinta**: dónde empieza cada grupo (punto), hacia dónde va (flecha), los números de LED y los saltos de cable (línea punteada).
 
 ## 11. Problemas frecuentes
 

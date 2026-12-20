@@ -23,8 +23,11 @@ import '../wled/wled_client.dart';
 class MapTab extends StatefulWidget {
   final PlanResult result;
   final void Function(FacadeView) onFacade;
+
+  /// A picture of the night view for the client quote.
+  final void Function(Uint8List png)? onPreview;
   final WledClient? wled;
-  const MapTab({super.key, required this.result, required this.onFacade, this.wled});
+  const MapTab({super.key, required this.result, required this.onFacade, this.onPreview, this.wled});
 
   @override
   State<MapTab> createState() => _MapTabState();
@@ -232,9 +235,9 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     await _saveText('${tr('Corte', 'Cut')} $_name.${dxf ? 'dxf' : 'svg'}', dxf ? 'dxf' : 'svg', dxf ? 'DXF' : 'SVG', text.toUtf8());
   }
 
-  Future<void> _savePng() async {
+  Future<Uint8List?> _png() async {
     final b = _shot.currentContext?.findRenderObject();
-    if (b is! RenderRepaintBoundary) return;
+    if (b is! RenderRepaintBoundary) return null;
     // About 3000 px wide at most.
     final ratio = (3000 / math.max(1.0, b.size.width)).clamp(1.0, 2.0);
     final img = await b.toImage(pixelRatio: ratio);
@@ -244,8 +247,20 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     } finally {
       img.dispose();
     }
-    if (data == null) return;
-    await _saveText('${tr('Vista', 'Preview')} $_name.png', 'png', 'PNG', data.buffer.asUint8List());
+    return data?.buffer.asUint8List();
+  }
+
+  Future<void> _savePng() async {
+    final png = await _png();
+    if (png == null) return;
+    await _saveText('${tr('Vista', 'Preview')} $_name.png', 'png', 'PNG', png);
+  }
+
+  Future<void> _useInQuote() async {
+    final png = await _png();
+    if (png == null) return;
+    widget.onPreview?.call(png);
+    _snack(tr('Listo: la cotización PDF lleva esta imagen.', 'Done: the quote PDF uses this picture.'));
   }
 
   Future<bool> _sendAnyway() async {
@@ -472,6 +487,14 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
         label: Text(tr('Guardar imagen para el cliente (PNG)', 'Save image for the client (PNG)')),
         onPressed: _savePng,
       ),
+      if (widget.onPreview != null) ...[
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.request_quote_outlined),
+          label: Text(tr('Usar esta vista en la cotización', 'Use this view in the quote')),
+          onPressed: _useInQuote,
+        ),
+      ],
       const Divider(height: 28),
       Text(tr('Archivos de corte (CNC / láser)', 'Cut files (CNC / laser)'), style: t.titleMedium),
       const SizedBox(height: 4),
