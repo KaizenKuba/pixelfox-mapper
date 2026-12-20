@@ -150,6 +150,32 @@ class WledClient {
     return r.statusCode == 200 ? r.bodyBytes : null;
   }
 
+  /// The board's file list (WLED file editor), or null when the board
+  /// doesn't give one.
+  Future<List<Map<String, dynamic>>?> listFiles() async {
+    try {
+      final r = await http.get(_u('/edit?list=/')).timeout(const Duration(seconds: 6));
+      if (r.statusCode != 200) return null;
+      final j = jsonDecode(r.body);
+      return j is List ? [for (final e in j) if (e is Map) e.cast<String, dynamic>()] : null;
+    } on FormatException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  /// Name of the board's own hotspot and of the shop Wi-Fi it joins
+  /// (empty when not set). Passwords are never readable.
+  Future<({String hotspot, String shop})> wifiNames() async {
+    final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    final ap = (j['ap'] as Map?)?['ssid'] as String? ?? '';
+    final ins = (j['nw'] as Map?)?['ins'] as List?;
+    final shop = ins != null && ins.isNotEmpty ? ((ins.first as Map)['ssid'] as String? ?? '') : '';
+    return (hotspot: ap, shop: shop);
+  }
+
   /// Pixel Fox settings from the firmware (textFrom, studioFx, ...).
   Future<Map<String, dynamic>> pixelFoxConfig() async {
     final r = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 6));

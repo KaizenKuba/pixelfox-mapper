@@ -210,6 +210,12 @@ to the new names).
   fill = zig-zag rows every `spacingCm`, modules = grid inside the shape;
   copies share spots. Gives the WLED `ledmap.json`, `/pfgroups.json` and a
   studio photo (`/pfphoto.jpg` + `.json`), like a camera scan.
+- `sign_backup.dart`: one-file `.pfbackup` (JSON, base64 files) of the board's
+  files; `wsec.json` and the web UI are never included; restore uploads
+  `cfg.json` last, then reboots.
+- `install_check.dart` + `install_pdf.dart`: install test steps and frames
+  (white 30 %, R/G/B 50 %, each group with first LED green / last red),
+  handover report PDF and the 10 × 7 cm sign sticker with Wi-Fi and control QR.
 - `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
   bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
   touching loose lines are chained into outlines, `$INSUNITS` sets the scale.

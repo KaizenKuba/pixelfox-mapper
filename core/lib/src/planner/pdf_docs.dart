@@ -4,12 +4,15 @@ import 'dart:typed_data';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
+import '../install_check.dart';
 import 'calc.dart';
 import 'guide.dart';
 import 'layout.dart';
 import 'money.dart';
 import 'pdf_drawing.dart';
 import 'plan.dart';
+
+part 'install_pdf.dart';
 
 /// The three documents of the planner, as PDF bytes:
 /// * [quotePdf]: the quote for the client (prices with margin, the
