@@ -18,6 +18,8 @@ export 'src/simulator.dart';
 export 'src/studio.dart';
 export 'src/planner/calc.dart';
 export 'src/planner/components.dart';
+export 'src/planner/cut_files.dart';
+export 'src/planner/layout.dart';
 export 'src/planner/default_components.dart';
 export 'src/planner/money.dart';
 export 'src/planner/plan.dart';

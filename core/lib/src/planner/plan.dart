@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 /// A sign project in the hardware planner (`.pfplan` file).
 ///
@@ -48,6 +49,11 @@ class PlanGroup {
 
   final String notes;
 
+  /// Drawing of the group in millimetres on the sign (y down), from the
+  /// SVG import: closed or open lines. Empty = typed by hand. Used for
+  /// the LED map without scanning, the night preview and cut files.
+  final List<List<math.Point<double>>> shape;
+
   const PlanGroup({
     required this.name,
     required this.componentId,
@@ -59,7 +65,10 @@ class PlanGroup {
     this.copies = 1,
     this.onRelay = true,
     this.notes = '',
+    this.shape = const [],
   });
+
+  bool get hasShape => shape.any((l) => l.length >= 2);
 
   PlanGroup copyWith({
     String? name,
@@ -72,6 +81,7 @@ class PlanGroup {
     int? copies,
     bool? onRelay,
     String? notes,
+    List<List<math.Point<double>>>? shape,
   }) =>
       PlanGroup(
         name: name ?? this.name,
@@ -84,6 +94,7 @@ class PlanGroup {
         copies: copies ?? this.copies,
         onRelay: onRelay ?? this.onRelay,
         notes: notes ?? this.notes,
+        shape: shape ?? this.shape,
       );
 
   Map<String, dynamic> toJson() => {
@@ -97,6 +108,7 @@ class PlanGroup {
         'copies': copies,
         'onRelay': onRelay,
         if (notes.isNotEmpty) 'notes': notes,
+        if (hasShape) 'shape': [for (final l in shape) [for (final p in l) ...[_r1(p.x), _r1(p.y)]]],
       };
 
   factory PlanGroup.fromJson(Map<String, dynamic> j) => PlanGroup(
@@ -110,7 +122,25 @@ class PlanGroup {
         copies: _d(j['copies'], 1).round().clamp(1, 999),
         onRelay: j['onRelay'] != false,
         notes: '${j['notes'] ?? ''}',
+        shape: _shape(j['shape']),
       );
+}
+
+double _r1(double v) => (v * 10).roundToDouble() / 10;
+
+List<List<math.Point<double>>> _shape(Object? v) {
+  if (v is! List) return const [];
+  final out = <List<math.Point<double>>>[];
+  for (final l in v) {
+    if (l is! List) continue;
+    final pts = <math.Point<double>>[];
+    for (var i = 0; i + 1 < l.length; i += 2) {
+      final x = l[i], y = l[i + 1];
+      if (x is num && y is num && x.isFinite && y.isFinite) pts.add(math.Point(x.toDouble(), y.toDouble()));
+    }
+    if (pts.length >= 2) out.add(pts);
+  }
+  return out;
 }
 
 /// A manual line: any library item (material, service, extra part).
@@ -305,6 +335,9 @@ class SignPlan {
   /// Quote number shown on the PDF.
   final String quoteNumber;
 
+  /// Where the sign sits on the photo of the facade (night preview).
+  final FacadeView facade;
+
   const SignPlan({
     this.title = '',
     this.client = '',
@@ -317,6 +350,7 @@ class SignPlan {
     this.extras = const [],
     this.settings = const PlanSettings(),
     this.quoteNumber = '',
+    this.facade = const FacadeView(),
   });
 
   SignPlan copyWith({
@@ -331,6 +365,7 @@ class SignPlan {
     List<PlanExtra>? extras,
     PlanSettings? settings,
     String? quoteNumber,
+    FacadeView? facade,
   }) =>
       SignPlan(
         title: title ?? this.title,
@@ -344,6 +379,7 @@ class SignPlan {
         extras: extras ?? this.extras,
         settings: settings ?? this.settings,
         quoteNumber: quoteNumber ?? this.quoteNumber,
+        facade: facade ?? this.facade,
       );
 
   Map<String, dynamic> toJson() => {
@@ -360,6 +396,7 @@ class SignPlan {
         'groups': [for (final g in groups) g.toJson()],
         'extras': [for (final e in extras) e.toJson()],
         'settings': settings.toJson(),
+        if (facade.photoPath.isNotEmpty) 'facade': facade.toJson(),
       };
 
   String toJsonText() => const JsonEncoder.withIndent(' ').convert(toJson());
@@ -376,6 +413,7 @@ class SignPlan {
         groups: [for (final g in (j['groups'] as List? ?? const [])) PlanGroup.fromJson((g as Map).cast())],
         extras: [for (final e in (j['extras'] as List? ?? const [])) PlanExtra.fromJson((e as Map).cast())],
         settings: PlanSettings.fromJson(((j['settings'] as Map?) ?? const {}).cast()),
+        facade: FacadeView.fromJson(((j['facade'] as Map?) ?? const {}).cast()),
       );
 
   factory SignPlan.fromJsonText(String text) => SignPlan.fromJson((jsonDecode(text) as Map).cast());
@@ -403,6 +441,37 @@ class SignPlan {
           PlanExtra('mat-pvc-10mm', 0.72),
           PlanExtra('mat-backlit-film', 0.4),
         ],
+      );
+}
+
+/// The sign on a photo of the facade: centre and width as shares of the
+/// photo, and how dark the night is (0 = day photo, 1 = black).
+class FacadeView {
+  final String photoPath;
+  final double centerX;
+  final double centerY;
+  final double width;
+  final double night;
+  const FacadeView({this.photoPath = '', this.centerX = 0.5, this.centerY = 0.4, this.width = 0.5, this.night = 0.75});
+
+  FacadeView copyWith({String? photoPath, double? centerX, double? centerY, double? width, double? night}) =>
+      FacadeView(
+        photoPath: photoPath ?? this.photoPath,
+        centerX: centerX ?? this.centerX,
+        centerY: centerY ?? this.centerY,
+        width: width ?? this.width,
+        night: night ?? this.night,
+      );
+
+  Map<String, dynamic> toJson() =>
+      {'photo': photoPath, 'centerX': centerX, 'centerY': centerY, 'width': width, 'night': night};
+
+  factory FacadeView.fromJson(Map<String, dynamic> j) => FacadeView(
+        photoPath: '${j['photo'] ?? ''}',
+        centerX: _d(j['centerX'], 0.5).clamp(-1.0, 2.0),
+        centerY: _d(j['centerY'], 0.4).clamp(-1.0, 2.0),
+        width: _d(j['width'], 0.5).clamp(0.02, 5.0),
+        night: _d(j['night'], 0.75).clamp(0.0, 1.0),
       );
 }
 

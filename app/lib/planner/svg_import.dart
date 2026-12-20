@@ -217,6 +217,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                       lengthM: _round(p.lengthMm / 1000),
                       areaM2: _round(p.areaMm2 / 1e6, 4),
                       spacingCm: _spacing,
+                      shape: p.simplified(0.3).lines,
                     ));
                   }
                   Navigator.pop(context, out);
