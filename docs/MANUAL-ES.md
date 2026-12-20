@@ -370,6 +370,16 @@ Para letreros de **píxeles** (pantallas de módulos o píxeles de 12 mm). En le
 
 Los acentos y la ñ se muestran sin tilde (la placa solo dibuja letras simples). Máximo 64 letras.
 
+## 17. Mis letreros (desde 0.23)
+
+Cada letrero al que te conectas se guarda solo en **Mis letreros** (debajo de la dirección). Ahí ves todos tus letreros:
+
+- **Verde / amarillo / rojo**: su salud (ver §14). **Nube tachada**: no responde (otra red o apagado).
+- El **interruptor** lo enciende o apaga sin abrirlo.
+- **Toca uno** para abrirlo; con **⋮** le cambias el nombre o lo quitas de la lista.
+
+Solo responden los letreros de la red en la que está tu teléfono o PC (el Wi-Fi del local o el punto de acceso del letrero).
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |

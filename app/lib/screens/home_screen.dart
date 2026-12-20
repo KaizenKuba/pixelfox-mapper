@@ -11,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../scan/rig.dart';
+import '../signs/sign_book_store.dart';
 import '../planner/planner_screen.dart';
 import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
@@ -22,6 +23,7 @@ import 'effects_screen.dart';
 import 'parts_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
+import 'signs_screen.dart';
 import 'live_text_screen.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
@@ -50,6 +52,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
 
   int get _leds => int.tryParse(_count.text.trim()) ?? 0;
 
+  Future<void> _openSigns() async {
+    final host = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const SignsScreen()));
+    if (host == null || !mounted) return;
+    _host.text = host;
+    await _connect();
+  }
+
   Future<void> _connect() async {
     setState(() {
       _busy = true;
@@ -66,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             .push(MaterialPageRoute<bool>(builder: (_) => ClientRemoteScreen(wled: c, setup: client)));
       }
       unawaited(c.syncClock().catchError((_) {}));
+      unawaited(SignBookStore.remember(info.name, c.host).catchError((_) {}));
       if (!mounted) return;
       setState(() {
         _wled = c;
@@ -73,9 +83,9 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
         if (info.ledCount > 0) _count.text = '${info.ledCount}';
       });
     } catch (e) {
-      setState(() => _error = '$e');
+      if (mounted) setState(() => _error = '$e');
     } finally {
-      setState(() => _busy = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -229,7 +239,14 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                   : Text(S.of('connect')),
             ),
           ]),
-          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              icon: const Icon(Icons.storefront_outlined),
+              label: Text(tr('Mis letreros', 'My signs')),
+              onPressed: _busy ? null : _openSigns,
+            ),
+          ),
           if (_info != null)
             ListTile(
               leading: const Icon(Icons.check_circle, color: Colors.green),
