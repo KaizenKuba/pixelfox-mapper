@@ -174,6 +174,13 @@ to the new names).
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
 
+## v0.18: show video export
+- `core/lib/src/video_export.dart`: `ShowVideo` draws LED glow frames on the
+  darkened scan photo or black; `gif()` (always) and `png()` frames.
+- Studio → File → **Exportar video (GIF / MP4)**: frames from the studio
+  player, encoded in a background isolate; MP4 via `ffmpeg` (H.264) when it
+  is on the PATH.
+
 ## v0.17: client mode (PIN)
 - `core/lib/src/client_mode.dart`: `ClientSetup` (name, salted SHA-256 PIN,
   max brightness, buttons = WLED presets) stored on the sign as `/pfclient.json`.
