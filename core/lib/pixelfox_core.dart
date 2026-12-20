@@ -21,6 +21,7 @@ export 'src/schedule.dart';
 export 'src/sign_health.dart';
 export 'src/live_text.dart';
 export 'src/sign_book.dart';
+export 'src/sign_sync.dart';
 export 'src/video_export.dart';
 export 'src/simulator.dart';
 export 'src/studio.dart';
