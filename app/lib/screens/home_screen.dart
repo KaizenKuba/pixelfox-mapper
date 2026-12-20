@@ -14,6 +14,8 @@ import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
 import '../studio/studio_screen.dart';
 import '../wled/wled_client.dart';
+import 'client_remote_screen.dart';
+import 'client_setup_screen.dart';
 import 'effects_screen.dart';
 import 'parts_scan_screen.dart';
 import 'scan_screen.dart';
@@ -52,6 +54,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     final c = WledClient(_host.text.trim());
     try {
       final info = await c.info();
+      final client = await _readClientMode(c);
+      if (!mounted) return;
+      if (client != null) {
+        await Navigator.of(context)
+            .push(MaterialPageRoute<bool>(builder: (_) => ClientRemoteScreen(wled: c, setup: client)));
+      }
+      if (!mounted) return;
       setState(() {
         _wled = c;
         _info = info;
@@ -61,6 +70,22 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
       setState(() => _error = '$e');
     } finally {
       setState(() => _busy = false);
+    }
+  }
+
+  /// The sign's client mode (null = none). Tries twice; when it still
+  /// can't be read it throws, so a client never lands on these screens.
+  Future<ClientSetup?> _readClientMode(WledClient c) async {
+    try {
+      return await c.clientSetup();
+    } on Exception {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      try {
+        return await c.clientSetup();
+      } on Exception {
+        throw Exception(tr('No se pudo leer el letrero. Acércate al Wi‑Fi y pulsa Conectar otra vez.',
+            'Could not read the sign. Move closer to the Wi‑Fi and press Connect again.'));
+      }
     }
   }
 
@@ -266,6 +291,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               label: Text(S.of('openEffects')),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.storefront),
+              label: Text(tr('Modo cliente (PIN)', 'Client mode (PIN)')),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => ClientSetupScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
             TextButton.icon(

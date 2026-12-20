@@ -14,6 +14,7 @@ export 'src/led_map.dart';
 export 'src/parts_scan.dart';
 export 'src/scan_plan.dart';
 export 'src/show.dart';
+export 'src/client_mode.dart';
 export 'src/simulator.dart';
 export 'src/studio.dart';
 export 'src/planner/calc.dart';

@@ -174,6 +174,13 @@ to the new names).
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
 
+## v0.17: client mode (PIN)
+- `core/lib/src/client_mode.dart`: `ClientSetup` (name, salted SHA-256 PIN,
+  max brightness, buttons = WLED presets) stored on the sign as `/pfclient.json`.
+- On connect the app opens `ClientRemoteScreen` (on/off, brightness capped,
+  big preset buttons; leaving needs the PIN). Installer setup:
+  `ClientSetupScreen` ("Modo cliente (PIN)" on the home screen).
+
 ## v0.16: documents for the client and starting templates
 - `pdf_drawing.dart`: `signDrawingPdf` draws the sign in the PDF (night look
   or strip route with start dot, arrow, LED numbers, dashed jumps).

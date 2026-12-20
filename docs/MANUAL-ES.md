@@ -304,6 +304,17 @@ Funciona con los grupos que vienen de **Importar logo SVG** (el programa guarda 
 - La **Cotización PDF** muestra el letrero (vista de noche o dibujo) bajo los datos del cliente.
 - La **Guía de armado PDF** trae la página **Ruta de la cinta**: dónde empieza cada grupo (punto), hacia dónde va (flecha), los números de LED y los saltos de cable (línea punteada).
 
+## 13. Modo cliente (PIN): control simple para el dueño del local
+
+Con el letrero conectado, pulsa **Modo cliente (PIN)**:
+1. Escribe el **nombre del local**, un **PIN de instalador** (4 a 8 números, no se lo des al cliente) y el **brillo máximo** que el cliente puede poner (protege la fuente y los LED).
+2. Marca los **programas** que verá el cliente: el show del Estudio, el show de la línea de tiempo y los presets con nombre de WLED. Cambia el texto y el icono de cada botón.
+3. **Probar como cliente** muestra cómo se verá. **Guardar en el letrero** lo deja en el ESP32 (`/pfclient.json`).
+
+Desde ese momento, cualquier teléfono con la app que se conecte al letrero abre el **control del cliente**: encender/apagar, brillo y botones grandes. Para salir y usar todo lo demás, toca el **candado** y escribe el PIN. **Quitar modo cliente** lo desactiva.
+
+Consejo: en WLED (*Config → Security & Updates*) pon también un **Settings PIN**, así nadie cambia la configuración desde el navegador.
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |
