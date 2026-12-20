@@ -20,6 +20,7 @@ import '../wled/wled_client.dart';
 import 'props.dart';
 import 'studio_common.dart';
 import 'timeline.dart';
+import 'video_export_dialog.dart';
 
 /// Estudio Pixel Fox: show designer for the PC.
 ///
@@ -507,6 +508,38 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         _lastLive = now;
         _wled!.stream(e.render(_pos, led: true));
       }
+    }
+  }
+
+  /// Exports the show as a video. Frames come from the same player as the
+  /// preview; live sending to the sign is paused meanwhile.
+  Future<void> _exportVideo() async {
+    final map = _p.map;
+    if (_eng == null || map == null) {
+      _snack(tr('Primero carga un letrero (o el demo).', 'Load a sign (or the demo) first.'));
+      return;
+    }
+    if (_playing) _play();
+    final keepPos = _pos;
+    final keepLive = _live;
+    _live = false;
+    try {
+      await exportShowVideo(
+        context,
+        map: map,
+        lengthMs: _length,
+        name: _p.name,
+        frameAt: (ms) {
+          _pos = ms % _length;
+          _render();
+          return _rgb;
+        },
+      );
+    } finally {
+      _live = keepLive;
+      _pos = keepPos;
+      _render();
+      if (mounted) setState(() {});
     }
   }
 
@@ -1065,6 +1098,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                   'new' => _new(),
                   'open' => _open(),
                   'save' => _save(),
+                  'video' => _exportVideo(),
                   _ => _save(as: true),
                 },
                 itemBuilder: (_) => [
@@ -1072,6 +1106,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                   PopupMenuItem(value: 'open', child: Text(tr('Abrir...', 'Open...'))),
                   PopupMenuItem(value: 'save', child: Text(tr('Guardar  (Ctrl+S)', 'Save  (Ctrl+S)'))),
                   PopupMenuItem(value: 'saveas', child: Text(tr('Guardar como...', 'Save as...'))),
+                  const PopupMenuDivider(),
+                  PopupMenuItem(value: 'video', child: Text(tr('Exportar video (GIF / MP4)...', 'Export video (GIF / MP4)...'))),
                 ],
               ),
               tool(tr('Deshacer (Ctrl+Z)', 'Undo (Ctrl+Z)'), Icons.undo, _undo.isEmpty ? null : _undoStep),

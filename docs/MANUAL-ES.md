@@ -219,6 +219,14 @@ Un **grupo** es una parte del letrero: los ojos, las orejas, una letra, el borde
 - **Varias salidas de LEDs**: WLED Config > LED Preferences > botón **+**: otra salida con su GPIO y su número de LEDs. Recomendamos hasta 8. Después de cambiar las salidas, escanea de nuevo (el orden de LEDs es salida 1, salida 2, ...) y revisa *Primer LED del texto*.
 - **Entradas**: Config > LED Preferences > **Buttons**: botón, interruptor, sensor de movimiento PIR, sensor táctil o potenciómetro analógico. Cada uno puede lanzar un preset (efecto o show) o cambiar el brillo.
 
+### 7f. Exportar video del show (para el cliente y redes)
+
+En el Estudio: **carpeta → Exportar video (GIF / MP4)…**. Elige la duración (5 a 30 s) y el formato:
+- **MP4**: liviano y nítido, para WhatsApp, Instagram o Facebook. Necesita **ffmpeg** en el PC (una vez: abre *Terminal* y escribe `winget install ffmpeg`, luego abre el Estudio otra vez).
+- **GIF**: funciona siempre, sin instalar nada; pesa más.
+
+El video muestra el letrero con su brillo, sobre la foto del escaneo (oscurecida, como de noche) o sobre fondo negro.
+
 ## 8. Micrófono (efectos con música)
 
 **Conexión del INMP441:**
