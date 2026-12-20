@@ -34,6 +34,15 @@ void main() {
     const s = PlanSettings(margin: 0.55);
     expect(planTemplates.first.start(s).settings.margin, 0.55);
     expect(planTemplates.map((t) => t.id).toSet(), hasLength(planTemplates.length));
-    expect(planTemplates[2].plan(es: false).groups.first.name, 'Circle');
+    expect(planTemplates.firstWhere((t) => t.id == 'neon').plan(es: false).groups.first.name, 'Circle');
+  });
+
+  test("Mamfred's signs come first: pixel sign 2 x 1 m, LED neon, acrylic letters", () {
+    expect(planTemplates.take(3).map((t) => t.id), ['pixelsign', 'ledneon', 'acrylic']);
+    final lib = defaultLibrary();
+    final r = planSign(planTemplates.first.plan(), lib);
+    expect(r.pixels, 300); // 10 m of 30 LED/m strip
+    final ids = r.lines.map((l) => l.comp.id).toSet();
+    expect(ids, containsAll(['mat-acm-3mm', 'mat-pvc-10mm', 'mat-pvc-5mm', 'srv-uv-print']));
   });
 }
