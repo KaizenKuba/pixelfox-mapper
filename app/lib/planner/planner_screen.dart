@@ -763,6 +763,13 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
         Text(tr(
             'Máximo ${r.maxWatts.round()} W (todo blanco). Con shows normales ~${r.avgWatts.round()} W → ${num2(r.kwhPerMonth, decimals: 1)} kWh al mes ≈ ${money(r.energyCostPerMonth)}.',
             'Max ${r.maxWatts.round()} W (all white). With normal shows ~${r.avgWatts.round()} W → ${num2(r.kwhPerMonth, decimals: 1, spanish: false)} kWh per month ≈ ${money(r.energyCostPerMonth)}.')),
+        if (NeonComparison.of(r) case final neon?) ...[
+          const SizedBox(height: 6),
+          Text(
+              tr('Argumento de venta: un neón de vidrio del mismo largo (${num2(neon.metres, decimals: 1)} m) gastaría ≈ ${money(neon.glassCostPerMonth)} al mes. Este letrero gasta ${neon.percentLess} % menos: el cliente ahorra ≈ ${money(neon.savingPerYear)} al año. Sale en la cotización.',
+                  'Sales point: glass neon of the same length (${num2(neon.metres, decimals: 1, spanish: false)} m) would cost ≈ ${money(neon.glassCostPerMonth)} a month. This sign uses ${neon.percentLess} % less: the client saves ≈ ${money(neon.savingPerYear)} a year. It is printed on the quote.'),
+              style: const TextStyle(fontWeight: FontWeight.w600)),
+        ],
         const SizedBox(height: 10),
         Wrap(spacing: 12, runSpacing: 12, children: [
           _numField(tr('Horas al día', 'Hours a day'), _plan.settings.hoursPerDay, (v) => _settings({'hoursPerDay': v}), suffix: 'h', decimals: 1),

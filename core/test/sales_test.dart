@@ -1,0 +1,32 @@
+import 'package:pixelfox_core/pixelfox_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  final lib = ComponentLibrary(defaultComponents);
+
+  test('the example sign uses far less than glass neon of the same length', () {
+    final r = planSign(SignPlan.example(), lib);
+    final c = NeonComparison.of(r)!;
+    expect(c.metres, closeTo(r.metres, 1e-9));
+    // Glass: metres x 18 W x 12 h x 30 days.
+    expect(c.glassKwhPerMonth, closeTo(r.metres * 18 * 12 * 30 / 1000, 1e-9));
+    expect(c.savingPerYear, closeTo((c.glassCostPerMonth - r.energyCostPerMonth) * 12, 1e-6));
+    expect(c.percentLess, inInclusiveRange(1, 99));
+  });
+
+  test('the quote names the yearly saving and low voltage', () {
+    final r = planSign(SignPlan.example(), lib);
+    final pts = sellingPoints(r).join('\n');
+    expect(pts, contains('neón de vidrio'));
+    expect(pts, contains('Baja tensión'));
+  });
+
+  test('a plan without metres has no comparison', () {
+    final r = planSign(SignPlan.example().copyWith(groups: const []), lib);
+    expect(NeonComparison.of(r), isNull);
+  });
+
+  test('default kWh price follows Chile 2026', () {
+    expect(const PlanSettings().kwhPrice, 250);
+  });
+}

@@ -10,6 +10,7 @@ import 'guide.dart';
 import 'layout.dart';
 import 'money.dart';
 import 'pdf_drawing.dart';
+import 'sales.dart';
 import 'plan.dart';
 
 part 'install_pdf.dart';
@@ -113,6 +114,7 @@ List<String> sellingPoints(PlanResult r, {bool es = true}) {
   String t(String a, String b) => es ? a : b;
   final ids = {for (final l in r.lines) l.comp.role};
   final hasMic = ids.contains('mic') || (r.controller?.flag('hasMic') ?? false);
+  final neon = NeonComparison.of(r);
   return [
     if (r.pixels > 0)
       t('${r.pixels} píxeles controlados uno a uno: animaciones, colores y textos a gusto.',
@@ -126,6 +128,11 @@ List<String> sellingPoints(PlanResult r, {bool es = true}) {
     if (r.maxWatts > 0)
       t('Consumo estimado: ${num2(r.kwhPerMonth, decimals: 1)} kWh al mes ≈ ${money(r.energyCostPerMonth)} (${num2(r.plan.settings.hoursPerDay, decimals: 0)} h/día).',
           'Estimated use: ${num2(r.kwhPerMonth, decimals: 1, spanish: false)} kWh per month ≈ ${money(r.energyCostPerMonth)} (${num2(r.plan.settings.hoursPerDay, decimals: 0, spanish: false)} h/day).'),
+    if (neon != null)
+      t('Frente a un letrero de neón de vidrio del mismo largo usa ${neon.percentLess} % menos luz: ahorra ≈ ${money(neon.savingPerYear)} al año.',
+          'Compared with a glass neon sign of the same length it uses ${neon.percentLess} % less electricity: saves ≈ ${money(neon.savingPerYear)} a year.'),
+    t('Baja tensión (5–24 V): sin transformador de alto voltaje ni tubos de vidrio que se quiebren.',
+        'Low voltage (5–24 V): no high-voltage transformer and no glass tubes to break.'),
   ];
 }
 
