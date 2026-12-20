@@ -105,6 +105,8 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 | PF Fire, Plasma, Aurora, Sweep, Radar, Ripples, Shockwave, Glitter, Heartbeat, Glitch | Fondos animados |
 | PF Rain, Snow, Fireworks, Lightning | Lluvia, nieve, fuegos artificiales, rayos |
 | PF Chile | Bandera chilena ondeando |
+| PF Neon classic | Neón de noche: tubos fijos con zumbido, una letra "rota" que titila (Intensidad = cuánto titila) |
+| PF Neon breathe | Neón que respira lento (Intensidad = la respiración recorre el letrero) |
 | PF Sound shapes, PF Music heart | Reaccionan a la música (micrófono) |
 
 ### Ajustes de cada efecto PF (en WLED, pestaña Effects)

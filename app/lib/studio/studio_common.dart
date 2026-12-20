@@ -50,6 +50,8 @@ String effectLabel(String name) {
     'Music heart': 'Corazón musical',
     'Glitch': 'Glitch',
     'Chile': 'Chile',
+    'Neon classic': 'Neón clásico',
+    'Neon breathe': 'Neón que respira',
   };
   return es[n] ?? n;
 }

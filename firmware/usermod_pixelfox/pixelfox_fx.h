@@ -362,6 +362,9 @@ enum Fx : uint8_t {
   FX_MUSICHEART,
   FX_GLITCH,
   FX_CHILE,
+  // v0.22
+  FX_NEONTUBE,
+  FX_NEONBREATHE,
   FX_COUNT
 };
 
@@ -373,7 +376,7 @@ static const char* const FX_NAMES[FX_COUNT] = {
     "PF Aurora",    "PF Typewriter", "PF Logo & text", "PF Sound shapes",
     "PF Logo wink",  "PF Spell",    "PF Rain",     "PF Snow",
     "PF Fireworks", "PF Lightning", "PF Outline scan", "PF Rainbow parts",
-    "PF Music heart", "PF Glitch", "PF Chile"};
+    "PF Music heart", "PF Glitch", "PF Chile", "PF Neon classic", "PF Neon breathe"};
 
 static inline bool usesSound(uint8_t fx) { return fx == FX_SOUND || fx == FX_MUSICHEART; }
 
@@ -939,10 +942,59 @@ static Rgb fxChile(const Layout& L, int i, float t) {
   return {clamp01(c.r * shade + tw), clamp01(c.g * shade + tw), clamp01(c.b * shade + tw)};
 }
 
+// Classic neon tube colours (hue, saturation): pink for the logo, cyan for
+// the text, like most two-colour neon signs. Palette and Color shift in
+// WLED change them.
+static const float NEON_HUE[] = {0.92f, 0.52f};
+static const float NEON_SAT[] = {0.85f, 0.85f};
+
+static inline Rgb neonColour(const Layout& L, int part, float v) {
+  int k = L.partZone[part] ? 1 : 0;
+  // A lit tube looks whiter in the middle: less colour when bright.
+  return hsv(NEON_HUE[k], NEON_SAT[k] * (1 - 0.15f * v), v);
+}
+
+// A real neon sign at night: every part steady in its own tube colour with
+// a faint hum, one "broken" letter that sputters now and then, and a rare
+// dip when the transformer struggles. Intensity = how often it sputters.
+static Rgb fxNeonTube(const Layout& L, int i, const Frame& f) {
+  const float window = 6.0f;
+  int s = L.shape[i];
+  int n = L.parts > 0 ? L.parts : 1;
+  float t = f.t;
+  int w = (int)floorf(t / window);
+  float v = 0.9f + 0.06f * sinf(t * 47 + s * 1.7f) + 0.04f * (hash2(s, (int)(t * 30)) - 0.5f);
+  int broken = (int)(hash2(w, 77) * n) % n;
+  if (s == broken && hash2(w, 13) < 0.25f + 0.75f * f.amount) {
+    // Bursts of flicker inside the window, dark or dim between flashes.
+    float in = t - w * window;
+    bool burst = in > 1.0f && in < 1.0f + 2.5f * hash2(w, 21) + 0.4f;
+    if (burst && hash2(w * 131 + s, (int)(t * 18)) < 0.45f) v = 0.04f;
+  }
+  // Rare short dip of the whole sign.
+  int d = (int)floorf(t / 2.2f);
+  float dt = t - d * 2.2f;
+  if (hash2(d, 41) < 0.08f * f.amount && dt < 0.12f) v *= 0.35f;
+  return neonColour(L, s, clamp01(v));
+}
+
+// Slow breathing glow in neon colours. Intensity = how much the breath
+// travels across the sign (0 = all parts together).
+static Rgb fxNeonBreathe(const Layout& L, int i, const Frame& f) {
+  const float period = 4.2f;
+  int s = L.shape[i];
+  float n = L.parts > 1 ? (float)(L.parts - 1) : 1.0f;
+  float phase = f.amount * (float)L.partRank[s] / n;
+  float b = 0.5f - 0.5f * cosf(2 * PF_PI * (f.t / period - phase));
+  float v = 0.15f + 0.85f * b * b;
+  return neonColour(L, s, v);
+}
+
 static const uint8_t SHOW_LIST[] = {FX_SWEEP, FX_NEON, FX_CHASE, FX_PLASMA, FX_FIRE, FX_TRACE,
                                     FX_RIPPLE, FX_AURORA, FX_SHOCK, FX_TYPE, FX_GLITTER, FX_RADAR,
                                     FX_DUO, FX_HEART, FX_WINK, FX_FIREWORKS, FX_OUTLINE, FX_SPELL,
-                                    FX_RAINBOW, FX_SNOW, FX_LIGHTNING, FX_GLITCH};
+                                    FX_RAINBOW, FX_SNOW, FX_LIGHTNING, FX_GLITCH, FX_NEONTUBE,
+                                    FX_NEONBREATHE};
 static const float SHOW_HOLD = 9.0f, SHOW_FADE = 1.5f;
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
@@ -975,6 +1027,8 @@ static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
     case FX_MUSICHEART: return fxMusicHeart(L, i, f);
     case FX_GLITCH: return fxGlitch(L, i, f);
     case FX_CHILE: return fxChile(L, i, t);
+    case FX_NEONTUBE: return fxNeonTube(L, i, f);
+    case FX_NEONBREATHE: return fxNeonBreathe(L, i, f);
     case FX_SHOW: {
       const int count = sizeof(SHOW_LIST);
       const float slot = SHOW_HOLD + SHOW_FADE;
