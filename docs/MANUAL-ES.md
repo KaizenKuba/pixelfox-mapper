@@ -1,4 +1,6 @@
-# Manual de Pixel Fox (versión 0.15)
+# Manual de Pixel Fox (versión 0.27)
+
+¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -310,7 +312,7 @@ Funciona con los grupos que vienen de **Importar logo SVG o DXF** (el programa g
 
 ### 12c. Plantillas y documentos para el cliente
 
-- **Nuevo** (icono de hoja con +) ofrece **Vacío** o una **plantilla**: *Letras 3D iluminadas*, *Caja de luz*, *Logo de neón*, *Pantalla de píxeles 12 mm* y *Contorno de fachada*. Cada una trae grupos, LEDs, materiales y horas típicas: cambia medidas y precios y listo. Tus precios, margen e IVA se mantienen.
+- **Nuevo** (icono de hoja con +) ofrece **Vacío** o una **plantilla**: *Rótulo pixel 2 x 1 m* (base ACM, volumen y tapa de PVC con impresión UV, como el Pixel Fox), *Neón LED 2ª generación*, *Letras volumétricas en acrílico* (desde 0.27), *Letras 3D iluminadas*, *Caja de luz*, *Logo de neón*, *Pantalla de píxeles 12 mm* y *Contorno de fachada*. Cada una trae grupos, LEDs, materiales y horas típicas: cambia medidas y precios y listo. Tus precios, margen e IVA se mantienen.
 - La **Cotización PDF** muestra el letrero (vista de noche o dibujo) bajo los datos del cliente.
 - La **Guía de armado PDF** trae la página **Ruta de la cinta**: dónde empieza cada grupo (punto), hacia dónde va (flecha), los números de LED y los saltos de cable (línea punteada).
 - **Argumento de venta (desde 0.26)**: en *Energía* y en la cotización, el ahorro frente a un **neón de vidrio** del mismo largo que los grupos de contorno (se calcula con unos 18 W por metro, siempre a plena potencia) en pesos al año, y el voltaje de las luces (**baja tensión**). Cambia **Precio kWh** (ahora $250 por defecto, Chile 2026) y **Horas al día** para tu cliente.

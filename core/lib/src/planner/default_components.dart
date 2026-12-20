@@ -395,6 +395,10 @@ const List<Component> defaultComponents = [
       unit: 'm²', notes: 'Precio por m². $_est'),
   Component(id: 'mat-vinyl', cat: CompCat.material, name: 'Vinilo de corte', price: 9000, unit: 'm²',
       notes: 'Precio por m². $_est'),
+  Component(id: 'mat-acrylic-clear-5mm', cat: CompCat.material, name: 'Acrílico transparente 5 mm (base de neón)',
+      price: 45000, unit: 'm²', notes: 'Precio por m². $_est'),
+  Component(id: 'mat-acrylic-color-3mm', cat: CompCat.material, name: 'Acrílico de color 3 mm (cantos y caras)',
+      price: 40000, unit: 'm²', notes: 'Precio por m². $_est'),
   Component(id: 'mat-alu-profile', cat: CompCat.material, name: 'Perfil de aluminio con difusor (cinta)',
       price: 3500, unit: 'm', notes: 'Por metro. $_est'),
   // ---------------- Services ----------------
@@ -402,6 +406,8 @@ const List<Component> defaultComponents = [
       unit: 'hora', notes: 'Valor hora de ejemplo.'),
   Component(id: 'srv-install', cat: CompCat.service, name: 'Instalación en el local', price: 20000,
       unit: 'hora', notes: 'Valor hora de ejemplo.'),
+  Component(id: 'srv-uv-print', cat: CompCat.service, name: 'Impresión UV directa (gráfica)', price: 12000,
+      unit: 'm²', notes: 'Precio por m². $_est'),
   Component(id: 'srv-transport', cat: CompCat.service, name: 'Traslado', price: 15000, unit: 'unidad',
       notes: 'Valor de ejemplo.'),
 ];

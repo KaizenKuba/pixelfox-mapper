@@ -168,8 +168,78 @@ SignPlan _facadeOutline(bool es) {
   );
 }
 
+/// Second-generation LED neon (flex neon with a pixel chip) bent over a
+/// clear acrylic back: a logo line and a word line, each its own group.
+SignPlan _ledNeon(bool es) => SignPlan(
+      title: _t(es, 'Neón LED 2ª generación', '2nd generation LED neon'),
+      widthCm: 100,
+      heightCm: 50,
+      groups: [
+        PlanGroup(name: _t(es, 'Logo', 'Logo'), componentId: 'neon-ws2811-12v', lengthM: 2),
+        PlanGroup(name: _t(es, 'Texto', 'Text'), componentId: 'neon-ws2811-12v', lengthM: 3),
+      ],
+      extras: [
+        PlanExtra('mat-acrylic-clear-5mm', 0.5, notes: _t(es, 'Base transparente', 'Clear back')),
+        const PlanExtra('srv-design', 2),
+        const PlanExtra('srv-install', 1),
+      ],
+    );
+
+/// Acrylic volumetric letters: acrylic sides and face, strip inside, each
+/// letter its own group.
+SignPlan _acrylicLetters(bool es) => SignPlan(
+      title: _t(es, 'Letras volumétricas en acrílico', 'Acrylic volumetric letters'),
+      widthCm: 150,
+      heightCm: 30,
+      groups: [
+        for (var i = 1; i <= 5; i++)
+          PlanGroup(name: '${_t(es, 'Letra', 'Letter')} $i', componentId: 'led-ws2812b-5v-60', lengthM: 0.7),
+      ],
+      extras: [
+        PlanExtra('mat-acrylic-color-3mm', 0.3, notes: _t(es, 'Cantos de las letras', 'Letter sides')),
+        PlanExtra('mat-acrylic-opal-3mm', 0.3, notes: _t(es, 'Cara frontal', 'Front face')),
+        PlanExtra('mat-pvc-5mm', 0.3, notes: _t(es, 'Fondo de las letras', 'Letter backs')),
+        const PlanExtra('srv-design', 2),
+        const PlanExtra('srv-install', 2),
+      ],
+    );
+
+/// Medium pixel sign about 2 x 1 m, like the Pixel Fox: composite
+/// aluminium base, PVC volume, 5 mm PVC face with UV print, pixel strip
+/// along the logo and the text, ESP32.
+SignPlan _pixelSign(bool es) {
+  const w = 2000.0, h = 1000.0, depthM = 0.1;
+  const perimeterM = 2 * (w + h) / 1000;
+  const areaM2 = w * h / 1e6;
+  return SignPlan(
+    title: _t(es, 'Rótulo pixel 2 x 1 m (ACM + PVC)', 'Pixel sign 2 x 1 m (ACM + PVC)'),
+    widthCm: 200,
+    heightCm: 100,
+    groups: [
+      PlanGroup(name: _t(es, 'Logo', 'Logo'), componentId: 'led-ws2812b-5v-30', lengthM: 4),
+      PlanGroup(name: _t(es, 'Texto', 'Text'), componentId: 'led-ws2812b-5v-30', lengthM: 6),
+    ],
+    extras: [
+      PlanExtra('mat-acm-3mm', areaM2, notes: _t(es, 'Base', 'Base')),
+      PlanExtra('mat-pvc-10mm', perimeterM * depthM, notes: _t(es, 'Volumen (cantos de 10 cm)', 'Depth (10 cm sides)')),
+      PlanExtra('mat-pvc-5mm', areaM2, notes: _t(es, 'Tapa', 'Face')),
+      PlanExtra('srv-uv-print', areaM2, notes: _t(es, 'Gráfica en la tapa', 'Face graphics')),
+      const PlanExtra('srv-design', 3),
+      const PlanExtra('srv-install', 3),
+    ],
+  );
+}
+
 /// All templates, in the order shown under "Nuevo".
 final List<PlanTemplate> planTemplates = [
+  PlanTemplate('pixelsign', 'Rótulo pixel 2 x 1 m', 'Pixel sign 2 x 1 m',
+      'Base ACM, volumen y tapa de PVC con impresión UV, cinta pixel y ESP32 (como el Pixel Fox).',
+      'ACM base, PVC depth and face with UV print, pixel strip and ESP32 (like the Pixel Fox).', _pixelSign),
+  PlanTemplate('ledneon', 'Neón LED 2ª generación', '2nd gen LED neon',
+      'Neón flexible por píxel sobre acrílico transparente.', 'Pixel flex neon on clear acrylic.', _ledNeon),
+  PlanTemplate('acrylic', 'Letras volumétricas en acrílico', 'Acrylic volumetric letters',
+      'Cantos y cara de acrílico, cinta por dentro, cada letra un grupo.',
+      'Acrylic sides and face, strip inside, each letter a group.', _acrylicLetters),
   PlanTemplate('letters', 'Letras 3D iluminadas', 'Lit 3D letters',
       'Cada letra es un grupo con cinta por dentro.', 'Each letter is a group with strip inside.', _letters),
   PlanTemplate('lightbox', 'Caja de luz', 'Light box', 'Módulos 12 V cada 10 cm detrás de una cara impresa.',

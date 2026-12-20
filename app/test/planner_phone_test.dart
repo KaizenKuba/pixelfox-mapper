@@ -31,6 +31,8 @@ void main() {
       await tester.tap(find.text('Descartar'));
       await tester.pumpAndSettle();
     }
+    await tester.ensureVisible(find.text('Logo de neón'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Logo de neón'));
     await tester.pumpAndSettle();
     for (final tab in ['3 · Compras', '5 · Guía de armado', '6 · Mapa y vista de noche']) {
