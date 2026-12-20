@@ -173,3 +173,25 @@ to the new names).
   and the join screen has "Repetir este grupo" to scan one group again
   without starting over.
 - Manual updated (sections 4b, 5, 7b, groups).
+
+## v0.14: hardware planner (A to Z: from idea to shopping list, quote and assembly)
+- Windows → **Planificador**: groups of the sign in data order (outline metres,
+  backlit fill area + row spacing, or modules; copies), or **SVG import**
+  (Illustrator / Aspire / Inkscape; real width; join touching parts) that
+  measures every letter.
+- Sizing engine `core/lib/src/planner/calc.dart`: pixels/LEDs/watts per group,
+  data outputs (max pixels per output, one voltage per output, WLED numbering
+  across outputs), cheapest controller set (mic, level shifter, relays, 5 V
+  converter counted), power feeds every `maxRunM` along each chain, supplies
+  bin-packed at 80 % load, power cable for 3 % drop and its fuse rating, fuse
+  1.25 × I, shopping list with whole rolls/packs, labour hours, margin, IVA,
+  energy per month, warnings.
+- **Component library** (`components.dart`, defaults in `default_components.dart`,
+  user file `%APPDATA%\PixelFox\Componentes.json`): categories, roles,
+  editable specs, CSV for Excel (`;`, decimal comma), user items survive
+  updates of the defaults.
+- PDFs (`pdf_docs.dart`, Inter font in `app/assets/fonts`, OFL): client quote
+  with logo, shopping list by supplier, assembly guide with diagram and tables.
+- Phone: open a `.pfplan` → **Escanear este plan** starts scan by groups with
+  the plan's groups and LED counts.
+- `dart run tool/plan_demo.dart [plan.pfplan]` prints a plan in the terminal.

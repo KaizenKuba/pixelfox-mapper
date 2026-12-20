@@ -1,0 +1,280 @@
+import 'dart:math' as math;
+
+import 'package:material_ui/material_ui.dart';
+import 'package:pixelfox_core/pixelfox_core.dart';
+
+import '../strings.dart';
+import '../studio/studio_common.dart';
+
+bool get _es => S.lang.value == 'es';
+
+/// Result of the import: groups to add (in sign order).
+typedef SvgImportResult = List<PlanGroup>;
+
+/// Shows the parts of an SVG logo, lets the user set the real width,
+/// join / drop parts, pick the light and how it is lit, then returns plan
+/// groups with the measured lengths / areas.
+class SvgImportDialog extends StatefulWidget {
+  final SvgDesign design;
+  final ComponentLibrary library;
+  final String defaultLight;
+  const SvgImportDialog({super.key, required this.design, required this.library, required this.defaultLight});
+
+  @override
+  State<SvgImportDialog> createState() => _SvgImportDialogState();
+}
+
+class _SvgImportDialogState extends State<SvgImportDialog> {
+  late SvgDesign _d = widget.design;
+  late final _width = TextEditingController(text: num2(widget.design.widthMm / 10, decimals: 1, spanish: _es));
+  final Set<int> _off = {};
+  final Set<int> _picked = {};
+  late String _light = widget.defaultLight;
+  GroupMode _mode = GroupMode.outline;
+  double _spacing = 10;
+  List<String> _names = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _names = [for (final p in _d.parts) p.name];
+  }
+
+  SvgDesign get _scaled {
+    final w = parseNumber(_width.text);
+    return w != null && w > 0 ? _d.withWidth(w * 10) : _d;
+  }
+
+  void _reset(SvgDesign d) {
+    setState(() {
+      _d = d;
+      _off.clear();
+      _picked.clear();
+      _names = [for (final p in d.parts) p.name];
+    });
+  }
+
+  void _join() {
+    if (_picked.length < 2) return;
+    final idx = _picked.toList()..sort();
+    var d = _d;
+    final name = _names[idx.first];
+    for (final j in idx.skip(1).toList().reversed) {
+      d = d.mergeParts(idx.first, j, name);
+    }
+    _reset(d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final s = _scaled;
+    final lights = [for (final c in widget.library.items) if (c.cat.isLight) c];
+    final light = widget.library.byId(_light);
+    final total = [for (var i = 0; i < s.parts.length; i++) if (!_off.contains(i)) s.parts[i]];
+    final metres = total.fold(0.0, (a, p) => a + (_mode == GroupMode.fill ? p.areaMm2 / 1e6 / (_spacing / 100) : p.lengthMm / 1000));
+    return AlertDialog(
+      title: Text(tr('Importar logo (SVG)', 'Import logo (SVG)')),
+      content: SizedBox(
+        width: 900,
+        height: 600,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            flex: 3,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Container(
+                  decoration: BoxDecoration(color: const Color(0xFF111114), borderRadius: BorderRadius.circular(10)),
+                  child: CustomPaint(painter: _PartsPainter(s, _off, _picked), size: Size.infinite),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                tr('Tamaño del archivo: ${num2(widget.design.widthMm / 10, decimals: 1)} × ${num2(widget.design.heightMm / 10, decimals: 1)} cm (${widget.design.unitNote}). '
+                    'Escribe el ancho real del letrero y todo se ajusta.',
+                    'File size: ${num2(widget.design.widthMm / 10, decimals: 1, spanish: false)} × ${num2(widget.design.heightMm / 10, decimals: 1, spanish: false)} cm (${widget.design.unitNote}). '
+                    'Type the real sign width and everything scales.'),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+              for (final w in _d.warnings)
+                Text('⚠ $w', style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.error)),
+            ]),
+          ),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 330,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    controller: _width,
+                    decoration: InputDecoration(labelText: tr('Ancho real', 'Real width'), suffixText: 'cm', isDense: true),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text('${tr('alto', 'height')} ${num2(s.heightMm / 10, decimals: 1, spanish: _es)} cm'),
+              ]),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<String>(
+                initialValue: light == null ? null : _light,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: tr('Luz', 'Light'), isDense: true),
+                items: [for (final c in lights) DropdownMenuItem(value: c.id, child: Text(c.name, overflow: TextOverflow.ellipsis))],
+                onChanged: (v) => setState(() => _light = v ?? _light),
+              ),
+              const SizedBox(height: 10),
+              SegmentedButton<GroupMode>(
+                segments: [
+                  ButtonSegment(value: GroupMode.outline, label: Text(tr('Contorno', 'Outline'))),
+                  ButtonSegment(value: GroupMode.fill, label: Text(tr('Relleno', 'Fill'))),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (v) => setState(() => _mode = v.first),
+              ),
+              if (_mode == GroupMode.fill)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: TextFormField(
+                    initialValue: num2(_spacing, spanish: _es),
+                    decoration: InputDecoration(labelText: tr('Separación entre filas de cinta', 'Spacing between strip rows'), suffixText: 'cm', isDense: true),
+                    onChanged: (v) {
+                      final x = parseNumber(v);
+                      if (x != null && x > 0) setState(() => _spacing = x);
+                    },
+                  ),
+                ),
+              const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.join_full, size: 18),
+                  label: Text(tr('Unir las que se tocan', 'Join touching parts')),
+                  onPressed: () => _reset(_d.mergeTouching()),
+                ),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.merge, size: 18),
+                  label: Text(tr('Unir marcadas (${_picked.length})', 'Join ticked (${_picked.length})')),
+                  onPressed: _picked.length >= 2 ? _join : null,
+                ),
+              ]),
+              const SizedBox(height: 6),
+              Text(tr('Orden = orden del cable de datos (de izquierda a derecha).', 'Order = data cable order (left to right).'),
+                  style: Theme.of(context).textTheme.bodySmall),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: s.parts.length,
+                  itemBuilder: (_, i) {
+                    final p = s.parts[i];
+                    final size = _mode == GroupMode.fill
+                        ? '${num2(p.areaMm2 / 1e4, decimals: 0, spanish: _es)} cm²'
+                        : '${num2(p.lengthMm / 1000, spanish: _es)} m';
+                    return Row(children: [
+                      Checkbox(
+                          value: _picked.contains(i),
+                          onChanged: (v) => setState(() => v == true ? _picked.add(i) : _picked.remove(i))),
+                      Expanded(
+                        child: TextFormField(
+                          key: ValueKey('n$i-${_d.hashCode}'),
+                          initialValue: _names[i],
+                          style: TextStyle(decoration: _off.contains(i) ? TextDecoration.lineThrough : null),
+                          decoration: const InputDecoration(isDense: true, border: InputBorder.none),
+                          onChanged: (v) => _names[i] = v,
+                        ),
+                      ),
+                      Text(size),
+                      IconButton(
+                        tooltip: _off.contains(i) ? tr('Usar', 'Use') : tr('No usar', 'Skip'),
+                        icon: Icon(_off.contains(i) ? Icons.visibility_off : Icons.visibility, size: 18),
+                        onPressed: () => setState(() => _off.contains(i) ? _off.remove(i) : _off.add(i)),
+                      ),
+                    ]);
+                  },
+                ),
+              ),
+              Text(
+                '${total.length} ${tr('grupos', 'groups')} · ${num2(metres, spanish: _es)} m'
+                '${light != null && light.cat != CompCat.module ? ' · ${(metres * light.spec('pixelsPerM')).round()} px' : ''}',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+            ]),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: Text(S.of('cancel'))),
+        FilledButton(
+          onPressed: total.isEmpty || light == null
+              ? null
+              : () {
+                  final out = <PlanGroup>[];
+                  for (var i = 0; i < s.parts.length; i++) {
+                    if (_off.contains(i)) continue;
+                    final p = s.parts[i];
+                    out.add(PlanGroup(
+                      name: _names[i].trim().isEmpty ? 'Parte ${i + 1}' : _names[i].trim(),
+                      componentId: _light,
+                      mode: _mode,
+                      lengthM: _round(p.lengthMm / 1000),
+                      areaM2: _round(p.areaMm2 / 1e6, 4),
+                      spacingCm: _spacing,
+                    ));
+                  }
+                  Navigator.pop(context, out);
+                },
+          child: Text(tr('Agregar ${total.length} grupos', 'Add ${total.length} groups')),
+        ),
+      ],
+    );
+  }
+}
+
+double _round(double v, [int d = 3]) {
+  final f = math.pow(10, d);
+  return (v * f).round() / f;
+}
+
+class _PartsPainter extends CustomPainter {
+  final SvgDesign d;
+  final Set<int> off;
+  final Set<int> picked;
+  _PartsPainter(this.d, this.off, this.picked);
+
+  static const _colors = [
+    Color(0xFF0A84FF), Color(0xFFFF9F0A), Color(0xFF30D158), Color(0xFFFF375F), Color(0xFFBF5AF2),
+    Color(0xFF64D2FF), Color(0xFFFFD60A), Color(0xFFFF6482),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final b = d.bounds;
+    if (b.width <= 0 || b.height <= 0) return;
+    const pad = 16.0;
+    final k = math.min((size.width - 2 * pad) / b.width, (size.height - 2 * pad) / b.height);
+    final ox = (size.width - b.width * k) / 2 - b.left * k;
+    final oy = (size.height - b.height * k) / 2 - b.top * k;
+    for (var i = 0; i < d.parts.length; i++) {
+      final p = d.parts[i];
+      final paint = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = picked.contains(i) ? 3 : 1.6
+        ..color = off.contains(i) ? const Color(0x33FFFFFF) : _colors[i % _colors.length];
+      for (final l in p.lines) {
+        final path = Path();
+        for (var j = 0; j < l.length; j++) {
+          final x = l[j].x * k + ox, y = l[j].y * k + oy;
+          j == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+        }
+        canvas.drawPath(path, paint);
+      }
+      final r = p.bounds;
+      final tp = TextPainter(
+        text: TextSpan(text: '${i + 1}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(r.left * k + ox, r.top * k + oy - 14));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PartsPainter old) => true;
+}

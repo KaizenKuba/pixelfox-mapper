@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.13)
+# Manual de Pixel Fox (versión 0.14)
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -264,6 +264,29 @@ Cada LED WS2812B usa hasta 60 mA en blanco total: 190 LEDs = 11 A al máximo. El
 3. `textFrom` (punto 5).
 4. Límite de corriente (punto 9).
 5. Cargar un show listo o armar uno, con **Iniciar al encender** (punto 7).
+
+## 12. Planificador: materiales, cotización y guía de armado (PC)
+
+En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve para el letrero ANTES de comprar nada.
+
+**Paso a paso**
+1. **1 · Letrero**: nombre, cliente, tamaño. Luego los **grupos en el orden del cable de datos** (el logo, cada letra, una línea de neón…). Para cada grupo eliges la luz (cinta, neón, módulos) y:
+   - **Contorno**: los metros de cinta por el borde.
+   - **Relleno**: el área (m²) y cada cuántos cm va una fila de cinta (cajas de luz, letras de canal).
+   - **Unidades**: cantidad de módulos.
+   - **Copias**: el mismo grupo repetido (por ejemplo, 2 caras iguales).
+   O usa **Importar logo SVG**: exporta el logo desde Illustrator (*Archivo > Exportar > SVG*, textos convertidos a contornos) o desde Aspire, escribe el **ancho real** del letrero y la app mide cada letra. *Unir las que se tocan* junta las piezas de un mismo dibujo; también puedes marcar partes y unirlas, renombrarlas u ocultarlas.
+2. Abajo, **Materiales y extras** (PVC, acrílico, film, instalación, traslado…) y **Electrónica**: controlador (automático = el más barato que sirve), micrófono, reloj, conectores, caja, relés extra, brillo máximo, distancias de cables y caída de voltaje.
+3. **2 · Resultado**: avisos, esquema (salidas de datos con sus grupos, fuentes con sus inyecciones y fusibles) y consumo de luz al mes.
+4. **3 · Compras**: lista separada por proveedor (Local, AliExpress…), con rollos/bolsas completos y costo. Botón **Lista de compra PDF**.
+5. **4 · Cotización**: margen, valor hora, horas de trabajo, diseño, IVA, validez, moneda. Muestra tu ganancia. Botón **Cotización PDF** (con tu logo: **Mi empresa**).
+6. **5 · Guía de armado**: pasos con tablas: qué cinta va en cada grupo y su número en WLED, saltos, controlador y pines, fuentes, dónde conectar cada inyección, cable, fusible, módulos (micrófono, reloj, relés), configuración de WLED, escaneo por grupos y prueba final. Botón **Guía de armado PDF**.
+
+**Reglas que usa** (todas se cambian en el plan o en la biblioteca): fuentes al 80 % como máximo; una inyección de corriente cada *X* metros de cinta (dato de cada cinta); cable de poder elegido para 3 % de caída y para aguantar su fusible; fusible = 1,25 × corriente; máximo 800 píxeles por salida de datos (~40 cuadros por segundo) y un solo voltaje por salida.
+
+**Biblioteca de componentes** (botón **Biblioteca**): todos los productos con precio, dónde se compran y sus datos técnicos. Puedes **agregar** (por ejemplo una cinta nueva que salga en 6 meses), **duplicar**, **editar** y **borrar**. Lo tuyo queda marcado con ★ y se guarda en `%APPDATA%\PixelFox\Componentes.json`. **Exportar / Importar CSV** abre la lista en Excel para cambiar muchos precios de una vez. El campo **Uso automático** dice para qué lo usa el planificador (cable de poder, fusible, micrófono…): siempre elige el más barato de cada uso.
+
+**Del plan al letrero**: guarda el plan (`.pfplan`), ábrelo en el teléfono conectado al letrero y pulsa **Escanear este plan**: el escaneo por grupos empieza con los grupos y LEDs del plan.
 
 ## 11. Problemas frecuentes
 
