@@ -223,6 +223,12 @@ to the new names).
 - `sign_health.dart`: plain-words checks from `/json/info` (firmware pf version,
   clock year, uptime, Wi-Fi signal, ABL current vs limit, fps, free heap, fs use)
   with OK / info / warn / bad and a text report.
+- `live_text.dart`: live text with WLED's Scrolling Text (looked up by name),
+  `signText` keeps what the board can draw (accents -> plain letters, 64 chars),
+  optional save as a named preset (client-mode button).
+- `sign_book.dart`: "Mis letreros", the signs this device connected to (one per
+  address, newest first, max 200), stored with shared_preferences
+  (`app/lib/signs/sign_book_store.dart`); the panel polls info + power.
 - `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
   bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
   touching loose lines are chained into outlines, `$INSUNITS` sets the scale.

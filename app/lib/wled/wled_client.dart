@@ -348,6 +348,28 @@ class WledClient {
     return (jsonDecode(r.body) as List).map((e) => '$e').toList();
   }
 
+  /// Shows [text] with WLED's Scrolling Text on segment 0. When [saveAs]
+  /// is given it is also stored as a preset with that name (a button for
+  /// the client remote); returns the preset number, or null.
+  Future<int?> showText(String text,
+      {int speed = 128, int size = 3, int rgb = 0xFFFFFF, String? saveAs}) async {
+    final fx = (await effects()).where((e) => e.name == scrollingTextEffect).firstOrNull;
+    if (fx == null) throw Exception('This WLED has no $scrollingTextEffect effect');
+    release();
+    await _state(liveTextState(fxId: fx.id, text: text, speed: speed, size: size, rgb: rgb));
+    if (saveAs == null) return null;
+    // A failed read must not look like "no presets" (it would overwrite 1).
+    final r = await http.get(_u('/presets.json')).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) throw Exception('Could not read the presets (${r.statusCode})');
+    final all = jsonDecode(utf8.decode(r.bodyBytes, allowMalformed: true));
+    if (all is! Map<String, dynamic>) throw const FormatException('presets.json');
+    final id = freePresetId(all);
+    if (id == null) throw Exception('No free preset left (1-198)');
+    // Without "o" WLED saves what is showing now.
+    await _state({'psave': id, 'n': saveAs, 'ib': true, 'sb': true});
+    return id;
+  }
+
   /// Changes the running effect on every segment.
   Future<void> setEffect(
       {int? fx, int? speed, int? intensity, int? palette, int? brightness, List<int>? color, bool on = true}) async {

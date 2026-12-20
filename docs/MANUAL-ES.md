@@ -105,6 +105,8 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 | PF Fire, Plasma, Aurora, Sweep, Radar, Ripples, Shockwave, Glitter, Heartbeat, Glitch | Fondos animados |
 | PF Rain, Snow, Fireworks, Lightning | Lluvia, nieve, fuegos artificiales, rayos |
 | PF Chile | Bandera chilena ondeando |
+| PF Neon classic | Neón de noche: tubos fijos con zumbido, una letra "rota" que titila (Intensidad = cuánto titila) |
+| PF Neon breathe | Neón que respira lento (Intensidad = la respiración recorre el letrero) |
 | PF Sound shapes, PF Music heart | Reaccionan a la música (micrófono) |
 
 ### Ajustes de cada efecto PF (en WLED, pestaña Effects)
@@ -356,6 +358,27 @@ Con el letrero conectado, pulsa **Horario inteligente**. El letrero se enciende 
 Pulsa **Guardar en el letrero**. Se guarda en la placa (en los temporizadores de WLED).
 
 **La hora:** sin internet la placa no sabe la hora. La app se la envía **cada vez que te conectas**, también el cambio de horario de verano. Si el letrero se queda sin luz, conéctate una vez con la app. Para que nunca la pierda, pon un reloj **DS3231** en la placa.
+
+## 16. Texto en vivo (desde 0.23)
+
+Para letreros de **píxeles** (pantallas de módulos o píxeles de 12 mm). En letras o logos de contorno el texto no se lee.
+
+1. Con el letrero conectado, pulsa **Texto en vivo (letreros de píxeles)**.
+2. Escribe el texto o toca un atajo: **Hora**, **Fecha**, ABIERTO, OFERTA -50 %... La hora y la fecha las pone la placa sola y cambian solas.
+3. Elige color, velocidad y tamaño de letra, y pulsa **Mostrar en el letrero**. Sigue corriendo sin el teléfono.
+4. **Mostrar y guardar como botón** lo guarda como preset: aparece como botón en el **modo cliente**, así el dueño del local cambia el texto con un toque.
+
+Los acentos y la ñ se muestran sin tilde (la placa solo dibuja letras simples). Máximo 64 letras.
+
+## 17. Mis letreros (desde 0.23)
+
+Cada letrero al que te conectas se guarda solo en **Mis letreros** (debajo de la dirección). Ahí ves todos tus letreros:
+
+- **Verde / amarillo / rojo**: su salud (ver §14). **Nube tachada**: no responde (otra red o apagado).
+- El **interruptor** lo enciende o apaga sin abrirlo.
+- **Toca uno** para abrirlo; con **⋮** le cambias el nombre o lo quitas de la lista.
+
+Solo responden los letreros de la red en la que está tu teléfono o PC (el Wi-Fi del local o el punto de acceso del letrero).
 
 ## 11. Problemas frecuentes
 
