@@ -25,6 +25,8 @@ import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'signs_screen.dart';
 import 'live_text_screen.dart';
+import 'screen_capture_screen.dart';
+import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
 import 'timeline_screen.dart';
@@ -330,6 +332,15 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                   Navigator.of(context).push(MaterialPageRoute(builder: (_) => LiveTextScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
+            if (ScreenGrabber.supported) ...[
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.screen_share),
+                label: Text(tr('Pantalla al letrero (video en vivo)', 'Screen to sign (live video)')),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => ScreenCaptureScreen(wled: _wled!))),
+              ),
+              const SizedBox(height: 10),
+            ],
             FilledButton.tonalIcon(
               icon: const Icon(Icons.wb_twilight),
               label: Text(tr('Horario inteligente', 'Smart schedule')),
