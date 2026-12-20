@@ -324,6 +324,53 @@ class WledClient {
       brightness: s.brightness,
       color: s.color);
 
+  /// Client mode setup on the sign: null when there is none (no file, or
+  /// the "off" marker `{}`). Throws when the sign can't be read or the file
+  /// is broken, so callers never open the installer screens by mistake.
+  Future<ClientSetup?> clientSetup() async {
+    final r = await http.get(_u(ClientSetup.fileName)).timeout(const Duration(seconds: 6));
+    if (r.statusCode == 404) return null;
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final text = utf8.decode(r.bodyBytes, allowMalformed: true).trim();
+    if (text.isEmpty || text == '{}') return null;
+    final c = ClientSetup.decode(text);
+    if (!c.hasPin) throw const FormatException('Broken client mode file');
+    return c;
+  }
+
+  /// Stores the client setup; [setup] null turns client mode off.
+  Future<void> saveClientSetup(ClientSetup? setup) =>
+      uploadFile(utf8.encode(setup?.encode() ?? '{}'), ClientSetup.fileName, timeout: const Duration(seconds: 15));
+
+  /// WLED presets (presets.json), empty when there are none.
+  Future<Map<String, dynamic>> presets() async {
+    final r = await http.get(_u('/presets.json')).timeout(const Duration(seconds: 6));
+    if (r.statusCode != 200) return const {};
+    final j = jsonDecode(utf8.decode(r.bodyBytes, allowMalformed: true));
+    return j is Map ? j.cast<String, dynamic>() : const {};
+  }
+
+  /// On/off and brightness right now.
+  Future<({bool on, int brightness})> power() async {
+    final r = await http.get(_u('/json/state')).timeout(const Duration(seconds: 4));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body) as Map<String, dynamic>;
+    return (on: j['on'] == true, brightness: (j['bri'] as num?)?.toInt() ?? 128);
+  }
+
+  Future<void> setPower(bool on) {
+    release();
+    return _state({'on': on});
+  }
+
+  Future<void> setBrightness(int brightness) => _state({'on': true, 'bri': brightness.clamp(1, 255)});
+
+  /// Starts a saved preset (or playlist).
+  Future<void> playPreset(int id) {
+    release();
+    return _state({'on': true, 'ps': id});
+  }
+
   /// WLED reads ledmap.json at boot.
   Future<void> reboot() async {
     try {
