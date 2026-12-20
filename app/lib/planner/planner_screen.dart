@@ -254,13 +254,30 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
   /// Phones: the file goes to WhatsApp, mail, Drive... through the share
   /// sheet (a temp copy; Android cleans the cache folder).
   Future<void> _shareFile(Uint8List bytes, String name, String mime) async {
+    Directory? dir;
     try {
-      final dir = await Directory.systemTemp.createTemp('pfshare');
+      dir = await Directory.systemTemp.createTemp('pfshare');
       final path = '${dir.path}/$name';
       await File(path).writeAsBytes(bytes);
-      await share.SharePlus.instance.share(share.ShareParams(files: [share.XFile(path, mimeType: mime)], subject: name));
+      if (!mounted) return;
+      // iPad shows the sheet as a popover and needs a place to point at.
+      final box = context.findRenderObject() as RenderBox?;
+      final origin = box == null ? const Rect.fromLTWH(0, 0, 1, 1) : box.localToGlobal(Offset.zero) & box.size;
+      await share.SharePlus.instance.share(share.ShareParams(
+          files: [share.XFile(path, mimeType: mime)], subject: name, sharePositionOrigin: origin));
     } on Exception catch (e) {
       _snack('${S.of('error')}: $e');
+    } finally {
+      // iOS does not clean its temp folder and quotes hold client data. On
+      // Android the target app may read the file after the sheet closes;
+      // the system cleans the cache folder there.
+      if (Platform.isIOS) {
+        try {
+          await dir?.delete(recursive: true);
+        } on FileSystemException {
+          // Nothing to do: the file stays until iOS removes the app's temp.
+        }
+      }
     }
   }
 
