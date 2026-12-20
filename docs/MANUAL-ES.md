@@ -283,7 +283,7 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
    - **Relleno**: el área (m²) y cada cuántos cm va una fila de cinta (cajas de luz, letras de canal).
    - **Unidades**: cantidad de módulos.
    - **Copias**: el mismo grupo repetido (por ejemplo, 2 caras iguales).
-   O usa **Importar logo SVG**: exporta el logo desde Illustrator (*Archivo > Exportar > SVG*, textos convertidos a contornos) o desde Aspire, escribe el **ancho real** del letrero y la app mide cada letra. *Unir las que se tocan* junta las piezas de un mismo dibujo; también puedes marcar partes y unirlas, renombrarlas u ocultarlas.
+   O usa **Importar logo SVG o DXF**: exporta el logo desde Illustrator (*Archivo > Exportar > SVG*, textos convertidos a contornos) o desde Aspire (*Archivo > Exportar vectores > DXF*), escribe el **ancho real** del letrero y la app mide cada letra. El DXF ya viene en milímetros, así que el ancho sale solo; explota los bloques y convierte los textos a curvas antes de exportar. *Unir las que se tocan* junta las piezas de un mismo dibujo; también puedes marcar partes y unirlas, renombrarlas u ocultarlas.
 2. Abajo, **Materiales y extras** (PVC, acrílico, film, instalación, traslado…) y **Electrónica**: controlador (automático = el más barato que sirve), micrófono, reloj, conectores, caja, relés extra, brillo máximo, distancias de cables y caída de voltaje.
 3. **2 · Resultado**: avisos, esquema (salidas de datos con sus grupos, fuentes con sus inyecciones y fusibles) y consumo de luz al mes.
 4. **3 · Compras**: lista separada por proveedor (Local, AliExpress…), con rollos/bolsas completos y costo. Botón **Lista de compra PDF**.
@@ -298,7 +298,7 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 
 ### 12b. Mapa sin escanear, vista de noche y archivos de corte (pestaña 6)
 
-Funciona con los grupos que vienen de **Importar logo SVG** (el programa guarda el dibujo de cada grupo).
+Funciona con los grupos que vienen de **Importar logo SVG o DXF** (el programa guarda el dibujo de cada grupo).
 
 - **Mapa sin escanear**: cada LED queda en su lugar según el dibujo. En **contorno** la cinta sigue la línea del SVG en su orden y sentido; en **relleno** va en filas de arriba hacia abajo, en zigzag, cada *X* cm; los **módulos** (píxeles de 12 mm) quedan en una cuadrícula dentro de la letra. El punto verde marca el primer LED de cada grupo (activa **Ruta de la cinta** para verla). **Instala la cinta igual que la ruta**; si no se puede, usa el escaneo de siempre.
 - **Enviar mapa al letrero** (con el letrero conectado en la pantalla de inicio) o **Guardar ledmap.json**. También envía los grupos y una imagen del letrero para el Estudio.

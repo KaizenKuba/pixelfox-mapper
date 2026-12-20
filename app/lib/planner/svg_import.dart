@@ -74,7 +74,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     final total = [for (var i = 0; i < s.parts.length; i++) if (!_off.contains(i)) s.parts[i]];
     final metres = total.fold(0.0, (a, p) => a + (_mode == GroupMode.fill ? p.areaMm2 / 1e6 / (_spacing / 100) : p.lengthMm / 1000));
     return AlertDialog(
-      title: Text(tr('Importar logo (SVG)', 'Import logo (SVG)')),
+      title: Text(tr('Importar logo (SVG / DXF)', 'Import logo (SVG / DXF)')),
       content: SizedBox(
         width: 900,
         height: 600,
