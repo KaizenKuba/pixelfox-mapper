@@ -313,6 +313,7 @@ Funciona con los grupos que vienen de **Importar logo SVG o DXF** (el programa g
 - **Nuevo** (icono de hoja con +) ofrece **Vacío** o una **plantilla**: *Letras 3D iluminadas*, *Caja de luz*, *Logo de neón*, *Pantalla de píxeles 12 mm* y *Contorno de fachada*. Cada una trae grupos, LEDs, materiales y horas típicas: cambia medidas y precios y listo. Tus precios, margen e IVA se mantienen.
 - La **Cotización PDF** muestra el letrero (vista de noche o dibujo) bajo los datos del cliente.
 - La **Guía de armado PDF** trae la página **Ruta de la cinta**: dónde empieza cada grupo (punto), hacia dónde va (flecha), los números de LED y los saltos de cable (línea punteada).
+- **Argumento de venta (desde 0.26)**: en *Energía* y en la cotización, el ahorro frente a un **neón de vidrio** del mismo largo que los grupos de contorno (se calcula con unos 18 W por metro, siempre a plena potencia) en pesos al año, y el voltaje de las luces (**baja tensión**). Cambia **Precio kWh** (ahora $250 por defecto, Chile 2026) y **Horas al día** para tu cliente.
 
 ### 12d. Planificador en el teléfono
 

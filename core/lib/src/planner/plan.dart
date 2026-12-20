@@ -213,6 +213,8 @@ class PlanSettings {
   /// Average share of the max power while shows run (effects are not
   /// all white).
   final double avgLoad;
+
+  /// Electricity price per kWh with IVA (Chile 2026: about 236–257 CLP on BT1).
   final double kwhPrice;
 
   const PlanSettings({
@@ -243,7 +245,7 @@ class PlanSettings {
     this.validityDays = 15,
     this.hoursPerDay = 12,
     this.avgLoad = 0.35,
-    this.kwhPrice = 200,
+    this.kwhPrice = 250,
   });
 
   Map<String, dynamic> toJson() => {
