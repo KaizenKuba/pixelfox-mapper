@@ -10,6 +10,7 @@ import '../studio/studio_common.dart' show tr;
 import '../wled/sign_loader.dart';
 import '../wled/wled_client.dart';
 import 'install_test_screen.dart';
+import 'sign_health_screen.dart';
 
 const _backupType = XTypeGroup(label: 'Pixel Fox', extensions: ['pfbackup']);
 
@@ -312,6 +313,21 @@ class _SignCareScreenState extends State<SignCareScreen> with LangAware {
                 value: _keepSettings,
                 onChanged: _busy ? null : (v) => setState(() => _keepSettings = v ?? false),
                 title: Text(tr('Mantener los ajustes de esta placa (nombre, pines, Wi-Fi)', 'Keep this board’s settings (name, pins, Wi-Fi)')),
+              ),
+            ],
+          ),
+          _section(
+            tr('4. Salud del letrero', '4. Sign health'),
+            tr('Revisa Wi-Fi, corriente, memoria, archivos, reinicios, velocidad, firmware y hora, y te dice qué hacer. '
+                    'Puedes copiar el informe y enviarlo.',
+                'Checks Wi-Fi, power, memory, storage, restarts, speed, firmware and clock, and says what to do. '
+                    'You can copy the report and send it.'),
+            [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.monitor_heart_outlined),
+                label: Text(tr('Ver la salud del letrero', 'See sign health')),
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => SignHealthScreen(wled: widget.wled, name: widget.info.name))),
               ),
             ],
           ),

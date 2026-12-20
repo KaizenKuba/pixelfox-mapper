@@ -57,6 +57,15 @@ class WledClient {
     return WledInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
   }
 
+  /// The whole /json/info answer (for the health check).
+  Future<Map<String, dynamic>> infoJson() async {
+    final r = await http.get(_u('/json/info')).timeout(const Duration(seconds: 4));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    if (j is! Map<String, dynamic>) throw const FormatException('json/info');
+    return j;
+  }
+
   /// Shows one frame and keeps re-sending it, because WLED drops back to
   /// its own effect when live data stops for ~2.5 s.
   Future<void> show(Uint8List rgb) async {
