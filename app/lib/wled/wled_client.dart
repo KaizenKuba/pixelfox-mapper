@@ -213,6 +213,9 @@ class WledClient {
     if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
   }
 
+  /// Writes part of cfg.json (e.g. the sync settings from sign_sync.dart).
+  Future<void> setConfig(Map<String, dynamic> part) => _postConfig(part);
+
   /// Gives the board the phone's time. Without internet it has no other
   /// clock, and the schedule needs it. When the board runs on UTC plus an
   /// offset (how the schedule sets it), the offset follows the phone, so

@@ -229,6 +229,8 @@ to the new names).
 - `sign_book.dart`: "Mis letreros", the signs this device connected to (one per
   address, newest first, max 200), stored with shared_preferences
   (`app/lib/signs/sign_book_store.dart`); the panel polls info + power.
+- `sign_sync.dart`: several signs together with WLED's UDP sync, Pixel Fox group
+  0x80 (leader sends, `recv.grp` 0; followers `recv.grp` 0x80; alone = defaults).
 - `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
   bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
   touching loose lines are chained into outlines, `$INSUNITS` sets the scale.

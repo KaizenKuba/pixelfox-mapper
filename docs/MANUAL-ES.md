@@ -380,6 +380,8 @@ Cada letrero al que te conectas se guarda solo en **Mis letreros** (debajo de la
 
 Solo responden los letreros de la red en la que está tu teléfono o PC (el Wi-Fi del local o el punto de acceso del letrero).
 
+**Sincronizar letreros (desde 0.24).** En **Mis letreros**, el botón de flechas abre *Sincronizar letreros*. Marca con el **círculo** el letrero líder y con la **casilla** los que lo siguen (al elegir el líder se marcan todos los demás). Pulsa **Sincronizar**: lo que cambies en el líder (efecto, colores, brillo, opciones) se ve al instante en todos, también sin el teléfono. **Separar todos** vuelve a dejar cada letrero solo. Todos deben estar en el **mismo Wi-Fi del local** (no funciona entre puntos de acceso separados).
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |

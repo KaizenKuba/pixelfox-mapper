@@ -5,6 +5,7 @@ import '../signs/sign_book_store.dart';
 import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
 import '../wled/wled_client.dart';
+import 'sync_screen.dart';
 
 /// What the panel knows about one sign right now.
 class _Live {
@@ -100,6 +101,12 @@ class _SignsScreenState extends State<SignsScreen> with LangAware {
     }
   }
 
+  Future<void> _openSync() async {
+    final online = [for (final s in _book.signs) if (_live[s.host]?.online ?? false) s];
+    await Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => SyncScreen(signs: online, client: _client)));
+  }
+
   Future<void> _rename(SavedSign s) async {
     final name = await showDialog<String>(context: context, builder: (_) => _NameDialog(initial: s.name));
     if (name == null) return;
@@ -142,7 +149,10 @@ class _SignsScreenState extends State<SignsScreen> with LangAware {
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('Mis letreros', 'My signs')),
-        actions: [IconButton(tooltip: tr('Actualizar', 'Refresh'), icon: const Icon(Icons.refresh), onPressed: _refresh)],
+        actions: [
+          IconButton(tooltip: tr('Sincronizar letreros', 'Sync signs'), icon: const Icon(Icons.sync), onPressed: _openSync),
+          IconButton(tooltip: tr('Actualizar', 'Refresh'), icon: const Icon(Icons.refresh), onPressed: _refresh),
+        ],
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
