@@ -382,6 +382,17 @@ Solo responden los letreros de la red en la que está tu teléfono o PC (el Wi-F
 
 **Sincronizar letreros (desde 0.24).** En **Mis letreros**, el botón de flechas abre *Sincronizar letreros*. Marca con el **círculo** el letrero líder y con la **casilla** los que lo siguen (al elegir el líder se marcan todos los demás). Pulsa **Sincronizar**: lo que cambies en el líder (efecto, colores, brillo, opciones) se ve al instante en todos, también sin el teléfono. **Separar todos** vuelve a dejar cada letrero solo. Todos deben estar en el **mismo Wi-Fi del local** (no funciona entre puntos de acceso separados).
 
+## 18. Pantalla al letrero (desde 0.25, PC con Windows)
+
+Muestra **en vivo en el letrero** lo que se ve en una parte de la pantalla del PC: un video de YouTube, una presentación, un juego o un visualizador de música.
+
+1. Conéctate al letrero (debe tener mapa: escaneado o enviado desde el Planificador).
+2. Pulsa **Pantalla al letrero (video en vivo)**.
+3. Deja **Toda la pantalla** o apágalo y escribe la parte: **X, Y** (esquina de arriba a la izquierda), **Ancho** y **Alto** en píxeles de pantalla.
+4. Elige los **cuadros por segundo** (25 va bien) y el **brillo**, y pulsa **Mostrar en el letrero**.
+
+La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y cada LED toma el color que tiene debajo. Abajo ves una vista de los LED con los colores enviados. Funciona solo mientras esta pantalla está abierta; al pulsar **Detener**, el letrero vuelve solo a su show en unos segundos. Mejor con el PC conectado al mismo Wi-Fi que el letrero.
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |

@@ -231,6 +231,10 @@ to the new names).
   (`app/lib/signs/sign_book_store.dart`); the panel polls info + power.
 - `sign_sync.dart`: several signs together with WLED's UDP sync, Pixel Fox group
   0x80 (leader sends, `recv.grp` 0; followers `recv.grp` 0x80; alone = defaults).
+- `screen_sample.dart`: "Pantalla al letrero" (live screen to sign): the sign is
+  fitted into a shrunk screen picture and each LED averages the pixels under it;
+  the Windows grab is GDI via dart:ffi (`app/lib/capture/screen_grab.dart`),
+  streamed over DDP.
 - `dxf_read.dart`: ASCII DXF import (LINE, ARC, CIRCLE, ELLIPSE, LWPOLYLINE with
   bulges, POLYLINE, SPLINE) into the same `SvgDesign` as the SVG import;
   touching loose lines are chained into outlines, `$INSUNITS` sets the scale.
