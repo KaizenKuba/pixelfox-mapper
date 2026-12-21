@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.27)
+# Manual de Pixel Fox (versión 0.28)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
 
@@ -284,7 +284,7 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 **Paso a paso**
 1. **1 · Letrero**: nombre, cliente, tamaño. Luego los **grupos en el orden del cable de datos** (el logo, cada letra, una línea de neón…). Para cada grupo eliges la luz (cinta, neón, módulos) y:
    - **Contorno**: los metros de cinta por el borde.
-   - **Relleno**: el área (m²) y cada cuántos cm va una fila de cinta (cajas de luz, letras de canal).
+   - **Relleno**: la cinta va **por dentro** de la forma, en **columnas** cada *X* cm (3 cm por defecto al importar un dibujo), alumbrando hacia adelante por el recorte de la tapa. Con dibujo, el programa mide las columnas reales de cada forma (una forma angosta lleva una sola columna al centro; los huecos, como el centro de una O, quedan sin cinta). Sin dibujo usa área (m²) / separación.
    - **Unidades**: cantidad de módulos.
    - **Copias**: el mismo grupo repetido (por ejemplo, 2 caras iguales).
    O usa **Importar logo SVG o DXF**: exporta el logo desde Illustrator (*Archivo > Exportar > SVG*, textos convertidos a contornos) o desde Aspire (*Archivo > Exportar vectores > DXF*), escribe el **ancho real** del letrero y la app mide cada letra. El DXF ya viene en milímetros, así que el ancho sale solo; explota los bloques y convierte los textos a curvas antes de exportar. *Unir las que se tocan* junta las piezas de un mismo dibujo; también puedes marcar partes y unirlas, renombrarlas u ocultarlas.
@@ -304,7 +304,7 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 
 Funciona con los grupos que vienen de **Importar logo SVG o DXF** (el programa guarda el dibujo de cada grupo).
 
-- **Mapa sin escanear**: cada LED queda en su lugar según el dibujo. En **contorno** la cinta sigue la línea del SVG en su orden y sentido; en **relleno** va en filas de arriba hacia abajo, en zigzag, cada *X* cm; los **módulos** (píxeles de 12 mm) quedan en una cuadrícula dentro de la letra. El punto verde marca el primer LED de cada grupo (activa **Ruta de la cinta** para verla). **Instala la cinta igual que la ruta**; si no se puede, usa el escaneo de siempre.
+- **Mapa sin escanear**: cada LED queda en su lugar según el dibujo. En **contorno** la cinta sigue la línea del SVG en su orden y sentido; en **relleno** va en columnas dentro de cada forma, de izquierda a derecha, bajando y subiendo en zigzag, cada *X* cm; los **módulos** (píxeles de 12 mm) quedan en una cuadrícula dentro de la letra. El punto verde marca el primer LED de cada grupo (activa **Ruta de la cinta** para verla). **Instala la cinta igual que la ruta**; si no se puede, usa el escaneo de siempre.
 - **Enviar mapa al letrero** (con el letrero conectado en la pantalla de inicio) o **Guardar ledmap.json**. También envía los grupos y una imagen del letrero para el Estudio.
 - **Vista de noche**: carga una **foto de la fachada**, arrastra el letrero a su lugar, cambia el tamaño con la rueda del mouse o el deslizador y elige un efecto. **Guardar imagen para el cliente (PNG)** sirve para mandarla junto con la cotización.
 - **Archivos de corte (SVG / DXF)** para Aspire, LightBurn o Illustrator, a escala 1:1 en mm, con capas: **CORTE** (rojo) el dibujo, **AGUJEROS** (azul) un agujero por píxel en los grupos de módulos (diámetro editable, 12 mm por defecto), **RUTA** (verde) el camino de la cinta con sus saltos y **TEXTO** con el nombre y los LED de cada grupo.

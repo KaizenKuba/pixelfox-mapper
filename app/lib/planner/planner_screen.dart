@@ -621,7 +621,7 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
               _numField(tr('Largo', 'Length'), g.lengthM, (v) => _setGroup(i, g.copyWith(lengthM: v)), suffix: 'm', key: 'glen$i', decimals: 3),
             if (mode == GroupMode.fill) ...[
               _numField(tr('Área', 'Area'), g.areaM2, (v) => _setGroup(i, g.copyWith(areaM2: v)), suffix: 'm²', key: 'garea$i', decimals: 4),
-              _numField(tr('Filas cada', 'Rows every'), g.spacingCm, (v) => _setGroup(i, g.copyWith(spacingCm: v)), suffix: 'cm', key: 'gsp$i', width: 110),
+              _numField(tr('Columnas cada', 'Columns every'), g.spacingCm, (v) => _setGroup(i, g.copyWith(spacingCm: v)), suffix: 'cm', key: 'gsp$i', width: 110),
             ],
             if (mode == GroupMode.units)
               _numField(tr('Cantidad', 'Quantity'), g.units.toDouble(), (v) => _setGroup(i, g.copyWith(units: v.round())), key: 'gu$i', decimals: 0),

@@ -27,9 +27,13 @@ Necesitas: el PC con Windows, el teléfono Android, el letrero Pixel Fox con su 
 2. **Mi empresa** (arriba): tu nombre, dirección, teléfono y logo. Sale en todos los PDF.
 3. **Importar logo SVG o DXF**: elige el diseño del Pixel Fox (convierte los textos a curvas antes de exportar). Escribe el **ancho real** del rótulo.
 4. El programa hace un grupo por cada forma. Junta o renombra hasta que queden como en tu letrero: **Zorro** y **Texto** (o una letra por grupo si prefieres).
-5. En cada grupo elige la **cinta que usaste** (WS2812B 5 V, 30 LED/m) y el modo **Contorno**.
+5. Al importar, deja el modo **Relleno** con **columnas cada 3 cm** (ya viene así). Es tu forma de armar: la cinta va **por dentro** de cada forma, en columnas, y alumbra hacia adelante por el recorte de la tapa. Si una forma es angosta, lleva una sola columna al centro.
+6. En cada grupo elige la **cinta que usaste** (WS2812B 5 V, 30 LED/m).
+7. Abre **Mapa y vista de noche**: verás las columnas dentro de cada forma y el recorrido de la cinta (empieza a la izquierda, baja, sube, baja...).
 
-**Debería pasar:** el programa cuenta los LED por grupo. Tu letrero real tiene **116 en el zorro y 74 en el texto**.
+**Debería pasar:** el programa cuenta los LED por grupo con las columnas reales de tu dibujo. Tu letrero real tiene **116 en el zorro y 74 en el texto**. Si tú usaste otra separación, cámbiala en el grupo (**Columnas cada**) y mira cómo cambia la cuenta.
+
+(El modo **Contorno** queda solo para neón o cinta que va por el borde.)
 
 > **Anota:** ¿cuántos LED calculó en cada grupo? ¿Qué tan lejos quedó de 116 y 74? ¿Algo que no supiste dónde estaba?
 
