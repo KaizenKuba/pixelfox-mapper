@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
@@ -41,7 +42,21 @@ class StripDrawDialog extends StatefulWidget {
 class _StripDrawDialogState extends State<StripDrawDialog> {
   late List<_Line> _runs = [for (final l in widget.group.strip) [...l]];
   _Line _cur = [];
-  _Pt? _hover;
+  /// Mouse position (mm), repaints only the canvas.
+  final _hover = ValueNotifier<_Pt?>(null);
+
+  /// The drawing and its checks, kept until the strip or a setting changes
+  /// (a big sign has thousands of LEDs).
+  StripDrawing? _cache;
+  int? _emptyCache;
+  Object? _cacheKey;
+  bool _spacingEdited = false;
+
+  @override
+  void dispose() {
+    _hover.dispose();
+    super.dispose();
+  }
   late double _spacingCm = widget.group.spacingCm > 0 ? widget.group.spacingCm : 3;
   late double _edgeMm = widget.group.stripEdgeMm;
   late double _gapMm = widget.group.stripGapMm;
@@ -65,8 +80,25 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
 
   List<_Line> get _all => [..._runs, if (_cur.length >= 2) _cur];
 
-  StripDrawing get _drawing =>
-      StripDrawing.of(_all, _pitch, endGapMm: _gapMm, widthMm: _width, shape: widget.group.shape);
+  StripDrawing get _drawing {
+    _refresh();
+    return _cache!;
+  }
+
+  int get _empty {
+    _refresh();
+    return _emptyCache!;
+  }
+
+  void _refresh() {
+    // Lists are replaced (never changed in place), so identity is enough.
+    final key = (_runs, _cur, _gapMm);
+    if (_cache != null && _cacheKey == key) return;
+    final all = _all;
+    _cache = StripDrawing.of(all, _pitch, endGapMm: _gapMm, widthMm: _width, shape: widget.group.shape);
+    _emptyCache = piecesWithoutStrip(widget.group.shape, all);
+    _cacheKey = key;
+  }
 
   Rect get _bounds {
     final pts = [
@@ -183,10 +215,14 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
               onPressed: () => Navigator.pop(
                   context,
                   widget.group.copyWith(
-                    strip: _all,
+                    // Saved plans keep 0.1 mm: round now so the LED count
+                    // is the same after reopening.
+                    strip: [
+                      for (final l in _all) [for (final p in l) math.Point(_r1(p.x), _r1(p.y))]
+                    ],
                     stripGapMm: _gapMm,
                     stripEdgeMm: _edgeMm,
-                    spacingCm: _spacingCm,
+                    spacingCm: _spacingEdited ? _spacingCm : null,
                   )),
               child: Text(tr('Guardar', 'Save')),
             ),
@@ -206,8 +242,8 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
           maxScale: 12,
           child: MouseRegion(
             cursor: SystemMouseCursors.precise,
-            onHover: (e) => setState(() => _hover = toMm(e.localPosition)),
-            onExit: (_) => setState(() => _hover = null),
+            onHover: (e) => _hover.value = toMm(e.localPosition),
+            onExit: (_) => _hover.value = null,
             child: GestureDetector(
               onTapUp: (e) => setState(() => _cur = [..._cur, toMm(e.localPosition)]),
               onSecondaryTapUp: (_) => _endLine(),
@@ -228,8 +264,6 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
           ),
         );
       });
-
-  int get _empty => piecesWithoutStrip(widget.group.shape, _all);
 
   Widget _panel(StripDrawing d, TextTheme t, ColorScheme cs, bool hasShape) {
     Widget num(String label, double v, String suffix, void Function(double) set, bool Function(double) ok) => Padding(
@@ -281,7 +315,10 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
           style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
       const Divider(height: 20),
-      num(tr('Entre cintas (centro a centro)', 'Between strips (centre to centre)'), _spacingCm, 'cm', (x) => _spacingCm = x,
+      num(tr('Entre cintas (centro a centro)', 'Between strips (centre to centre)'), _spacingCm, 'cm', (x) {
+        _spacingCm = x;
+        _spacingEdited = true;
+      },
           (x) => x >= _minSpacingCm && x <= _maxSpacingCm),
       Text(
         tr('Quedan ${num2(freeMm, decimals: 0, spanish: _es)} mm libres entre cinta y cinta.',
@@ -352,12 +389,14 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
       );
 }
 
+double _r1(double v) => (v * 10).roundToDouble() / 10;
+
 class _StripPainter extends CustomPainter {
   final StripDrawing drawing;
   final List<_Line> shape;
   final List<List<math.Point<double>>> context;
   final _Line current;
-  final _Pt? hover;
+  final ValueListenable<_Pt?> hover;
   final double widthMm;
   final double scale;
   final Offset origin;
@@ -371,7 +410,7 @@ class _StripPainter extends CustomPainter {
     required this.widthMm,
     required this.scale,
     required this.origin,
-  });
+  }) : super(repaint: hover);
 
   Offset _o(_Pt p) => Offset(p.x * scale, p.y * scale) + origin;
 
@@ -444,7 +483,8 @@ class _StripPainter extends CustomPainter {
       for (final p in current) {
         canvas.drawCircle(_o(p), 2.5, Paint()..color = const Color(0xFFFFFFFF));
       }
-      if (hover != null) _dashed(canvas, _o(current.last), _o(hover!), draw);
+      final h = hover.value;
+      if (h != null) _dashed(canvas, _o(current.last), _o(h), draw);
     }
   }
 

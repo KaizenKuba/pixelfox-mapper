@@ -632,7 +632,8 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                 key: 'gc$i', width: 80, decimals: 0),
             if (light != null && !light.addressable)
               _check(tr('Con relé', 'On relay'), g.onRelay, (v) => _setGroup(i, g.copyWith(onRelay: v))),
-            if (light != null && !isModule)
+            // Only strip with addressable pixels can be drawn LED by LED.
+            if (light != null && !isModule && light.spec('pixelsPerM') > 0)
               OutlinedButton.icon(
                 icon: Icon(g.hasStrip ? Icons.edit : Icons.draw, size: 18),
                 label: Text(g.hasStrip ? tr('Cinta dibujada', 'Strip drawn') : tr('Dibujar la cinta', 'Draw the strip')),

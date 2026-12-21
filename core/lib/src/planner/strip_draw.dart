@@ -61,18 +61,22 @@ class StripDrawing {
   factory StripDrawing.of(List<List<math.Point<double>>> runs, double pitchMm,
       {double endGapMm = 0, double widthMm = 0, List<List<math.Point<double>>> shape = const []}) {
     final pieces = <List<math.Point<double>>>[];
+    var trimmedAway = 0;
     for (final r in runs) {
       final split = _splitAtCorners(_dedupe(r));
       for (var i = 0; i < split.length; i++) {
         final t = _trim(split[i], i > 0 ? endGapMm : 0, i < split.length - 1 ? endGapMm : 0);
-        if (t != null) pieces.add(t);
+        if (t != null) {
+          pieces.add(t);
+        } else {
+          trimmedAway++;
+        }
       }
     }
     final leds = <math.Point<double>>[];
-    final ledPiece = <int>[];
     final per = <int>[];
     final kept = <List<math.Point<double>>>[];
-    var short = 0;
+    var short = trimmedAway;
     if (pitchMm > 0 && pitchMm.isFinite) {
       for (final p in pieces) {
         final n = (_length(p) / pitchMm + 1e-9).floor();
@@ -82,7 +86,6 @@ class StripDrawing {
         }
         final at = _along(p, n, pitchMm);
         leds.addAll(at);
-        ledPiece.addAll(List.filled(at.length, kept.length));
         per.add(n);
         kept.add(p);
       }
@@ -90,17 +93,21 @@ class StripDrawing {
     final wires = [for (var i = 1; i < kept.length; i++) (kept[i - 1].last, kept[i].first)];
     final closed = [for (final l in shape) if (l.length >= 4 && l.first.distanceTo(l.last) <= 0.5) l];
     final outside = closed.isEmpty ? 0 : leds.where((p) => !_insideAny(p, closed)).length;
+    // Two pieces nearer than a strip width overlap on the board: compare
+    // the strips themselves (segment to segment), not only the LEDs.
     var close = 0;
-    if (widthMm > 0) {
+    if (widthMm > 0 && kept.length > 1) {
       final bad = <int>{};
-      // Neighbouring LEDs of one piece are a pitch apart along it; LEDs of
-      // two pieces nearer than a strip width overlap on the board.
-      for (var i = 0; i < leds.length; i++) {
-        for (var j = i + 1; j < leds.length; j++) {
-          if (ledPiece[i] != ledPiece[j] && leds[i].distanceTo(leds[j]) < widthMm) {
+      final boxes = [for (final p in kept) _box(p, widthMm)];
+      for (var i = 0; i < kept.length; i++) {
+        for (var j = i + 1; j < kept.length; j++) {
+          if (!boxes[i].overlaps(boxes[j])) continue;
+          // Two pieces cut at one corner touch at the cut: that is the joint.
+          if (j == i + 1 && kept[i].last.distanceTo(kept[j].first) < widthMm) continue;
+          if (_pieceDistance(kept[i], kept[j]) < widthMm - 1e-6) {
             bad
-              ..add(ledPiece[i])
-              ..add(ledPiece[j]);
+              ..add(i)
+              ..add(j);
           }
         }
       }
@@ -221,4 +228,56 @@ bool _insideAny(math.Point<double> p, List<List<math.Point<double>>> polys) {
     }
   }
   return inside;
+}
+
+typedef _Box = ({double l, double t, double r, double b});
+
+extension on _Box {
+  bool overlaps(_Box o) => l <= o.r && o.l <= r && t <= o.b && o.t <= b;
+}
+
+/// Bounds of [p] grown by [m] on each side.
+_Box _box(List<math.Point<double>> p, double m) {
+  var l = double.infinity, t = double.infinity, r = -double.infinity, b = -double.infinity;
+  for (final q in p) {
+    l = math.min(l, q.x);
+    t = math.min(t, q.y);
+    r = math.max(r, q.x);
+    b = math.max(b, q.y);
+  }
+  return (l: l - m, t: t - m, r: r + m, b: b + m);
+}
+
+double _pieceDistance(List<math.Point<double>> a, List<math.Point<double>> b) {
+  var d = double.infinity;
+  for (var i = 1; i < a.length; i++) {
+    for (var j = 1; j < b.length; j++) {
+      d = math.min(d, _segDistance(a[i - 1], a[i], b[j - 1], b[j]));
+    }
+  }
+  return d;
+}
+
+double _segDistance(math.Point<double> p1, math.Point<double> p2, math.Point<double> q1, math.Point<double> q2) {
+  if (_cross(p1, p2, q1, q2)) return 0;
+  return [
+    _pointSeg(p1, q1, q2),
+    _pointSeg(p2, q1, q2),
+    _pointSeg(q1, p1, p2),
+    _pointSeg(q2, p1, p2),
+  ].reduce(math.min);
+}
+
+double _pointSeg(math.Point<double> p, math.Point<double> a, math.Point<double> b) {
+  final dx = b.x - a.x, dy = b.y - a.y;
+  final len2 = dx * dx + dy * dy;
+  final t = len2 == 0 ? 0.0 : (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+  return p.distanceTo(math.Point(a.x + dx * t, a.y + dy * t));
+}
+
+bool _cross(math.Point<double> a, math.Point<double> b, math.Point<double> c, math.Point<double> d) {
+  double o(math.Point<double> p, math.Point<double> q, math.Point<double> r) =>
+      (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  final o1 = o(a, b, c), o2 = o(a, b, d), o3 = o(c, d, a), o4 = o(c, d, b);
+  return (o1 > 0) != (o2 > 0) && (o3 > 0) != (o4 > 0) && o1 != 0 && o2 != 0 && o3 != 0 && o4 != 0;
 }

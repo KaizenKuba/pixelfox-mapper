@@ -210,9 +210,13 @@ List<(double, double)> _intersect(List<(double, double)> a, List<(double, double
 /// for the margin and the room to solder, or simply not drawn yet.
 int piecesWithoutStrip(List<_Line> shape, List<_Line> runs) {
   final polys = [for (final l in shape) if (l.length >= 4 && l.first.distanceTo(l.last) <= _closeMm) l];
+  // Every vertex and the middle of every segment: a run that crosses two
+  // shapes covers both.
   final mids = [
-    for (final r in runs)
-      if (r.length >= 2) math.Point((r.first.x + r.last.x) / 2, (r.first.y + r.last.y) / 2)
+    for (final r in runs) ...[
+      ...r,
+      for (var i = 1; i < r.length; i++) math.Point((r[i - 1].x + r[i].x) / 2, (r[i - 1].y + r[i].y) / 2),
+    ]
   ];
   var n = 0;
   for (final piece in _pieces(polys)) {

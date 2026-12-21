@@ -129,4 +129,19 @@ void main() {
     final r = autoStrips(shape, spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15);
     expect(piecesWithoutStrip(shape, r), 1);
   });
+
+  test('parallel strips closer than a strip width are flagged even with LEDs out of phase', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(0, 1000)],
+      [const P(4, 50), const P(4, 1000)],
+    ], 100, widthMm: 10);
+    expect(s.tooClose, 2);
+  });
+
+  test('a piece eaten by the room to solder counts as too short', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(0, 100), const P(20, 100), const P(20, 0)]
+    ], 10, endGapMm: 15);
+    expect(s.tooShort, 1);
+  });
 }
