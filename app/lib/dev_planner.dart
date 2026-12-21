@@ -11,7 +11,8 @@ import 'planner/svg_import.dart';
 import 'strings.dart';
 
 /// Development entry: opens the planner screens directly (screenshots in
-/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip, PF_SVG = file.
+/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip, PF_SVG = file,
+/// PF_COLOR / PF_WIDTH for strip.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final env = Platform.environment;
@@ -27,8 +28,13 @@ void main() {
         body: SvgImportDialog(design: d.withWidth(2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
   }
   if (env['PF_SCREEN'] == 'strip') {
-    // The biggest part of the drawing (sign 2.5 m wide), on 30 LED/m strip.
-    final d = readSvg(File(env['PF_SVG']!).readAsStringSync()).withWidth(2500).mergeTouching();
+    // The biggest part of the drawing, on 30 LED/m strip. PF_COLOR keeps
+    // one line colour (e.g. #409a47) and PF_WIDTH sets the width in mm.
+    var d = readSvg(File(env['PF_SVG']!).readAsStringSync());
+    if (env['PF_COLOR'] case final c?) d = d.onlyColors({c});
+    final width = double.tryParse(env['PF_WIDTH'] ?? '') ?? 2500;
+    d = d.withWidth(width);
+    d = env['PF_COLOR'] == null ? d.mergeTouching() : d.groupNear(20);
     final part = d.parts.reduce((a, b) => a.areaMm2 >= b.areaMm2 ? a : b);
     final lib = defaultLibrary();
     home = Scaffold(

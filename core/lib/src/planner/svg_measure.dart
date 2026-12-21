@@ -16,7 +16,14 @@ class SvgPart {
 
   /// Closed or open polylines in millimetres (y down, like the SVG).
   final List<List<math.Point<double>>> lines;
-  SvgPart(this.name, this.lines);
+
+  /// Line colour of each line (same order as [lines]), like "#409a47";
+  /// empty when unknown. Sign files use colours for layers: cut, score,
+  /// LED shapes...
+  final List<String> colors;
+  SvgPart(this.name, this.lines, [List<String>? colors]) : colors = colors ?? List.filled(lines.length, '');
+
+  String colorOf(int i) => i < colors.length ? colors[i] : '';
 
   double get lengthMm {
     var l = 0.0;
@@ -46,15 +53,26 @@ class SvgPart {
 
   math.Rectangle<double> get bounds => _bounds(lines);
 
-  SvgPart scaled(double f) => SvgPart(name, [
+  SvgPart scaled(double f) => SvgPart(
+      name,
+      [
         for (final p in lines) [for (final q in p) math.Point(q.x * f, q.y * f)]
-      ]);
+      ],
+      colors);
 
   /// Fewer points, same shape within [tolMm] (Douglas-Peucker): smaller
   /// plan and cut files.
-  SvgPart simplified(double tolMm) => SvgPart(name, [for (final l in lines) simplifyLine(l, tolMm)]);
+  SvgPart simplified(double tolMm) => SvgPart(name, [for (final l in lines) simplifyLine(l, tolMm)], colors);
 
-  SvgPart merged(SvgPart other, String newName) => SvgPart(newName, [...lines, ...other.lines]);
+  SvgPart merged(SvgPart other, String newName) => SvgPart(newName, [...lines, ...other.lines],
+      [for (var i = 0; i < lines.length; i++) colorOf(i), for (var i = 0; i < other.lines.length; i++) other.colorOf(i)]);
+
+  /// Only the lines drawn in one of [keep] colours (null when none is left).
+  SvgPart? onlyColors(Set<String> keep) {
+    final idx = [for (var i = 0; i < lines.length; i++) if (keep.contains(colorOf(i))) i];
+    if (idx.isEmpty) return null;
+    return SvgPart(name, [for (final i in idx) lines[i]], [for (final i in idx) colorOf(i)]);
+  }
 
   /// Points every [stepMm] along the outlines (LED positions for a map
   /// without scanning).
@@ -122,6 +140,48 @@ class SvgDesign {
     return SvgDesign(ps, warnings, unitNote).sortedLeftToRight();
   }
 
+  /// Line colours in the drawing with how many lines use each, most used
+  /// first.
+  List<(String, int)> get colors {
+    final n = <String, int>{};
+    for (final p in parts) {
+      for (var i = 0; i < p.lines.length; i++) {
+        n.update(p.colorOf(i), (v) => v + 1, ifAbsent: () => 1);
+      }
+    }
+    return n.entries.map((e) => (e.key, e.value)).toList()..sort((a, b) => b.$2 != a.$2 ? b.$2.compareTo(a.$2) : a.$1.compareTo(b.$1));
+  }
+
+  /// Only the lines in the [keep] colours (e.g. the score lines that mark
+  /// where the LEDs go); parts left empty are dropped.
+  SvgDesign onlyColors(Set<String> keep) => SvgDesign(
+      _renumber([
+        for (final p in parts)
+          if (p.onlyColors(keep) case final q?) q
+      ]),
+      warnings,
+      unitNote);
+
+  /// Parts closer than [gapMm] to each other become one group (a logo
+  /// drawn as many separate shapes, a word of separate letters).
+  SvgDesign groupNear(double gapMm) {
+    // Single linkage over the parts' boxes (computed once), union-find.
+    final boxes = [for (final p in parts) p.bounds];
+    final root = [for (var i = 0; i < parts.length; i++) i];
+    int find(int i) => root[i] == i ? i : root[i] = find(root[i]);
+    for (var i = 0; i < parts.length; i++) {
+      for (var j = i + 1; j < parts.length; j++) {
+        if (_boxGap(boxes[i], boxes[j]) <= gapMm) root[find(j)] = find(i);
+      }
+    }
+    final groups = <int, SvgPart>{};
+    for (var i = 0; i < parts.length; i++) {
+      final r = find(i);
+      groups[r] = groups[r]?.merged(parts[i], groups[r]!.name) ?? parts[i];
+    }
+    return SvgDesign(groups.values.toList(), warnings, unitNote).sortedLeftToRight();
+  }
+
   /// Joins parts [a] and [b] (indexes) into one named [name].
   SvgDesign mergeParts(int a, int b, String name) {
     final ps = [...parts];
@@ -145,10 +205,16 @@ class SvgDesign {
   }
 }
 
+double _boxGap(math.Rectangle<double> a, math.Rectangle<double> b) {
+  final dx = math.max(0.0, math.max(a.left - (b.left + b.width), b.left - (a.left + a.width)));
+  final dy = math.max(0.0, math.max(a.top - (b.top + b.height), b.top - (a.top + a.height)));
+  return math.sqrt(dx * dx + dy * dy);
+}
+
 /// Generic names ("Parte 12") follow the order on the sign.
 List<SvgPart> _renumber(List<SvgPart> ps) => [
       for (var i = 0; i < ps.length; i++)
-        RegExp(r'^Parte \d+$').hasMatch(ps[i].name) ? SvgPart('Parte ${i + 1}', ps[i].lines) : ps[i]
+        RegExp(r'^Parte \d+$').hasMatch(ps[i].name) ? SvgPart('Parte ${i + 1}', ps[i].lines, ps[i].colors) : ps[i]
     ];
 
 /// Parses SVG text. Throws [FormatException] for text that is not SVG.
@@ -192,6 +258,7 @@ SvgDesign readSvg(String text) {
     top = inner;
   }
 
+  final css = _cssClasses(root);
   final rootT = _Affine.scale(mmPerUnit);
   final parts = <SvgPart>[];
   var n = 0;
@@ -206,12 +273,22 @@ SvgDesign readSvg(String text) {
       t = t.times(_Affine.parse(p.getAttribute('transform')));
     }
     final lines = <List<math.Point<double>>>[];
-    _collect(el, t, lines, warnings);
-    lines.removeWhere((l) => SvgPart('', [l]).lengthMm < 0.5);
+    final colors = <String>[];
+    var inherited = const <String, String>{};
+    for (final p in chain) {
+      inherited = _paint(p, css, inherited);
+    }
+    _collect(el, t, lines, colors, warnings, css, inherited);
+    for (var i = lines.length - 1; i >= 0; i--) {
+      if (SvgPart('', [lines[i]]).lengthMm < 0.5) {
+        lines.removeAt(i);
+        colors.removeAt(i);
+      }
+    }
     if (lines.isEmpty) continue;
     n++;
     final id = el.getAttribute('id') ?? el.getAttribute('inkscape:label') ?? '';
-    parts.add(SvgPart(id.isNotEmpty && !RegExp(r'^(path|g|_?x?\d)').hasMatch(id) ? id : 'Parte $n', lines));
+    parts.add(SvgPart(id.isNotEmpty && !RegExp(r'^(path|g|_?x?\d)').hasMatch(id) ? id : 'Parte $n', lines, colors));
   }
   if (parts.isEmpty) warnings.add('No encontré formas. Convierte los textos a contornos antes de exportar.');
   return SvgDesign(parts, warnings.toSet().toList(), note).sortedLeftToRight();
@@ -220,22 +297,113 @@ SvgDesign readSvg(String text) {
 bool _drawable(XmlElement e) =>
     const {'g', 'path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'use'}.contains(e.localName);
 
-void _collect(XmlElement e, _Affine parent, List<List<math.Point<double>>> out, List<String> warnings) {
+void _collect(XmlElement e, _Affine parent, List<List<math.Point<double>>> out, List<String> colors,
+    List<String> warnings, Map<String, Map<String, String>> css, Map<String, String> inherited) {
   final t = parent.times(_Affine.parse(e.getAttribute('transform')));
+  final paint = _paint(e, css, inherited);
   switch (e.localName) {
     case 'g':
       for (final c in e.childElements.where(_drawable)) {
-        _collect(c, t, out, warnings);
+        _collect(c, t, out, colors, warnings, css, paint);
       }
     case 'text':
       warnings.add('Hay textos sin convertir: en Illustrator usa "Crear contornos" y exporta de nuevo.');
     case 'use':
       warnings.add('Hay símbolos/clones (<use>): expándelos antes de exportar.');
     default:
+      final c = _lineColor(paint);
       for (final poly in _shape(e)) {
         out.add([for (final p in poly) t.apply(p)]);
+        colors.add(c);
       }
   }
+}
+
+/// `.st6{fill:none;stroke:#C94231}` rules from the `<style>` blocks
+/// (Illustrator's way of colouring), by class name.
+Map<String, Map<String, String>> _cssClasses(XmlElement root) {
+  final out = <String, Map<String, String>>{};
+  for (final st in root.findAllElements('style')) {
+    final text = st.innerText.replaceAll(RegExp(r'/\*.*?\*/', dotAll: true), '');
+    for (final m in RegExp(r'([^{}]+)\{([^}]*)\}').allMatches(text)) {
+      final props = _decl(m.group(2)!);
+      for (final sel in m.group(1)!.split(',')) {
+        final c = RegExp(r'^\s*\.([\w-]+)\s*$').firstMatch(sel);
+        if (c != null) out.putIfAbsent(c.group(1)!, () => {}).addAll(props);
+      }
+    }
+  }
+  return out;
+}
+
+Map<String, String> _decl(String s) => {
+      for (final d in s.split(';'))
+        if (d.contains(':'))
+          d.substring(0, d.indexOf(':')).trim().toLowerCase(): d.substring(d.indexOf(':') + 1).replaceAll('!important', '').trim()
+    };
+
+/// Fill and stroke of [e]: inherited, then its attributes, CSS classes and
+/// inline style (the later wins, as in a browser). `inherit` keeps the
+/// parent's value.
+Map<String, String> _paint(XmlElement e, Map<String, Map<String, String>> css, Map<String, String> inherited) {
+  final out = {...inherited};
+  void put(String k, String? v) {
+    if (v == null || v.trim().toLowerCase() == 'inherit') return;
+    out[k] = v;
+  }
+
+  for (final k in const ['fill', 'stroke']) {
+    put(k, e.getAttribute(k));
+  }
+  for (final c in (e.getAttribute('class') ?? '').split(RegExp(r'\s+'))) {
+    final p = css[c];
+    if (p == null) continue;
+    for (final k in const ['fill', 'stroke']) {
+      put(k, p[k]);
+    }
+  }
+  final st = _decl(e.getAttribute('style') ?? '');
+  for (final k in const ['fill', 'stroke']) {
+    put(k, st[k]);
+  }
+  return out;
+}
+
+/// The colour a line is drawn in: its stroke, or its fill when it has no
+/// stroke, as lowercase `#rrggbb` ('' when none).
+String _lineColor(Map<String, String> paint) {
+  final s = _normColor(paint['stroke']);
+  return s.isNotEmpty ? s : _normColor(paint['fill']);
+}
+
+const _named = {
+  'black': '#000000', 'white': '#ffffff', 'red': '#ff0000', 'green': '#008000', 'blue': '#0000ff', 'lime': '#00ff00',
+  'yellow': '#ffff00', 'cyan': '#00ffff', 'aqua': '#00ffff', 'magenta': '#ff00ff', 'fuchsia': '#ff00ff',
+  'orange': '#ffa500', 'purple': '#800080', 'gray': '#808080', 'grey': '#808080', 'silver': '#c0c0c0',
+  'maroon': '#800000', 'olive': '#808000', 'navy': '#000080', 'teal': '#008080', 'brown': '#a52a2a', 'pink': '#ffc0cb',
+};
+
+/// Any SVG colour as lowercase `#rrggbb`; '' for none, gradients,
+/// currentColor or anything not understood.
+String _normColor(String? v) {
+  final c = (v ?? '').trim().toLowerCase();
+  if (c.isEmpty || c == 'none' || c == 'transparent' || c == 'currentcolor' || c.startsWith('url(')) return '';
+  String hex2(int x) => x.clamp(0, 255).toRadixString(16).padLeft(2, '0');
+  final h3 = RegExp(r'^#([0-9a-f]{3})[0-9a-f]?$').firstMatch(c);
+  if (h3 != null) return '#${h3.group(1)!.split('').map((x) => '$x$x').join()}';
+  final h6 = RegExp(r'^#([0-9a-f]{6})(?:[0-9a-f]{2})?$').firstMatch(c);
+  if (h6 != null) return '#${h6.group(1)}';
+  final rgb = RegExp(r'^rgba?\(([^)]*)\)$').firstMatch(c);
+  if (rgb != null) {
+    final parts = rgb.group(1)!.split(RegExp(r'[\s,/]+')).where((x) => x.isNotEmpty).take(3).toList();
+    if (parts.length < 3) return '';
+    final ch = [
+      for (final x in parts)
+        x.endsWith('%') ? ((double.tryParse(x.substring(0, x.length - 1)) ?? 0) * 2.55).round() : (double.tryParse(x) ?? 0).round()
+    ];
+    return '#${ch.map(hex2).join()}';
+  }
+  return _named[c] ?? '';
 }
 
 double _a(XmlElement e, String name) => double.tryParse((e.getAttribute(name) ?? '0').replaceAll(RegExp(r'[a-z%]+$'), '')) ?? 0;

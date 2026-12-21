@@ -304,7 +304,7 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 
 En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la cinta tal como la armarías:
 
-- **Proponer cintas**: el programa pone cintas rectas dentro de cada forma. Con *La de menos uniones* elige en cada forma vertical u horizontal, la que necesite menos trozos (menos soldaduras).
+- **Proponer cintas**: el programa pone la cinta dentro de cada forma. Con *Según la forma* (desde 0.30) una pieza delgada o una letra lleva **una cinta por el centro del trazo** (da la vuelta en la O, dejando el espacio para soldar), y una pieza ancha lleva **cintas paralelas a lo largo** de su lado largo. También: *Por el centro del trazo*, *Paralelas, a lo largo*, *Vertical* u *Horizontal*. La punta de la cinta llega hasta el margen del recorte; el espacio para soldar queda donde la cinta se corta dentro de una forma.
 - **A mano**: haz clic donde va la cinta; clic derecho o Enter termina la línea; Retroceso deshace; la rueda del ratón hace zoom. En una esquina cerrada la cinta se corta y se une con un cable.
 - Ajustes: **entre cintas** (centro a centro, p. ej. 3 cm), **margen al borde del recorte** (la cinta entera queda dentro), **espacio para soldar en cada corte** (15 mm por lado = 3 cm entre dos trozos) y **mínimo de LED por trozo**.
 - El ancho de la cinta y la distancia entre LED salen de la **Biblioteca** (*Ancho de la cinta*, *Píxeles por metro*). Se dibuja a su ancho real y con cada LED.
@@ -312,6 +312,10 @@ En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la ci
 - **Menos cable** ordena y da vuelta los trozos para que el cable entre ellos sea el más corto. El círculo verde es donde entra el cable de datos.
 
 Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización, el mapa sin escanear y la ruta de la guía de armado salen de ella.
+
+### 12a2. Importar solo las formas con LED (desde 0.30)
+
+Al **Importar logo SVG o DXF**, si el archivo tiene líneas de varios colores (por ejemplo verde = formas con LED, rojo = corte, azul = tira de separación), aparecen los **Colores de línea**. Toca el color de las formas con LED: el primer toque deja solo ese color; los siguientes agregan o quitan colores. **Unir formas cercanas** junta en un grupo las piezas a menos de 2 cm (el zorro de muchas piezas queda en un grupo, el texto en otro).
 
 ### 12b. Mapa sin escanear, vista de noche y archivos de corte (pestaña 6)
 

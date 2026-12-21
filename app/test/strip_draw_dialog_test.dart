@@ -37,11 +37,11 @@ void main() {
     await tester.ensureVisible(find.text('Proponer cintas'));
     await tester.tap(find.text('Proponer cintas'));
     await tester.pump();
-    // 3 strips of 460 mm (500 - 2 x 20) at 33.3 mm: 13 LEDs each.
-    expect(find.text('39'), findsOneWidget);
+    // 3 strips of 490 mm (500 - 2 x 5 edge) at 33.3 mm: 14 LEDs each.
+    expect(find.text('42'), findsOneWidget);
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(saved?.strip, hasLength(3));
-    expect(measureGroup(saved!, lib).pixels, 39);
+    expect(measureGroup(saved!, lib).pixels, 42);
   });
 }
