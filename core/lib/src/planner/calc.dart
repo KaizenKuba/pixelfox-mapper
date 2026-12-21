@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'components.dart';
 import 'fill.dart';
+import 'strip_draw.dart';
 import 'plan.dart';
 
 /// The hardware planner: from a [SignPlan] and the [ComponentLibrary] to
@@ -287,7 +288,10 @@ GroupResult measureGroup(PlanGroup g, ComponentLibrary lib) {
     return GroupResult(g, c, 0, u, (u * c.spec('pixelsPerUnit')).round(), (u * c.spec('ledsPerUnit', 1)).round(),
         u * c.spec('wattsPerUnit'), c.volts, c.addressable);
   }
+  final pitch = c.spec('pixelsPerM') > 0 ? 1000 / c.spec('pixelsPerM') : 0.0;
   final perCopy = switch (g.mode) {
+    // Drawn by hand: whole pixels on the drawn pieces.
+    _ when g.hasStrip && pitch > 0 => StripDrawing.of(g.strip, pitch, endGapMm: g.stripGapMm).stripM,
     GroupMode.fill => _fillMetres(g),
     _ => g.lengthM,
   };

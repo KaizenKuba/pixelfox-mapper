@@ -56,6 +56,7 @@ const Map<CompCat, List<SpecKey>> specKeys = {
     SpecKey('pixelsPerM', 'Píxeles (chips) por metro', 'Pixels (ICs) per metre', '/m'),
     SpecKey('wattsPerM', 'Consumo máximo', 'Max power', 'W/m'),
     SpecKey('maxRunM', 'Inyectar corriente cada', 'Inject power every', 'm'),
+    SpecKey('widthMm', 'Ancho de la cinta', 'Strip width', 'mm'),
   ],
   CompCat.neon: [
     SpecKey('volts', 'Voltaje', 'Voltage', 'V'),
@@ -63,6 +64,7 @@ const Map<CompCat, List<SpecKey>> specKeys = {
     SpecKey('pixelsPerM', 'Píxeles por metro (0 = un solo color)', 'Pixels per metre (0 = single colour)', '/m'),
     SpecKey('wattsPerM', 'Consumo máximo', 'Max power', 'W/m'),
     SpecKey('maxRunM', 'Inyectar corriente cada', 'Inject power every', 'm'),
+    SpecKey('widthMm', 'Ancho de la cinta', 'Strip width', 'mm'),
   ],
   CompCat.module: [
     SpecKey('volts', 'Voltaje', 'Voltage', 'V'),

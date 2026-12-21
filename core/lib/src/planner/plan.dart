@@ -66,9 +66,24 @@ class PlanGroup {
     this.onRelay = true,
     this.notes = '',
     this.shape = const [],
+    this.strip = const [],
+    this.stripGapMm = 15,
+    this.stripEdgeMm = 5,
   });
 
   bool get hasShape => shape.any((l) => l.length >= 2);
+
+  /// Strip drawn by hand over the drawing ("Dibujar la cinta"), mm, in
+  /// data order. When set it decides the LEDs of a strip group.
+  final List<List<math.Point<double>>> strip;
+
+  bool get hasStrip => strip.any((l) => l.length >= 2);
+
+  /// Free space at each cut of a drawn strip for the solder pad and wire, mm.
+  final double stripGapMm;
+
+  /// Strip kept at least this far inside the cut-out, mm.
+  final double stripEdgeMm;
 
   PlanGroup copyWith({
     String? name,
@@ -82,6 +97,9 @@ class PlanGroup {
     bool? onRelay,
     String? notes,
     List<List<math.Point<double>>>? shape,
+    List<List<math.Point<double>>>? strip,
+    double? stripGapMm,
+    double? stripEdgeMm,
   }) =>
       PlanGroup(
         name: name ?? this.name,
@@ -95,6 +113,9 @@ class PlanGroup {
         onRelay: onRelay ?? this.onRelay,
         notes: notes ?? this.notes,
         shape: shape ?? this.shape,
+        strip: strip ?? this.strip,
+        stripGapMm: stripGapMm ?? this.stripGapMm,
+        stripEdgeMm: stripEdgeMm ?? this.stripEdgeMm,
       );
 
   Map<String, dynamic> toJson() => {
@@ -109,6 +130,9 @@ class PlanGroup {
         'onRelay': onRelay,
         if (notes.isNotEmpty) 'notes': notes,
         if (hasShape) 'shape': [for (final l in shape) [for (final p in l) ...[_r1(p.x), _r1(p.y)]]],
+        if (hasStrip) 'strip': [for (final l in strip) [for (final p in l) ...[_r1(p.x), _r1(p.y)]]],
+        if (hasStrip) 'stripGapMm': stripGapMm,
+        if (hasStrip) 'stripEdgeMm': stripEdgeMm,
       };
 
   factory PlanGroup.fromJson(Map<String, dynamic> j) => PlanGroup(
@@ -123,6 +147,9 @@ class PlanGroup {
         onRelay: j['onRelay'] != false,
         notes: '${j['notes'] ?? ''}',
         shape: _shape(j['shape']),
+        strip: _shape(j['strip']),
+        stripGapMm: _d(j['stripGapMm'], 15),
+        stripEdgeMm: _d(j['stripEdgeMm'], 5),
       );
 }
 

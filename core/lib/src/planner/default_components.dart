@@ -17,7 +17,7 @@ const List<Component> defaultComponents = [
     price: 14000,
     pack: 5,
     notes: 'Rollo 5 m. La cinta de prueba de Mamfred. $_est',
-    specs: {'volts': 5, 'ledsPerM': 30, 'pixelsPerM': 30, 'wattsPerM': 9, 'maxRunM': 4},
+    specs: {'volts': 5, 'ledsPerM': 30, 'pixelsPerM': 30, 'wattsPerM': 9, 'maxRunM': 4, 'widthMm': 10},
   ),
   Component(
     id: 'led-ws2812b-5v-60',
@@ -27,7 +27,7 @@ const List<Component> defaultComponents = [
     price: 22000,
     pack: 5,
     notes: 'Rollo 5 m. 18 W/m con todo blanco. $_est',
-    specs: {'volts': 5, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 2.5},
+    specs: {'volts': 5, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 2.5, 'widthMm': 10},
   ),
   Component(
     id: 'led-ws2812b-5v-60-ip65',
@@ -37,7 +37,7 @@ const List<Component> defaultComponents = [
     price: 26000,
     pack: 5,
     notes: 'Rollo 5 m, para exterior. $_est',
-    specs: {'volts': 5, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 2.5},
+    specs: {'volts': 5, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 2.5, 'widthMm': 10},
   ),
   Component(
     id: 'led-ws2812b-5v-144',
@@ -49,7 +49,7 @@ const List<Component> defaultComponents = [
     currency: 'USD',
     pack: 1,
     notes: 'Rollo 1 m. Muy densa: inyectar cada metro.',
-    specs: {'volts': 5, 'ledsPerM': 144, 'pixelsPerM': 144, 'wattsPerM': 43, 'maxRunM': 1},
+    specs: {'volts': 5, 'ledsPerM': 144, 'pixelsPerM': 144, 'wattsPerM': 43, 'maxRunM': 1, 'widthMm': 12},
   ),
   Component(
     id: 'led-ws2811-12v-60',
@@ -59,7 +59,7 @@ const List<Component> defaultComponents = [
     price: 20000,
     pack: 5,
     notes: 'Rollo 5 m, 20 píxeles por metro. Corte cada 3 LED. $_est',
-    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 20, 'wattsPerM': 14.4, 'maxRunM': 5},
+    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 20, 'wattsPerM': 14.4, 'maxRunM': 5, 'widthMm': 10},
   ),
   Component(
     id: 'led-ws2815-12v-60',
@@ -71,7 +71,7 @@ const List<Component> defaultComponents = [
     currency: 'USD',
     pack: 5,
     notes: 'Rollo 5 m. Si un LED muere, el resto sigue (línea de respaldo).',
-    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 14.4, 'maxRunM': 5},
+    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 14.4, 'maxRunM': 5, 'widthMm': 10},
   ),
   Component(
     id: 'led-24v-addr-60',
@@ -83,7 +83,7 @@ const List<Component> defaultComponents = [
     pack: 5,
     notes: 'Nueva cinta 24 V con cada LED direccionable: poco calor y largos tramos. '
         'Consumo aproximado: confirmar con la muestra.',
-    specs: {'volts': 24, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 10},
+    specs: {'volts': 24, 'ledsPerM': 60, 'pixelsPerM': 60, 'wattsPerM': 18, 'maxRunM': 10, 'widthMm': 10},
   ),
   // ---------------- Neon flex ----------------
   Component(
@@ -95,7 +95,7 @@ const List<Component> defaultComponents = [
     currency: 'USD',
     pack: 1,
     notes: 'Por metro. Normalmente 1 píxel cada 10 cm: verifica con tu proveedor.',
-    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 10, 'wattsPerM': 12, 'maxRunM': 5},
+    specs: {'volts': 12, 'ledsPerM': 60, 'pixelsPerM': 10, 'wattsPerM': 12, 'maxRunM': 5, 'widthMm': 6},
   ),
   Component(
     id: 'neon-mono-12v',
@@ -104,7 +104,7 @@ const List<Component> defaultComponents = [
     price: 3500,
     pack: 1,
     notes: 'Por metro. Sin efectos (un color): se prende con relé. $_est',
-    specs: {'volts': 12, 'ledsPerM': 120, 'pixelsPerM': 0, 'wattsPerM': 9.6, 'maxRunM': 5},
+    specs: {'volts': 12, 'ledsPerM': 120, 'pixelsPerM': 0, 'wattsPerM': 9.6, 'maxRunM': 5, 'widthMm': 6},
   ),
   // ---------------- Modules ----------------
   Component(

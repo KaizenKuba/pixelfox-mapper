@@ -1,4 +1,4 @@
-# Manual de Pixel Fox (versión 0.28)
+# Manual de Pixel Fox (versión 0.29)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
 
@@ -299,6 +299,19 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 **Biblioteca de componentes** (botón **Biblioteca**): todos los productos con precio, dónde se compran y sus datos técnicos. Puedes **agregar** (por ejemplo una cinta nueva que salga en 6 meses), **duplicar**, **editar** y **borrar**. Lo tuyo queda marcado con ★ y se guarda en `%APPDATA%\PixelFox\Componentes.json`. **Exportar / Importar CSV** abre la lista en Excel para cambiar muchos precios de una vez. El campo **Uso automático** dice para qué lo usa el planificador (cable de poder, fusible, micrófono…): siempre elige el más barato de cada uso.
 
 **Del plan al letrero**: guarda el plan (`.pfplan`), ábrelo en el teléfono conectado al letrero y pulsa **Escanear este plan**: el escaneo por grupos empieza con los grupos y LEDs del plan.
+
+### 12a. Dibujar la cinta (desde 0.29)
+
+En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la cinta tal como la armarías:
+
+- **Proponer cintas**: el programa pone cintas rectas dentro de cada forma. Con *La de menos uniones* elige en cada forma vertical u horizontal, la que necesite menos trozos (menos soldaduras).
+- **A mano**: haz clic donde va la cinta; clic derecho o Enter termina la línea; Retroceso deshace; la rueda del ratón hace zoom. En una esquina cerrada la cinta se corta y se une con un cable.
+- Ajustes: **entre cintas** (centro a centro, p. ej. 3 cm), **margen al borde del recorte** (la cinta entera queda dentro), **espacio para soldar en cada corte** (15 mm por lado = 3 cm entre dos trozos) y **mínimo de LED por trozo**.
+- El ancho de la cinta y la distancia entre LED salen de la **Biblioteca** (*Ancho de la cinta*, *Píxeles por metro*). Se dibuja a su ancho real y con cada LED.
+- A la derecha, en vivo: LED, metros de cinta, trozos, **uniones con cable**, **puntos de soldadura** y metros de cable. Avisos en rojo: LED fuera del recorte, cintas que se tocan, formas sin cinta, trozos más cortos que un LED.
+- **Menos cable** ordena y da vuelta los trozos para que el cable entre ellos sea el más corto. El círculo verde es donde entra el cable de datos.
+
+Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización, el mapa sin escanear y la ruta de la guía de armado salen de ella.
 
 ### 12b. Mapa sin escanear, vista de noche y archivos de corte (pestaña 6)
 

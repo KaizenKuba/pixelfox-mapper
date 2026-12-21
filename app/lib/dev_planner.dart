@@ -6,11 +6,12 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 import 'look.dart';
 import 'planner/library_screen.dart';
 import 'planner/planner_screen.dart';
+import 'planner/strip_draw_dialog.dart';
 import 'planner/svg_import.dart';
 import 'strings.dart';
 
 /// Development entry: opens the planner screens directly (screenshots in
-/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg, PF_SVG = file.
+/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip, PF_SVG = file.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final env = Platform.environment;
@@ -24,6 +25,17 @@ void main() {
     final d = path.toLowerCase().endsWith('.dxf') ? readDxf(text) : readSvg(text);
     home = Scaffold(
         body: SvgImportDialog(design: d.withWidth(2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
+  }
+  if (env['PF_SCREEN'] == 'strip') {
+    // The biggest part of the drawing (sign 2.5 m wide), on 30 LED/m strip.
+    final d = readSvg(File(env['PF_SVG']!).readAsStringSync()).withWidth(2500).mergeTouching();
+    final part = d.parts.reduce((a, b) => a.areaMm2 >= b.areaMm2 ? a : b);
+    final lib = defaultLibrary();
+    home = Scaffold(
+        body: StripDrawDialog(
+      group: PlanGroup(name: part.name, componentId: 'led-ws2812b-5v-30', mode: GroupMode.fill, spacingCm: 3, shape: part.simplified(0.3).lines),
+      light: lib.byId('led-ws2812b-5v-30')!,
+    ));
   }
   runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: buildTheme(Brightness.light), home: home));
 }
