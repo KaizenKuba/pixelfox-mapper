@@ -25,7 +25,7 @@ void main() {
     final text = File(path).readAsStringSync();
     final d = path.toLowerCase().endsWith('.dxf') ? readDxf(text) : readSvg(text);
     home = Scaffold(
-        body: SvgImportDialog(design: d.withWidth(2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
+        body: SvgImportDialog(design: d.withWidth(double.tryParse(env['PF_WIDTH'] ?? '') ?? 2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
   }
   if (env['PF_SCREEN'] == 'strip') {
     // The biggest part of the drawing, on 30 LED/m strip. PF_COLOR keeps

@@ -470,6 +470,23 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
   Widget _signTab(PlanResult r) {
     final lights = [for (final c in _lib.items) if (c.cat.isLight) c];
     return ListView(padding: const EdgeInsets.all(16), children: [
+      // The first thing a sign maker does: bring in the drawing. Kept at
+      // the top, the button below the groups was off screen (Mamfred).
+      if (_desktop)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            FilledButton.icon(
+              key: const ValueKey('import-top'),
+              icon: const Icon(Icons.draw_outlined),
+              label: Text(tr('Importar mi diseño (SVG o DXF)', 'Import my design (SVG or DXF)')),
+              onPressed: _importSvg,
+            ),
+            Text(tr('El archivo de Illustrator o Aspire. Reemplaza el letrero de ejemplo.',
+                    'The Illustrator or Aspire file. Replaces the example sign.'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ]),
+        ),
       _section(tr('Proyecto', 'Project'), [
         Wrap(spacing: 12, runSpacing: 12, children: [
           _textField(tr('Nombre del letrero', 'Sign name'), _plan.title, (v) => _set(_plan.copyWith(title: v)), width: 260),
