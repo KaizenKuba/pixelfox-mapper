@@ -25,7 +25,7 @@ Necesitas: el PC con Windows, el teléfono Android, el letrero Pixel Fox con su 
 
 1. Inicio → **Planificador**.
 2. **Mi empresa** (arriba): tu nombre, dirección, teléfono y logo. Sale en todos los PDF.
-3. **Importar logo SVG o DXF**: elige tu archivo del Pixel Fox (`.svg` de Illustrator; textos convertidos a curvas).
+3. Arriba a la izquierda, botón azul **Importar mi diseño (SVG o DXF)**: elige tu archivo del Pixel Fox (`.svg` de Illustrator; textos convertidos a curvas).
 4. **Colores de línea**: toca el **verde** (las formas con LED). Las líneas rojas (corte), azules (tira de separación) y las demás desaparecen.
    Debajo, en **Letrero sándwich**, elige **rojo** como línea de corte y **azul** como guía de la tira 30 mm: el programa calcula, como referencia, los m² de PVC (base + frente), los metros de tira y el film.
 5. Toca **Unir formas cercanas**: quedan **2 grupos**, el **Zorro** (todas sus piezas) y el **Texto**. Ponles nombre.
