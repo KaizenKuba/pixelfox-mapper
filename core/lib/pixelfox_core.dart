@@ -41,3 +41,4 @@ export 'src/planner/svg_measure.dart';
 export 'src/planner/dxf_read.dart';
 export 'src/planner/sales.dart';
 export 'src/planner/fill.dart';
+export 'src/planner/strip_draw.dart';

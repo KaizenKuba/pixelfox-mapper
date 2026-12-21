@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -14,6 +16,7 @@ import '../wled/wled_client.dart';
 import 'library_screen.dart';
 import 'map_tab.dart';
 import 'planner_store.dart';
+import 'strip_draw_dialog.dart';
 import 'svg_import.dart';
 
 bool get _es => S.lang.value == 'es';
@@ -629,6 +632,12 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                 key: 'gc$i', width: 80, decimals: 0),
             if (light != null && !light.addressable)
               _check(tr('Con relé', 'On relay'), g.onRelay, (v) => _setGroup(i, g.copyWith(onRelay: v))),
+            if (light != null && !isModule)
+              OutlinedButton.icon(
+                icon: Icon(g.hasStrip ? Icons.edit : Icons.draw, size: 18),
+                label: Text(g.hasStrip ? tr('Cinta dibujada', 'Strip drawn') : tr('Dibujar la cinta', 'Draw the strip')),
+                onPressed: () => _drawStrip(i, light),
+              ),
             if (gr != null && gr.light != null)
               Text(
                 gr.addressable
@@ -659,6 +668,27 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
         ),
       ]),
     );
+  }
+
+  /// "Dibujar la cinta": strip drawn over the drawing decides the LEDs.
+  Future<void> _drawStrip(int i, Component light) async {
+    final g = _plan.groups[i];
+    final out = await showDialog<PlanGroup>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => StripDrawDialog(
+        group: g,
+        light: light,
+        context: [
+          for (var j = 0; j < _plan.groups.length; j++)
+            if (j != i) ..._plan.groups[j].shape,
+        ],
+        signMm: Size(math.max(100, _plan.widthCm * 10), math.max(100, _plan.heightCm * 10)),
+      ),
+    );
+    if (out == null || !mounted) return;
+    _setGroup(i, out);
+    setState(() => _ver++);
   }
 
   void _move(int i, int d) {

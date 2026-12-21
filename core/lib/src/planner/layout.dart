@@ -7,6 +7,7 @@ import '../led_map.dart';
 import 'calc.dart';
 import 'components.dart';
 import 'fill.dart';
+import 'strip_draw.dart';
 import 'plan.dart';
 
 /// Where every LED of the sign sits, worked out from the drawing (SVG
@@ -157,7 +158,7 @@ class SignLayout {
         drawings.add((name: pg.name, shape: pg.shape, addressable: g.addressable && g.pixels > 0));
       }
       if (!g.addressable || g.pixels <= 0 || g.firstPixel < 0) continue;
-      if (!pg.hasShape) {
+      if (!pg.hasShape && !pg.hasStrip) {
         missing.add(pg.name);
         groups.add(LayoutGroup(pg.name, g.firstPixel, g.pixels, const [], const []));
         continue;
@@ -174,9 +175,14 @@ class SignLayout {
         GroupMode.units when modules => fillRows(pg.shape, _rowStepMm(pg, perCopy)),
         GroupMode.units => const <List<math.Point<double>>>[],
       };
+      final drawn = !modules && pg.hasStrip ? StripDrawing.of(pg.strip, 1000 / g.light!.spec('pixelsPerM'), endGapMm: pg.stripGapMm) : null;
       // No closed shape to fill: follow the lines instead.
-      final path = filled.isNotEmpty ? filled : [for (final l in pg.shape) if (l.isNotEmpty) l];
-      final pts = spread(path, perCopy);
+      final path = drawn != null
+          ? drawn.pieces
+          : filled.isNotEmpty
+              ? filled
+              : [for (final l in pg.shape) if (l.isNotEmpty) l];
+      final pts = drawn != null && drawn.leds.length == perCopy ? drawn.leds : spread(path, perCopy);
       for (var c = 0; c < copies; c++) {
         for (var i = 0; i < pts.length; i++) {
           final n = g.firstPixel + c * perCopy + i;

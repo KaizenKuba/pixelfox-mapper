@@ -1,0 +1,132 @@
+import 'dart:math' as math;
+
+import 'package:pixelfox_core/pixelfox_core.dart';
+import 'package:test/test.dart';
+
+typedef P = math.Point<double>;
+
+void main() {
+  test('LEDs every pitch along a drawn line, whole LEDs only', () {
+    // 100 mm at 33.3 mm pitch: 3 LEDs, centred in each cut unit.
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(100, 0)]
+    ], 1000 / 30);
+    expect(s.leds, hasLength(3));
+    expect(s.leds.first.x, closeTo(1000 / 30 / 2, 1e-9));
+    expect(s.pieces, hasLength(1));
+    expect(s.joints, 0);
+  });
+
+  test('a sharp corner is a cut: two pieces and one joint', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(0, 100), const P(30, 100), const P(30, 0)]
+    ], 10);
+    // Two U-turn corners of 90 degrees: three pieces.
+    expect(s.pieces, hasLength(3));
+    expect(s.joints, 2);
+    expect(s.solderPoints, 4);
+    expect(s.leds, hasLength(10 + 3 + 10));
+  });
+
+  test('a gentle bend is not a cut', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(100, 0), const P(200, 20)]
+    ], 10);
+    expect(s.pieces, hasLength(1));
+  });
+
+  test('separate lines are joined by wire; ordering cuts the wire length', () {
+    final runs = [
+      [const P(0, 0), const P(0, 100)],
+      [const P(200, 0), const P(200, 100)],
+      [const P(20, 0), const P(20, 100)],
+    ];
+    final s = StripDrawing.of(runs, 10);
+    expect(s.joints, 2);
+    final better = StripDrawing.of(orderRuns(runs), 10);
+    expect(better.wireMm, lessThan(s.wireMm));
+    // Second line reversed: the strip goes down, then up (short wire).
+    expect(better.wireMm, closeTo(20 + 180, 1e-9));
+  });
+
+  test('a line shorter than one LED is reported', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(5, 0)]
+    ], 33);
+    expect(s.leds, isEmpty);
+    expect(s.tooShort, 1);
+  });
+
+  test('a drawn strip decides the metres of the group', () {
+    final g = PlanGroup(
+        name: 'Zorro',
+        componentId: 'led-ws2812b-5v-30',
+        lengthM: 9,
+        strip: [
+          [const P(0, 0), const P(0, 1000)]
+        ]);
+    final r = measureGroup(g, defaultLibrary());
+    expect(r.pixels, 30);
+    expect(PlanGroup.fromJson(g.toJson()).strip.single, hasLength(2));
+  });
+
+  test('the LED map puts the LEDs on the drawn strip', () {
+    final g = PlanGroup(
+        name: 'A',
+        componentId: 'led-ws2812b-5v-30',
+        shape: [
+          [const P(0, 0), const P(100, 0), const P(100, 1000), const P(0, 1000), const P(0, 0)]
+        ],
+        strip: [
+          [const P(50, 0), const P(50, 1000)]
+        ]);
+    final l = SignLayout.fromResult(planSign(SignPlan(title: 't', groups: [g]), defaultLibrary()));
+    expect(l.pixelCount, 30);
+    expect(l.points.values.every((p) => p.x == 50), isTrue);
+  });
+
+  List<P> box(double w, double h) => [const P(0, 0), P(w, 0), P(w, h), P(0, h), const P(0, 0)];
+
+  test('Proponer: strips spaced centre to centre, inside the edge, room to solder', () {
+    final r = autoStrips([box(90, 200)], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15, direction: StripDirection.vertical);
+    expect(r.map((l) => l.first.x), [15, 45, 75]);
+    expect(r.first.first.y, 20); // 5 mm edge + 15 mm to solder
+    expect(r.first.last.y, 180);
+    expect(r[1].first.y, 180); // zig-zag
+  });
+
+  test('Proponer picks the direction with fewer pieces (fewer joints)', () {
+    final r = autoStrips([box(300, 40)], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15);
+    expect(r, hasLength(1));
+    expect(r.single.first.y, 20);
+    expect(r.single.first.x, 20);
+    expect(r.single.last.x, 280);
+  });
+
+  test('at a corner the strip is cut with room to solder on each side', () {
+    final s = StripDrawing.of([
+      [const P(0, 0), const P(0, 100), const P(100, 100)]
+    ], 10, endGapMm: 15);
+    expect(s.pieces, hasLength(2));
+    expect(s.leds, hasLength(8 + 8));
+    expect(s.wireMm, closeTo(math.sqrt(2) * 15, 1e-9));
+  });
+
+  test('warns about LEDs outside the cut-out and strips too close', () {
+    final s = StripDrawing.of([
+      [const P(10, 10), const P(10, 190)],
+      [const P(15, 10), const P(15, 190)],
+      [const P(200, 10), const P(200, 190)],
+    ], 10, widthMm: 10, shape: [box(90, 200)]);
+    expect(s.tooClose, 2);
+    expect(s.outside, 18);
+    expect(s.hasWarnings, isTrue);
+  });
+
+  test('counts shapes left without strip (too small)', () {
+    final small = [const P(500, 0), const P(520, 0), const P(520, 30), const P(500, 30), const P(500, 0)];
+    final shape = [box(90, 200), small];
+    final r = autoStrips(shape, spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15);
+    expect(piecesWithoutStrip(shape, r), 1);
+  });
+}
