@@ -6,6 +6,7 @@ import '../decoder.dart';
 import '../led_map.dart';
 import 'calc.dart';
 import 'components.dart';
+import 'fill.dart';
 import 'plan.dart';
 
 /// Where every LED of the sign sits, worked out from the drawing (SVG
@@ -15,8 +16,8 @@ import 'plan.dart';
 /// order, addressable ones only, so pixel N here is pixel N on the strip.
 /// - Outline groups: the group's pixels spread evenly along its lines, in
 ///   the order and direction they are drawn.
-/// - Fill groups: rows every `spacingCm`, top to bottom, zig-zag (the way
-///   strip is laid in a channel letter or light box), pixels evenly along.
+/// - Fill groups: columns every `spacingCm` inside each piece, zig-zag
+///   (the way strip is laid behind a cut face), pixels evenly along.
 /// - Modules / pixel strings: like fill (a grid inside the shape), or
 ///   along the outline when the group is in outline mode.
 /// Copies (identical faces) get the same spots as the first face.
@@ -164,8 +165,13 @@ class SignLayout {
       final copies = math.max(1, pg.copies);
       final perCopy = g.pixels ~/ copies;
       final modules = g.light!.cat == CompCat.module;
-      final rows = pg.mode == GroupMode.fill || (modules && pg.mode != GroupMode.outline);
-      final filled = rows ? fillRows(pg.shape, _rowStepMm(pg, perCopy)) : const <List<math.Point<double>>>[];
+      final filled = switch (pg.mode) {
+        GroupMode.outline => const <List<math.Point<double>>>[],
+        // Strip: columns inside each piece, as it is installed.
+        GroupMode.fill when !modules => fillColumns(pg.shape, _rowStepMm(pg, perCopy)),
+        // Modules: a grid inside the shape.
+        _ => fillRows(pg.shape, _rowStepMm(pg, perCopy)),
+      };
       // No closed shape to fill: follow the lines instead.
       final path = filled.isNotEmpty ? filled : [for (final l in pg.shape) if (l.isNotEmpty) l];
       final pts = spread(path, perCopy);

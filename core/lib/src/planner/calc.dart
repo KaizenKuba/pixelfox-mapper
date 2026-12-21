@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'components.dart';
+import 'fill.dart';
 import 'plan.dart';
 
 /// The hardware planner: from a [SignPlan] and the [ComponentLibrary] to
@@ -287,6 +288,8 @@ GroupResult measureGroup(PlanGroup g, ComponentLibrary lib) {
         u * c.spec('wattsPerUnit'), c.volts, c.addressable);
   }
   final perCopy = switch (g.mode) {
+    // With a drawing: the real columns inside each piece (see fill.dart).
+    GroupMode.fill when g.hasShape && g.spacingCm > 0 => fillLengthM(g.shape, g.spacingCm),
     GroupMode.fill => g.spacingCm > 0 ? g.areaM2 / (g.spacingCm / 100) : 0.0,
     _ => g.lengthM,
   };

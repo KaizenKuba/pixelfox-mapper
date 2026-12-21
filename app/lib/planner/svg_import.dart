@@ -30,8 +30,9 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
   final Set<int> _off = {};
   final Set<int> _picked = {};
   late String _light = widget.defaultLight;
-  GroupMode _mode = GroupMode.outline;
-  double _spacing = 10;
+  // Backlit signs: strip in columns inside each cut-out (Mamfred's way).
+  GroupMode _mode = GroupMode.fill;
+  double _spacing = 3;
   List<String> _names = [];
 
   @override
@@ -65,6 +66,9 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     _reset(d);
   }
 
+  /// Metres of strip for one part: its outline, or the columns inside it.
+  double _stripM(SvgPart p) => _mode == GroupMode.fill ? fillLengthM(p.lines, _spacing) : p.lengthMm / 1000;
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -72,7 +76,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     final lights = [for (final c in widget.library.items) if (c.cat.isLight) c];
     final light = widget.library.byId(_light);
     final total = [for (var i = 0; i < s.parts.length; i++) if (!_off.contains(i)) s.parts[i]];
-    final metres = total.fold(0.0, (a, p) => a + (_mode == GroupMode.fill ? p.areaMm2 / 1e6 / (_spacing / 100) : p.lengthMm / 1000));
+    final metres = total.fold(0.0, (a, p) => a + _stripM(p));
     return AlertDialog(
       title: Text(tr('Importar logo (SVG / DXF)', 'Import logo (SVG / DXF)')),
       content: SizedBox(
@@ -137,7 +141,11 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                   padding: const EdgeInsets.only(top: 8),
                   child: TextFormField(
                     initialValue: num2(_spacing, spanish: _es),
-                    decoration: InputDecoration(labelText: tr('Separación entre filas de cinta', 'Spacing between strip rows'), suffixText: 'cm', isDense: true),
+                    decoration: InputDecoration(
+                        labelText: tr('Separación entre columnas de cinta', 'Spacing between strip columns'),
+                        helperText: tr('Cinta por dentro de cada forma, ~3 cm', 'Strip inside each shape, ~3 cm'),
+                        suffixText: 'cm',
+                        isDense: true),
                     onChanged: (v) {
                       final x = parseNumber(v);
                       if (x != null && x > 0) setState(() => _spacing = x);
@@ -166,7 +174,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                   itemBuilder: (_, i) {
                     final p = s.parts[i];
                     final size = _mode == GroupMode.fill
-                        ? '${num2(p.areaMm2 / 1e4, decimals: 0, spanish: _es)} cm²'
+                        ? '${num2(p.areaMm2 / 1e4, decimals: 0, spanish: _es)} cm² · ${num2(_stripM(p), spanish: _es)} m'
                         : '${num2(p.lengthMm / 1000, spanish: _es)} m';
                     return Row(children: [
                       Checkbox(

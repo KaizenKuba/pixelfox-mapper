@@ -41,7 +41,8 @@ void main() {
     expect(planTemplates.take(3).map((t) => t.id), ['pixelsign', 'ledneon', 'acrylic']);
     final lib = defaultLibrary();
     final r = planSign(planTemplates.first.plan(), lib);
-    expect(r.pixels, 300); // 10 m of 30 LED/m strip
+    expect(r.pixels, 450); // columns every 3 cm: 0.45 m² / 0.03 m = 15 m of 30 LED/m
+    expect(planTemplates.first.plan().groups.every((g) => g.mode == GroupMode.fill && g.spacingCm == 3), isTrue);
     final ids = r.lines.map((l) => l.comp.id).toSet();
     expect(ids, containsAll(['mat-acm-3mm', 'mat-pvc-10mm', 'mat-pvc-5mm', 'srv-uv-print']));
   });

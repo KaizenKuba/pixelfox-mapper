@@ -216,8 +216,22 @@ SignPlan _pixelSign(bool es) {
     widthCm: 200,
     heightCm: 100,
     groups: [
-      PlanGroup(name: _t(es, 'Logo', 'Logo'), componentId: 'led-ws2812b-5v-30', lengthM: 4),
-      PlanGroup(name: _t(es, 'Texto', 'Text'), componentId: 'led-ws2812b-5v-30', lengthM: 6),
+      // Strip in columns every 3 cm inside each cut-out (lit area, not the
+      // whole face): Mamfred's way of building it.
+      PlanGroup(
+          name: _t(es, 'Logo', 'Logo'),
+          componentId: 'led-ws2812b-5v-30',
+          mode: GroupMode.fill,
+          areaM2: 0.3,
+          spacingCm: 3,
+          notes: _t(es, 'Área de los recortes, columnas cada 3 cm', 'Cut-out area, columns every 3 cm')),
+      PlanGroup(
+          name: _t(es, 'Texto', 'Text'),
+          componentId: 'led-ws2812b-5v-30',
+          mode: GroupMode.fill,
+          areaM2: 0.15,
+          spacingCm: 3,
+          notes: _t(es, 'Área de las letras, columnas cada 3 cm', 'Letter area, columns every 3 cm')),
     ],
     extras: [
       PlanExtra('mat-acm-3mm', areaM2, notes: _t(es, 'Base', 'Base')),
