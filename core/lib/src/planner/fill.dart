@@ -1,5 +1,8 @@
 import 'dart:math' as math;
 
+import 'skeleton.dart';
+import 'strip_draw.dart';
+
 /// How strip is laid in a backlit sign (Mamfred's way): the outline of
 /// each cut-out is marked on the back board and strip goes INSIDE it in
 /// vertical columns about 3 cm apart, LEDs facing the front, so the light
@@ -7,6 +10,7 @@ import 'dart:math' as math;
 /// columns still gets one, through its middle. The installer may change
 /// the spacing; the app only estimates.
 
+typedef _Pt = math.Point<double>;
 typedef _Line = List<math.Point<double>>;
 
 /// Columns every [stepMm] inside the closed lines of [shape] (mm, y down).
@@ -107,12 +111,28 @@ bool _inside(math.Point<double> p, _Line poly) {
 
 
 /// Which way "Proponer" lays the strips in a piece.
-enum StripDirection { vertical, horizontal, best }
+enum StripDirection {
+  vertical,
+  horizontal,
+
+  /// Per piece: one strip down the middle of a narrow piece (a letter
+  /// stroke, a thin triangle), parallel strips along a wide one.
+  best,
+
+  /// Parallel strips along the long side of each piece, at any angle.
+  along,
+
+  /// One strip down the middle of each piece (follows letter strokes).
+  centre,
+}
 
 /// Strips proposed inside each closed piece of [shape] (mm), the way a
 /// backlit sign is built: straight pieces [spacingMm] apart (centre to
-/// centre), the whole strip width at least [edgeMm] inside the cut-out,
-/// and [endGapMm] free at each end for the solder pad and wire. Pieces
+/// centre), the whole strip width at least [edgeMm] inside the cut-out.
+/// [endGapMm] is the room to solder where one strip is cut inside a shape
+/// (the opening of a ring, two branches meeting); a strip end against
+/// the cut-out (or against a hole, in the vertical and horizontal modes)
+/// only keeps [edgeMm]: the wire runs behind it. Pieces
 /// shorter than [minLenMm] (one LED) are left out. With
 /// [StripDirection.best] each piece gets vertical or horizontal strips,
 /// whichever needs fewer pieces (fewer joints); a tie stays vertical.
@@ -137,6 +157,10 @@ List<List<math.Point<double>>> autoStrips(
       return vertical ? r : [for (final l in r) swap(l)];
     }
 
+    if (direction == StripDirection.best || direction == StripDirection.along || direction == StripDirection.centre) {
+      out.addAll(_shaped(piece, direction, spacingMm, widthMm, edgeMm, endGapMm, minLenMm));
+      continue;
+    }
     final v = direction == StripDirection.horizontal ? null : along(true);
     final h = direction == StripDirection.vertical ? null : along(false);
     final List<_Line> pick;
@@ -153,7 +177,165 @@ List<List<math.Point<double>>> autoStrips(
       down = !down;
     }
   }
-  return out;
+  // Strips that follow the shapes: chain them for the least wire.
+  return direction == StripDirection.vertical || direction == StripDirection.horizontal ? out : orderRuns(out);
+}
+
+/// Strips for one piece that follow its shape: down the middle when only
+/// one strip fits across, else parallel along its long side.
+List<_Line> _shaped(List<_Line> piece, StripDirection dir, double step, double w, double edge, double endGap, double minLen) {
+  final c = centreLines(piece);
+  final narrow = 2 * c.maxRadius <= step + w + 2 * edge;
+  final useCentre = dir == StripDirection.centre || (dir == StripDirection.best && narrow);
+  // A stroke thinner than the raster gives no centre line: use strips.
+  if (useCentre && c.lines.isNotEmpty) {
+    final out = <_Line>[];
+    final ends = [for (final l in c.lines) ...[l.first, l.last]];
+    for (final l in c.lines) {
+      final loop = l.length > 3 && l.first.distanceTo(l.last) < 3 * w;
+      var line = l;
+      if (loop) {
+        // A ring (the O): open it, leaving room to solder the two ends.
+        line = _cut(line, 2 * endGap + w, 0) ?? const [];
+      } else {
+        bool free(_Pt p) => ends.where((q) => q.distanceTo(p) < w).length <= 1;
+        final f0 = free(l.first), f1 = free(l.last);
+        line = _reach(line, piece, f0 ? edge : edge + endGap, atEnd: false, free: f0);
+        line = _reach(line, piece, f1 ? edge : edge + endGap, atEnd: true, free: f1);
+      }
+      if (line.length >= 2 && _len(line) >= math.max(minLen, 1e-6)) out.add(line);
+    }
+    return out;
+  }
+  // Wide piece: turn it so its long side is vertical, lay columns, turn back.
+  final a = _longAxisAngle(piece[0]);
+  final rot = [for (final l in piece) _rotate(l, math.pi / 2 - a)];
+  final cols = _strips(rot, step, w, edge, endGap, minLen);
+  return [for (var i = 0; i < cols.length; i++) _rotate(i.isEven ? cols[i] : cols[i].reversed.toList(), a - math.pi / 2)];
+}
+
+/// Angle (radians) of the long side of the smallest box around [poly].
+double _longAxisAngle(_Line outline) {
+  // Only the convex hull's edges can carry the smallest box.
+  final poly = _hull(outline);
+  var best = double.infinity, angle = 0.0;
+  for (var i = 0; i + 1 < poly.length; i++) {
+    final e = math.atan2(poly[i + 1].y - poly[i].y, poly[i + 1].x - poly[i].x);
+    final r = _rotate(poly, -e);
+    var x0 = double.infinity, x1 = -double.infinity, y0 = double.infinity, y1 = -double.infinity;
+    for (final p in r) {
+      x0 = math.min(x0, p.x);
+      x1 = math.max(x1, p.x);
+      y0 = math.min(y0, p.y);
+      y1 = math.max(y1, p.y);
+    }
+    final area = (x1 - x0) * (y1 - y0);
+    if (area < best - 1e-9) {
+      best = area;
+      angle = (x1 - x0) >= (y1 - y0) ? e : e + math.pi / 2;
+    }
+  }
+  return angle;
+}
+
+/// Convex hull (monotone chain), closed.
+_Line _hull(_Line pts) {
+  final p = [...pts]..sort((a, b) => a.x != b.x ? a.x.compareTo(b.x) : a.y.compareTo(b.y));
+  if (p.length < 3) return p;
+  double cross(_Pt o, _Pt a, _Pt b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  final lower = <_Pt>[], upper = <_Pt>[];
+  for (final q in p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower.last, q) <= 0) {
+      lower.removeLast();
+    }
+    lower.add(q);
+  }
+  for (final q in p.reversed) {
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper.last, q) <= 0) {
+      upper.removeLast();
+    }
+    upper.add(q);
+  }
+  return [...lower, ...upper.skip(1)];
+}
+
+_Line _rotate(_Line l, double a) {
+  final c = math.cos(a), s = math.sin(a);
+  return [for (final p in l) math.Point(p.x * c - p.y * s, p.x * s + p.y * c)];
+}
+
+double _len(_Line l) {
+  var s = 0.0;
+  for (var i = 1; i < l.length; i++) {
+    s += l[i].distanceTo(l[i - 1]);
+  }
+  return s;
+}
+
+/// [l] with [a] mm cut off the start and [b] mm off the end (null when
+/// nothing is left).
+_Line? _cut(_Line l, double a, double b) {
+  final len = _len(l);
+  if (len - a - b <= 1e-6) return null;
+  final out = <_Pt>[];
+  var done = 0.0;
+  for (var i = 1; i < l.length; i++) {
+    final s0 = l[i - 1], s1 = l[i];
+    final seg = s0.distanceTo(s1);
+    _Pt at(double d) {
+      final t = seg == 0 ? 0.0 : (d - done) / seg;
+      return math.Point(s0.x + (s1.x - s0.x) * t, s0.y + (s1.y - s0.y) * t);
+    }
+
+    final lo = math.max(a, done), hi = math.min(len - b, done + seg);
+    if (hi >= lo) {
+      if (out.isEmpty) out.add(at(lo));
+      out.add(at(hi));
+    }
+    done += seg;
+  }
+  return out.length >= 2 ? out : null;
+}
+
+/// Moves one end of a centre line so it stops [keep] mm before the
+/// outline: a free end is pushed out towards the tip of the shape, an end
+/// at a junction is pulled back to leave room to solder.
+_Line _reach(_Line l, List<_Line> piece, double keep, {required bool atEnd, required bool free}) {
+  if (l.length < 2) return l;
+  final line = atEnd ? l : l.reversed.toList();
+  final end = line.last, before = line[line.length - 2];
+  final d = end.distanceTo(before);
+  if (d <= 0) return l;
+  final dir = math.Point((end.x - before.x) / d, (end.y - before.y) / d);
+  var room = keep;
+  if (free) {
+    final hit = _rayHit(end, dir, piece);
+    room = hit.isFinite ? keep - hit : keep;
+  }
+  _Line out;
+  if (room < 0) {
+    out = [...line.sublist(0, line.length - 1), math.Point(end.x - dir.x * room, end.y - dir.y * room)];
+  } else {
+    out = _cut(line, 0, room) ?? const [];
+  }
+  return atEnd ? out : out.reversed.toList();
+}
+
+/// Distance from [p] along [dir] to the first outline crossing.
+double _rayHit(_Pt p, _Pt dir, List<_Line> piece) {
+  var best = double.infinity;
+  for (final l in piece) {
+    for (var i = 0; i + 1 < l.length; i++) {
+      final a = l[i], b = l[i + 1];
+      final ex = b.x - a.x, ey = b.y - a.y;
+      final den = dir.x * ey - dir.y * ex;
+      if (den.abs() < 1e-12) continue;
+      final t = ((a.x - p.x) * ey - (a.y - p.y) * ex) / den;
+      final u = ((a.x - p.x) * dir.y - (a.y - p.y) * dir.x) / den;
+      if (t > 0 && u >= 0 && u <= 1) best = math.min(best, t);
+    }
+  }
+  return best;
 }
 
 List<_Line> _strips(List<_Line> piece, double step, double w, double edge, double endGap, double minLen) {
@@ -176,7 +358,7 @@ List<_Line> _strips(List<_Line> piece, double step, double w, double edge, doubl
     spans = _intersect(spans, _spansAt(piece, x - side));
     spans = _intersect(spans, _spansAt(piece, x + side));
     for (final s in spans) {
-      final a = s.$1 + edge + endGap, b = s.$2 - edge - endGap;
+      final a = s.$1 + edge, b = s.$2 - edge;
       if (b - a >= math.max(minLen, 1e-6)) out.add([math.Point(x, a), math.Point(x, b)]);
     }
   }

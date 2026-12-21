@@ -87,20 +87,44 @@ void main() {
 
   List<P> box(double w, double h) => [const P(0, 0), P(w, 0), P(w, h), P(0, h), const P(0, 0)];
 
-  test('Proponer: strips spaced centre to centre, inside the edge, room to solder', () {
+  test('Proponer: strips spaced centre to centre, ends just inside the edge', () {
     final r = autoStrips([box(90, 200)], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15, direction: StripDirection.vertical);
     expect(r.map((l) => l.first.x), [15, 45, 75]);
-    expect(r.first.first.y, 20); // 5 mm edge + 15 mm to solder
-    expect(r.first.last.y, 180);
-    expect(r[1].first.y, 180); // zig-zag
+    // Against the cut-out only the 5 mm edge: the wire runs behind.
+    expect(r.first.first.y, 5);
+    expect(r.first.last.y, 195);
+    expect(r[1].first.y, 195); // zig-zag
   });
 
-  test('Proponer picks the direction with fewer pieces (fewer joints)', () {
+  test('Proponer: a narrow piece gets one strip down its middle, end to end', () {
     final r = autoStrips([box(300, 40)], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15);
     expect(r, hasLength(1));
-    expect(r.single.first.y, 20);
-    expect(r.single.first.x, 20);
-    expect(r.single.last.x, 280);
+    final xs = [r.single.first.x, r.single.last.x]..sort();
+    expect(r.single.first.y, closeTo(20, 1));
+    expect(xs.first, closeTo(5, 1.5));
+    expect(xs.last, closeTo(295, 1.5));
+  });
+
+  test('Proponer: a ring (the O) gets one strip around, opened to solder', () {
+    List<P> circle(double r) => [for (var i = 0; i <= 72; i++) P(200 + r * math.cos(i * math.pi / 36), 200 + r * math.sin(i * math.pi / 36))];
+    final r = autoStrips([circle(100), circle(60)], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15);
+    expect(r, hasLength(1));
+    final s = StripDrawing.of(r, 1000 / 30);
+    // About the middle circle (r = 80, 503 mm) minus the opening.
+    expect(s.stripM, inInclusiveRange(0.40, 0.50));
+    expect(s.pieces, hasLength(1));
+  });
+
+  test('Proponer: wide pieces get parallel strips along their long side, at any angle', () {
+    // A 60 x 300 bar turned 45 degrees: strips run along it, not across.
+    final c = math.cos(math.pi / 4), sn = math.sin(math.pi / 4);
+    P t(double x, double y) => P(x * c - y * sn, x * sn + y * c);
+    final bar = [t(0, 0), t(300, 0), t(300, 70), t(0, 70), t(0, 0)];
+    final r = autoStrips([bar], spacingMm: 30, widthMm: 10, edgeMm: 5, endGapMm: 15, direction: StripDirection.along);
+    expect(r, hasLength(2));
+    for (final l in r) {
+      expect(l.first.distanceTo(l.last), closeTo(290, 1));
+    }
   });
 
   test('at a corner the strip is cut with room to solder on each side', () {

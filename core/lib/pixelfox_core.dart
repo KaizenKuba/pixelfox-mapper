@@ -42,3 +42,4 @@ export 'src/planner/dxf_read.dart';
 export 'src/planner/sales.dart';
 export 'src/planner/fill.dart';
 export 'src/planner/strip_draw.dart';
+export 'src/planner/skeleton.dart';

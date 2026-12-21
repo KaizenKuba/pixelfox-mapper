@@ -344,7 +344,9 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
           isExpanded: true,
           decoration: InputDecoration(labelText: tr('Dirección', 'Direction'), isDense: true),
           items: [
-            DropdownMenuItem(value: StripDirection.best, child: Text(tr('La de menos uniones', 'Fewest joints'))),
+            DropdownMenuItem(value: StripDirection.best, child: Text(tr('Según la forma (recomendado)', 'Follow the shape (recommended)'))),
+            DropdownMenuItem(value: StripDirection.centre, child: Text(tr('Por el centro del trazo', 'Down the middle of the stroke'))),
+            DropdownMenuItem(value: StripDirection.along, child: Text(tr('Paralelas, a lo largo', 'Parallel, lengthwise'))),
             DropdownMenuItem(value: StripDirection.vertical, child: Text(tr('Vertical (columnas)', 'Vertical (columns)'))),
             DropdownMenuItem(value: StripDirection.horizontal, child: Text(tr('Horizontal (filas)', 'Horizontal (rows)'))),
           ],
