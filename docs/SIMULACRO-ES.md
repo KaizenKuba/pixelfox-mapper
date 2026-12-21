@@ -27,16 +27,17 @@ Necesitas: el PC con Windows, el teléfono Android, el letrero Pixel Fox con su 
 2. **Mi empresa** (arriba): tu nombre, dirección, teléfono y logo. Sale en todos los PDF.
 3. **Importar logo SVG o DXF**: elige tu archivo del Pixel Fox (`.svg` de Illustrator; textos convertidos a curvas).
 4. **Colores de línea**: toca el **verde** (las formas con LED). Las líneas rojas (corte), azules (tira de separación) y las demás desaparecen.
+   Debajo, en **Letrero sándwich**, elige **rojo** como línea de corte y **azul** como guía de la tira 30 mm: el programa calcula, como referencia, los m² de PVC (base + frente), los metros de tira y el film.
 5. Toca **Unir formas cercanas**: quedan **2 grupos**, el **Zorro** (todas sus piezas) y el **Texto**. Ponles nombre.
 6. Escribe el **ancho real** del rótulo y elige la **cinta que usaste** (WS2812B 5 V, 30 LED/m). Deja **Relleno** y **Agregar 2 grupos**.
-7. En el grupo **Zorro** toca **Dibujar la cinta** → **Proponer cintas** con dirección **Según la forma**: en cada pieza delgada va **una cinta por el centro**, en las piezas anchas **cintas paralelas a lo largo**. Corrige a mano lo que tú harías distinto (clic donde va la cinta) y **Guardar**. Lo mismo en **Texto**: la cinta va por el centro de cada letra y da la vuelta en la O.
+7. En el grupo **Zorro** toca **Dibujar la cinta** y **dibuja tú la cinta como la pegaste** (clic donde va cada tira; clic derecho termina la línea). El programa cuenta LED, cortes, soldaduras y cable mientras dibujas. Si quieres un punto de partida, **Sugerir cintas (opcional)** y luego corriges. **Guardar**. Lo mismo en **Texto**.
 8. Abre **Mapa y vista de noche**: verás la cinta dibujada y su recorrido.
 
-**Debería pasar:** el programa cuenta los LED con la cinta que dibujaste. Tu letrero real tiene **116 en el zorro y 74 en el texto**. Si sale menos, junta las cintas (**Entre cintas** 2 cm), baja el **Mínimo de LED por trozo** a 1 o dibuja tú las que faltan, y mira cómo cambia la cuenta.
+**Debería pasar:** el programa cuenta los LED con la cinta que dibujaste. Tu letrero real tiene **116 en el zorro y 74 en el texto**. Si sale distinto, revisa el **ancho real** y dibuja las tiras que faltan, y mira cómo cambia la cuenta. Que la cinta pase unos milímetros del borde no da aviso.
 
 (El modo **Contorno** queda solo para neón o cinta que va por el borde.)
 
-> **Anota:** ¿cuántos LED calculó en cada grupo? ¿Qué tan lejos quedó de 116 y 74? ¿La cinta propuesta va como tú la pusiste? ¿Algo que no supiste dónde estaba?
+> **Anota:** ¿cuántos LED calculó en cada grupo? ¿Qué tan lejos quedó de 116 y 74? ¿Fue fácil dibujar la cinta como tú la pones? ¿Los m² de PVC y los metros de tira se parecen a lo que usaste? ¿Algo que no supiste dónde estaba?
 
 ---
 

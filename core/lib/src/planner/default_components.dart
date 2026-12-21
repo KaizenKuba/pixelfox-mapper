@@ -399,6 +399,8 @@ const List<Component> defaultComponents = [
       price: 45000, unit: 'm²', notes: 'Precio por m². $_est'),
   Component(id: 'mat-acrylic-color-3mm', cat: CompCat.material, name: 'Acrílico de color 3 mm (cantos y caras)',
       price: 40000, unit: 'm²', notes: 'Precio por m². $_est'),
+  Component(id: 'mat-pvc-strip-30mm', cat: CompCat.material, name: 'Tira de PVC 30 mm (separador)',
+      price: 1500, unit: 'm', notes: 'Por metro, va pegada en la línea guía entre base y frente. $_est'),
   Component(id: 'mat-alu-profile', cat: CompCat.material, name: 'Perfil de aluminio con difusor (cinta)',
       price: 3500, unit: 'm', notes: 'Por metro. $_est'),
   // ---------------- Services ----------------

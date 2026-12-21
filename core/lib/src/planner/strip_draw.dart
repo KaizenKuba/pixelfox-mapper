@@ -59,7 +59,10 @@ class StripDrawing {
   /// solder pad and wire. With [shape] and [widthMm] the drawing is also
   /// checked: LEDs outside the cut-outs, pieces closer than a strip width.
   factory StripDrawing.of(List<List<math.Point<double>>> runs, double pitchMm,
-      {double endGapMm = 0, double widthMm = 0, List<List<math.Point<double>>> shape = const []}) {
+      {double endGapMm = 0,
+      double widthMm = 0,
+      double outsideTolMm = defaultOutsideTolMm,
+      List<List<math.Point<double>>> shape = const []}) {
     final pieces = <List<math.Point<double>>>[];
     var trimmedAway = 0;
     for (final r in runs) {
@@ -92,7 +95,9 @@ class StripDrawing {
     }
     final wires = [for (var i = 1; i < kept.length; i++) (kept[i - 1].last, kept[i].first)];
     final closed = [for (final l in shape) if (l.length >= 4 && l.first.distanceTo(l.last) <= 0.5) l];
-    final outside = closed.isEmpty ? 0 : leds.where((p) => !_insideAny(p, closed)).length;
+    final outside = closed.isEmpty
+        ? 0
+        : leds.where((p) => !_insideAny(p, closed) && _edgeDistance(p, closed) > outsideTolMm).length;
     // Two pieces nearer than a strip width overlap on the board: compare
     // the strips themselves (segment to segment), not only the LEDs.
     var close = 0;
@@ -217,6 +222,28 @@ List<math.Point<double>>? _trim(List<math.Point<double>> p, double a, double b) 
     done += seg;
   }
   return out.length >= 2 ? out : null;
+}
+
+/// How far a LED may sit past the cut-out edge before it is reported:
+/// the strip is glued by hand and may go a little over (Mamfred).
+const defaultOutsideTolMm = 5.0;
+
+/// Shortest distance from [p] to any edge of [polys].
+double _edgeDistance(math.Point<double> p, List<List<math.Point<double>>> polys) {
+  var best = double.infinity;
+  for (final poly in polys) {
+    for (var i = 1; i < poly.length; i++) {
+      best = math.min(best, _segDist(p, poly[i - 1], poly[i]));
+    }
+  }
+  return best;
+}
+
+double _segDist(math.Point<double> p, math.Point<double> a, math.Point<double> b) {
+  final dx = b.x - a.x, dy = b.y - a.y;
+  final len2 = dx * dx + dy * dy;
+  final t = len2 == 0 ? 0.0 : (((p.x - a.x) * dx + (p.y - a.y) * dy) / len2).clamp(0.0, 1.0);
+  return p.distanceTo(math.Point(a.x + t * dx, a.y + t * dy));
 }
 
 bool _insideAny(math.Point<double> p, List<List<math.Point<double>>> polys) {

@@ -302,13 +302,13 @@ En la app de Windows: **Planificador: materiales, cotización y armado**. Sirve 
 
 ### 12a. Dibujar la cinta (desde 0.29)
 
-En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la cinta tal como la armarías:
+En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la cinta tal como la armarías. **Tú decides** cuántas cintas van y por dónde (desde 0.31): el programa solo cuenta LED, cortes, soldaduras y cable, y te avisa si algo no cuadra.
 
-- **Proponer cintas**: el programa pone la cinta dentro de cada forma. Con *Según la forma* (desde 0.30) una pieza delgada o una letra lleva **una cinta por el centro del trazo** (da la vuelta en la O, dejando el espacio para soldar), y una pieza ancha lleva **cintas paralelas a lo largo** de su lado largo. También: *Por el centro del trazo*, *Paralelas, a lo largo*, *Vertical* u *Horizontal*. La punta de la cinta llega hasta el margen del recorte; el espacio para soldar queda donde la cinta se corta dentro de una forma.
+- **Sugerir cintas (opcional)** (antes *Proponer cintas*): si quieres un punto de partida, el programa pone la cinta dentro de cada forma. Con *Según la forma* (desde 0.30) una pieza delgada o una letra lleva **una cinta por el centro del trazo** (da la vuelta en la O, dejando el espacio para soldar), y una pieza ancha lleva **cintas paralelas a lo largo** de su lado largo. También: *Por el centro del trazo*, *Paralelas, a lo largo*, *Vertical* u *Horizontal*. La punta de la cinta llega hasta el margen del recorte; el espacio para soldar queda donde la cinta se corta dentro de una forma.
 - **A mano**: haz clic donde va la cinta; clic derecho o Enter termina la línea; Retroceso deshace; la rueda del ratón hace zoom. En una esquina cerrada la cinta se corta y se une con un cable.
-- Ajustes: **entre cintas** (centro a centro, p. ej. 3 cm), **margen al borde del recorte** (la cinta entera queda dentro), **espacio para soldar en cada corte** (15 mm por lado = 3 cm entre dos trozos) y **mínimo de LED por trozo**.
+- Ajustes: **entre cintas** (centro a centro, p. ej. 3 cm), **margen al borde del recorte** (desde 0.31 es 0 por defecto: la cinta puede pasar un poco el borde sin problema), **espacio para soldar en cada corte** (15 mm por lado = 3 cm entre dos trozos) y **mínimo de LED por trozo**.
 - El ancho de la cinta y la distancia entre LED salen de la **Biblioteca** (*Ancho de la cinta*, *Píxeles por metro*). Se dibuja a su ancho real y con cada LED.
-- A la derecha, en vivo: LED, metros de cinta, trozos, **uniones con cable**, **puntos de soldadura** y metros de cable. Avisos en rojo: LED fuera del recorte, cintas que se tocan, formas sin cinta, trozos más cortos que un LED.
+- A la derecha, en vivo: LED, metros de cinta, trozos, **uniones con cable**, **puntos de soldadura** y metros de cable. Avisos en rojo: LED a más de 5 mm fuera del recorte (unos milímetros afuera no importan), cintas que se tocan, formas sin cinta, trozos más cortos que un LED.
 - **Menos cable** ordena y da vuelta los trozos para que el cable entre ellos sea el más corto. El círculo verde es donde entra el cable de datos.
 
 Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización, el mapa sin escanear y la ruta de la guía de armado salen de ella.
@@ -316,6 +316,8 @@ Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización, el ma
 ### 12a2. Importar solo las formas con LED (desde 0.30)
 
 Al **Importar logo SVG o DXF**, si el archivo tiene líneas de varios colores (por ejemplo verde = formas con LED, rojo = corte, azul = tira de separación), aparecen los **Colores de línea**. Toca el color de las formas con LED: el primer toque deja solo ese color; los siguientes agregan o quitan colores. **Unir formas cercanas** junta en un grupo las piezas a menos de 2 cm (el zorro de muchas piezas queda en un grupo, el texto en otro).
+
+**Letrero sándwich (desde 0.31)**: debajo de los colores elige el **color de la línea de corte** (rojo) y el **color de la guía de la tira 30 mm** (azul). El programa toma el contorno de corte más grande como tamaño del tablero y suma, **como referencia** para la cotización: **PVC 5 mm** × 2 (base + frente), **Tira de PVC 30 mm (separador)** con el largo de la línea guía y **Film backlit** del tamaño del frente. Aparecen en *Otros ítems* del plan; revisa las cantidades y cambia el precio de la tira en la **Biblioteca**.
 
 ### 12b. Mapa sin escanear, vista de noche y archivos de corte (pestaña 6)
 

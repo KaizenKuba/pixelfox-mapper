@@ -208,19 +208,21 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
     }
     if (!mounted) return;
     final light = _plan.groups.isNotEmpty ? _plan.groups.last.componentId : 'led-ws2812b-5v-60';
-    final groups = await showDialog<SvgImportResult>(
+    final res = await showDialog<SvgImportResult>(
       context: context,
       builder: (_) => SvgImportDialog(design: d, library: _lib, defaultLight: light),
     );
-    if (groups == null || groups.isEmpty) return;
+    if (res == null || res.groups.isEmpty) return;
+    final groups = res.groups;
     var p = _plan;
     if (p.groups.length == SignPlan.example().groups.length && p.title == SignPlan.example().title) {
       // Replace the example sign with the real logo.
-      p = p.copyWith(groups: const [], title: f.name.replaceAll(RegExp(r'\.(svg|dxf)$', caseSensitive: false), ''));
+      p = p.copyWith(groups: const [], extras: const [], title: f.name.replaceAll(RegExp(r'\.(svg|dxf)$', caseSensitive: false), ''));
     }
-    _set(p.copyWith(groups: [...p.groups, ...groups]), rebuild: true);
+    _set(p.copyWith(groups: [...p.groups, ...groups], extras: [...p.extras, ...res.extras]), rebuild: true);
     final kind = isDxf ? 'DXF' : 'SVG';
-    _snack(tr('${groups.length} grupos agregados desde el $kind.', '${groups.length} groups added from the $kind.'));
+    final more = res.extras.isEmpty ? '' : tr(' + ${res.extras.length} materiales de referencia', ' + ${res.extras.length} reference materials');
+    _snack(tr('${groups.length} grupos agregados desde el $kind$more.', '${groups.length} groups added from the $kind$more.'));
   }
 
   Future<PdfFonts> _fonts() async =>

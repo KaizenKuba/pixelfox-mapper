@@ -68,7 +68,7 @@ class PlanGroup {
     this.shape = const [],
     this.strip = const [],
     this.stripGapMm = 15,
-    this.stripEdgeMm = 5,
+    this.stripEdgeMm = 0,
   });
 
   bool get hasShape => shape.any((l) => l.length >= 2);
@@ -149,7 +149,7 @@ class PlanGroup {
         shape: _shape(j['shape']),
         strip: _shape(j['strip']),
         stripGapMm: _d(j['stripGapMm'], 15),
-        stripEdgeMm: _d(j['stripEdgeMm'], 5),
+        stripEdgeMm: _d(j['stripEdgeMm'], 0),
       );
 }
 
