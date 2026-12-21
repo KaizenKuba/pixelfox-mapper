@@ -33,6 +33,9 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
   // Backlit signs: strip in columns inside each cut-out (Mamfred's way).
   GroupMode _mode = GroupMode.fill;
   double _spacing = 3;
+
+  /// Below 1 cm strip can't be laid in columns; ignore such typing.
+  static const double _minSpacingCm = 1;
   List<String> _names = [];
 
   @override
@@ -49,6 +52,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
   void _reset(SvgDesign d) {
     setState(() {
       _d = d;
+      _fillCache.clear();
       _off.clear();
       _picked.clear();
       _names = [for (final p in d.parts) p.name];
@@ -66,8 +70,14 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     _reset(d);
   }
 
-  /// Metres of strip for one part: its outline, or the columns inside it.
-  double _stripM(SvgPart p) => _mode == GroupMode.fill ? fillLengthM(p.lines, _spacing) : p.lengthMm / 1000;
+  /// Column metres per part, by part, width and spacing: a big drawing
+  /// is measured once, not on every rebuild.
+  final _fillCache = <String, double>{};
+
+  /// Metres of strip for part [i]: its outline, or the columns inside it.
+  double _stripM(int i, SvgPart p) => _mode == GroupMode.fill
+      ? _fillCache.putIfAbsent('$i|${_width.text}|$_spacing', () => fillLengthM(p.lines, _spacing))
+      : p.lengthMm / 1000;
 
   @override
   Widget build(BuildContext context) {
@@ -75,8 +85,9 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     final s = _scaled;
     final lights = [for (final c in widget.library.items) if (c.cat.isLight) c];
     final light = widget.library.byId(_light);
-    final total = [for (var i = 0; i < s.parts.length; i++) if (!_off.contains(i)) s.parts[i]];
-    final metres = total.fold(0.0, (a, p) => a + _stripM(p));
+    final on = [for (var i = 0; i < s.parts.length; i++) if (!_off.contains(i)) i];
+    final total = [for (final i in on) s.parts[i]];
+    final metres = on.fold(0.0, (a, i) => a + _stripM(i, s.parts[i]));
     return AlertDialog(
       title: Text(tr('Importar logo (SVG / DXF)', 'Import logo (SVG / DXF)')),
       content: SizedBox(
@@ -148,7 +159,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                         isDense: true),
                     onChanged: (v) {
                       final x = parseNumber(v);
-                      if (x != null && x > 0) setState(() => _spacing = x);
+                      if (x != null && x.isFinite && x >= _minSpacingCm) setState(() => _spacing = x);
                     },
                   ),
                 ),
@@ -174,7 +185,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                   itemBuilder: (_, i) {
                     final p = s.parts[i];
                     final size = _mode == GroupMode.fill
-                        ? '${num2(p.areaMm2 / 1e4, decimals: 0, spanish: _es)} cm² · ${num2(_stripM(p), spanish: _es)} m'
+                        ? '${num2(p.areaMm2 / 1e4, decimals: 0, spanish: _es)} cm² · ${num2(_stripM(i, p), spanish: _es)} m'
                         : '${num2(p.lengthMm / 1000, spanish: _es)} m';
                     return Row(children: [
                       Checkbox(

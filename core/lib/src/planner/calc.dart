@@ -288,9 +288,7 @@ GroupResult measureGroup(PlanGroup g, ComponentLibrary lib) {
         u * c.spec('wattsPerUnit'), c.volts, c.addressable);
   }
   final perCopy = switch (g.mode) {
-    // With a drawing: the real columns inside each piece (see fill.dart).
-    GroupMode.fill when g.hasShape && g.spacingCm > 0 => fillLengthM(g.shape, g.spacingCm),
-    GroupMode.fill => g.spacingCm > 0 ? g.areaM2 / (g.spacingCm / 100) : 0.0,
+    GroupMode.fill => _fillMetres(g),
     _ => g.lengthM,
   };
   final m = math.max(0.0, perCopy) * copies;
@@ -763,3 +761,12 @@ String _es(double v, [int d = 1]) => v.toStringAsFixed(d).replaceAll('.', ',');
 double _round2(double v) => (v * 100).ceil() / 100;
 
 String _v(double v) => '${v == v.roundToDouble() ? v.round() : v} V';
+
+/// Strip for a fill group: with a drawing, the real columns inside each
+/// closed piece (see fill.dart); without one (or with no closed piece),
+/// area / spacing.
+double _fillMetres(PlanGroup g) {
+  if (g.spacingCm <= 0) return 0;
+  final columns = g.hasShape ? fillLengthM(g.shape, g.spacingCm) : 0.0;
+  return columns > 0 ? columns : g.areaM2 / (g.spacingCm / 100);
+}

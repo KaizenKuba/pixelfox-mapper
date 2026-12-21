@@ -16,7 +16,8 @@ typedef _Line = List<math.Point<double>>;
 /// right; inside a piece the columns zig-zag (down, up, down...) so it is
 /// one strip.
 List<_Line> fillColumns(List<_Line> shape, double stepMm) {
-  final polys = [for (final l in shape) if (l.length >= 3) l];
+  // Only closed outlines can be filled; open strokes are left out.
+  final polys = [for (final l in shape) if (l.length >= 4 && l.first.distanceTo(l.last) <= _closeMm) l];
   if (polys.isEmpty || stepMm <= 0) return const [];
   final out = <_Line>[];
   for (final piece in _pieces(polys)) {
@@ -35,6 +36,9 @@ double fillLengthM(List<_Line> shape, double spacingCm) {
   }
   return mm / 1000;
 }
+
+/// Ends this close (mm) count as one point: the line is closed.
+const double _closeMm = 0.5;
 
 /// At most this many columns in one piece (a tiny spacing on a big sign).
 const int _maxColumns = 2000;

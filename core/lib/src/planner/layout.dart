@@ -169,8 +169,10 @@ class SignLayout {
         GroupMode.outline => const <List<math.Point<double>>>[],
         // Strip: columns inside each piece, as it is installed.
         GroupMode.fill when !modules => fillColumns(pg.shape, _rowStepMm(pg, perCopy)),
-        // Modules: a grid inside the shape.
-        _ => fillRows(pg.shape, _rowStepMm(pg, perCopy)),
+        GroupMode.fill => fillRows(pg.shape, _rowStepMm(pg, perCopy)),
+        // Modules counted by units: a grid inside the shape.
+        GroupMode.units when modules => fillRows(pg.shape, _rowStepMm(pg, perCopy)),
+        GroupMode.units => const <List<math.Point<double>>>[],
       };
       // No closed shape to fill: follow the lines instead.
       final path = filled.isNotEmpty ? filled : [for (final l in pg.shape) if (l.isNotEmpty) l];

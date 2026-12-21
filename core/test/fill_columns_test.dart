@@ -8,6 +8,7 @@ List<math.Point<double>> rect(double x, double y, double w, double h) => [
       math.Point(x + w, y),
       math.Point(x + w, y + h),
       math.Point(x, y + h),
+      math.Point(x, y),
     ];
 
 void main() {
@@ -30,8 +31,8 @@ void main() {
   test('every piece of a group is filled on its own, left to right', () {
     // Two small triangles far apart: a 30 mm grid over the whole group
     // would miss them.
-    final a = [const math.Point(100.0, 0.0), const math.Point(120.0, 0.0), const math.Point(110.0, 40.0)];
-    final b = [const math.Point(0.0, 0.0), const math.Point(20.0, 0.0), const math.Point(10.0, 40.0)];
+    final a = [const math.Point(100.0, 0.0), const math.Point(120.0, 0.0), const math.Point(110.0, 40.0), const math.Point(100.0, 0.0)];
+    final b = [const math.Point(0.0, 0.0), const math.Point(20.0, 0.0), const math.Point(10.0, 40.0), const math.Point(0.0, 0.0)];
     final cols = fillColumns([a, b], 30);
     expect(cols, hasLength(2));
     expect(cols[0].first.x, closeTo(10, 1e-9));
@@ -64,5 +65,13 @@ void main() {
     final l = SignLayout.fromResult(planSign(plan, defaultLibrary()));
     final xs = l.spots.whereType<math.Point<double>>().map((p) => p.x.round()).toSet();
     expect(xs, {15, 45, 75});
+  });
+
+  test('open strokes are not filled, and the quote falls back to area / spacing', () {
+    final open = [math.Point(0.0, 0.0), math.Point(90.0, 0.0), math.Point(90.0, 200.0), math.Point(0.0, 200.0)];
+    expect(fillColumns([open], 30), isEmpty);
+    final g = PlanGroup(
+        name: 'A', componentId: 'led-ws2812b-5v-30', mode: GroupMode.fill, areaM2: 0.03, spacingCm: 3, shape: [open]);
+    expect(measureGroup(g, defaultLibrary()).metres, closeTo(1, 1e-9));
   });
 }
