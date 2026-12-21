@@ -9,7 +9,9 @@ import '../studio/studio_common.dart';
 bool get _es => S.lang.value == 'es';
 
 /// Result of the import: groups to add (in sign order).
-typedef SvgImportResult = List<PlanGroup>;
+/// What the import adds to the plan: one group per shape and, for a
+/// sandwich sign, the reference materials read from the drawing.
+typedef SvgImportResult = ({List<PlanGroup> groups, List<PlanExtra> extras});
 
 /// Shows the parts of an SVG logo, lets the user set the real width,
 /// join / drop parts, pick the light and how it is lit, then returns plan
@@ -30,6 +32,12 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
   /// Line colours used (Mamfred draws LED shapes in one colour, cuts in
   /// another): only shapes in these colours are imported.
   late final Set<String> _colors = {for (final c in widget.design.colors) c.$1};
+
+  /// Sandwich sign (PVC base + spacer strip + PVC front + film): the cut
+  /// colour gives the board outline, the guide colour the strip metres.
+  /// Null = not used. Only a reference for the quote (Mamfred).
+  String? _cutColor;
+  String? _spacerColor;
 
   /// Shapes closer than this (real size) become one group: a fox made of
   /// many pieces is one group, each word another.
@@ -84,6 +92,70 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
     final f = w != null && w > 0 && _d.widthMm > 0 ? w * 10 / _d.widthMm : 1.0;
     _width.text = num2(d.widthMm * f / 10, decimals: 1, spanish: _es);
     _reset(d);
+  }
+
+  /// Whole drawing (all colours) at the typed real size.
+  SvgDesign get _fullScaled {
+    final w = parseNumber(_width.text);
+    final f = w != null && w > 0 && _d.widthMm > 0 ? w * 10 / _d.widthMm : 1.0;
+    return SvgDesign([for (final p in widget.design.parts) p.scaled(f)], const [], '');
+  }
+
+  SandwichMaterials get _sandwich => _cutColor == null && _spacerColor == null
+      ? const SandwichMaterials(0, 0)
+      : SandwichMaterials.of(_fullScaled, cutColor: _cutColor, spacerColor: _spacerColor);
+
+  Widget _colorMenu(String label, String? value, ValueChanged<String?> onChanged, Key key) => DropdownButtonFormField<String?>(
+        key: key,
+        initialValue: value,
+        isDense: true,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, isDense: true),
+        items: [
+          DropdownMenuItem<String?>(value: null, child: Text(tr('No usar', 'Not used'))),
+          for (final (c, n) in widget.design.colors)
+            DropdownMenuItem<String?>(
+              value: c,
+              child: Row(children: [
+                Container(
+                  width: 14,
+                  height: 14,
+                  decoration: BoxDecoration(color: _hex(c), shape: BoxShape.circle, border: Border.all(color: Colors.black26)),
+                ),
+                const SizedBox(width: 6),
+                Text(tr('$n líneas', '$n lines')),
+              ]),
+            ),
+        ],
+        onChanged: onChanged,
+      );
+
+  Widget _sandwichPanel(BuildContext context) {
+    final m = _sandwich;
+    final small = Theme.of(context).textTheme.bodySmall;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 10),
+      Text(tr('Letrero sándwich (PVC + separador + PVC): materiales de referencia', 'Sandwich sign (PVC + spacer + PVC): reference materials'),
+          style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 4),
+      _colorMenu(tr('Color de la línea de corte', 'Cut line colour'), _cutColor, (v) => setState(() => _cutColor = v),
+          const ValueKey('cut-color')),
+      const SizedBox(height: 6),
+      _colorMenu(tr('Color de la guía de la tira 30 mm', 'Colour of the 30 mm strip guide'), _spacerColor,
+          (v) => setState(() => _spacerColor = v), const ValueKey('spacer-color')),
+      if (_cutColor != null && m.boardM2 <= 0)
+        Text(tr('No hay un contorno cerrado en ese color.', 'No closed outline in that colour.'),
+            style: small?.copyWith(color: Theme.of(context).colorScheme.error)),
+      if (!m.isEmpty) ...[
+        const SizedBox(height: 4),
+        Text(
+          tr('PVC 5 mm: ${num2(m.boardM2 * 2, spanish: _es)} m² (base + frente) · tira: ${num2(m.spacerM, spanish: _es)} m · film: ${num2(m.boardM2, spanish: _es)} m². Solo referencia: revísalo en la cotización.',
+              'PVC 5 mm: ${num2(m.boardM2 * 2, spanish: _es)} m² (base + front) · strip: ${num2(m.spacerM, spanish: _es)} m · film: ${num2(m.boardM2, spanish: _es)} m². Reference only: check it in the quote.'),
+          key: const ValueKey('sandwich-total'),
+          style: small,
+        ),
+      ],
+    ]);
   }
 
   /// Joins shapes closer than [_nearGapMm] at the typed real width.
@@ -223,6 +295,7 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                             onSelected: (_) => _toggleColor(c),
                           ),
                       ]),
+                      _sandwichPanel(context),
                     ],
                     const SizedBox(height: 10),
                     Wrap(spacing: 6, runSpacing: 6, children: [
@@ -311,7 +384,8 @@ class _SvgImportDialogState extends State<SvgImportDialog> {
                       shape: p.simplified(0.3).lines,
                     ));
                   }
-                  Navigator.pop(context, out);
+                  final SvgImportResult r = (groups: out, extras: _sandwich.extras());
+                  Navigator.pop(context, r);
                 },
           child: Text(tr('Agregar ${total.length} grupos', 'Add ${total.length} groups')),
         ),

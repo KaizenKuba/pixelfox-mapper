@@ -60,7 +60,7 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
   late double _spacingCm = widget.group.spacingCm > 0 ? widget.group.spacingCm : 3;
   late double _edgeMm = widget.group.stripEdgeMm;
   late double _gapMm = widget.group.stripGapMm;
-  StripDirection _dir = StripDirection.best;
+  StripDirection _dir = StripDirection.vertical;
 
   /// "Proponer" skips pieces with fewer LEDs: each piece costs two solders.
   double _minLeds = 2;
@@ -184,8 +184,8 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Text(
-                    tr('Haz clic donde va la cinta. Clic derecho o Enter termina la línea. Retroceso deshace. Rueda del ratón: zoom.',
-                        'Click where the strip goes. Right click or Enter ends the line. Backspace undoes. Mouse wheel: zoom.'),
+                    tr('Tú decides cómo va la cinta: haz clic donde la pegas y el programa cuenta LED, cortes y cable. Clic derecho o Enter termina la línea. Retroceso deshace. Rueda: zoom.',
+                        'You decide how the strip goes: click where you glue it and the program counts LEDs, cuts and wire. Right click or Enter ends the line. Backspace undoes. Wheel: zoom.'),
                     style: t.bodySmall,
                   ),
                   const SizedBox(height: 6),
@@ -300,7 +300,8 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
       _stat(t, tr('Cable entre trozos', 'Wire between pieces'), '${num2(d.wireMm / 1000, spanish: _es)} m'),
       const SizedBox(height: 6),
       if (d.outside > 0)
-        _warn(t, warn, tr('${d.outside} LED quedan fuera del recorte (no se verán).', '${d.outside} LEDs are outside the cut-out (hidden).')),
+        _warn(t, warn, tr('${d.outside} LED pasan más de ${num2(defaultOutsideTolMm, decimals: 0, spanish: _es)} mm fuera del recorte (no se verán).',
+            '${d.outside} LEDs are more than ${num2(defaultOutsideTolMm, decimals: 0, spanish: _es)} mm outside the cut-out (hidden).')),
       if (d.tooClose > 0)
         _warn(t, warn, tr('${d.tooClose} trozos se tocan con otro: sepáralos.', '${d.tooClose} pieces touch another: move them apart.')),
       if (hasShape && _empty > 0)
@@ -357,7 +358,7 @@ class _StripDrawDialogState extends State<StripDrawDialog> {
             (x) => x >= 1 && x <= 100),
         FilledButton.tonalIcon(
           icon: const Icon(Icons.auto_fix_high, size: 18),
-          label: Text(tr('Proponer cintas', 'Propose strips')),
+          label: Text(tr('Sugerir cintas (opcional)', 'Suggest strips (optional)')),
           onPressed: _pitch > 0 ? _propose : null,
         ),
         const SizedBox(height: 6),

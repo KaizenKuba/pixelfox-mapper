@@ -147,6 +147,18 @@ void main() {
     expect(s.hasWarnings, isTrue);
   });
 
+  test('a strip a little over the cut-out edge is not a warning (glued by hand)', () {
+    final s = StripDrawing.of([
+      [const P(93, 10), const P(93, 190)],
+      [const P(100, 10), const P(100, 190)],
+    ], 10, shape: [box(90, 200)]);
+    expect(s.outside, 18, reason: '3 mm over is fine, 10 mm over is reported');
+    final strict = StripDrawing.of([
+      [const P(93, 10), const P(93, 190)],
+    ], 10, outsideTolMm: 0, shape: [box(90, 200)]);
+    expect(strict.outside, 18);
+  });
+
   test('counts shapes left without strip (too small)', () {
     final small = [const P(500, 0), const P(520, 0), const P(520, 30), const P(500, 30), const P(500, 0)];
     final shape = [box(90, 200), small];

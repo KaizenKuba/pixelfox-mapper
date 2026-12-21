@@ -34,14 +34,14 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Proponer cintas'));
-    await tester.tap(find.text('Proponer cintas'));
+    await tester.ensureVisible(find.text('Sugerir cintas (opcional)'));
+    await tester.tap(find.text('Sugerir cintas (opcional)'));
     await tester.pump();
-    // 3 strips of 490 mm (500 - 2 x 5 edge) at 33.3 mm: 14 LEDs each.
-    expect(find.text('42'), findsOneWidget);
+    // 3 columns of 500 mm (no margin by default) at 33.3 mm: 15 LEDs each.
+    expect(find.text('45'), findsOneWidget);
     await tester.tap(find.text('Guardar'));
     await tester.pumpAndSettle();
     expect(saved?.strip, hasLength(3));
-    expect(measureGroup(saved!, lib).pixels, 42);
+    expect(measureGroup(saved!, lib).pixels, 45);
   });
 }
