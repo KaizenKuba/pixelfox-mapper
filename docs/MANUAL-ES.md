@@ -425,3 +425,11 @@ La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y
 | El texto y el logo están cambiados | Revisa `textFrom` |
 | El color que elijo no cambia el efecto PF | Elige una paleta "\* Color 1" / "\* Colors 1&2" (punto 6) |
 | La música no hace nada | Punto 8: AGC Normal, Gain 60, agujero del micrófono libre |
+
+
+## Novedades 0.33
+
+- **🎤 Reacciona al sonido** (Estudio): en cualquier clip (efecto, imagen, color, pintura, diseño) activa este interruptor y el clip se apaga en silencio y se enciende con la música del micrófono del letrero (los mismos números que el GEQ). Sin micrófono el clip se ve normal. En la vista previa usa «Simular música».
+- **Grabar pantalla** (Estudio → Mis imágenes): pon un video o una animación en la pantalla del PC, elige toda la pantalla o una parte y los segundos (2 a 40), y graba. Queda como imagen en Mis imágenes y como clip en la línea de tiempo: se repite, va en el show y se guarda en el letrero con «Enviar al letrero», así funciona sin el PC.
+- **Pintar el letrero en el PC**: rueda del mouse = zoom donde está el puntero, botones + / − / ver todo arriba a la derecha y barras para moverse cuando hay zoom.
+- **Editor de show antiguo**: en el PC ya no aparece; los shows se hacen en el Estudio. En el teléfono sigue disponible.

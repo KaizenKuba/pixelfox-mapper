@@ -10,7 +10,9 @@
 //   header 16 bytes: "PFS1", u16 version, u16 clips, u16 images, u16 0,
 //                    u32 show length in ms
 //   clips:  32 bytes each (ShowClip below), sorted by track
-//           byte 29 = direction (low 4 bits) | motion (high 4 bits),
+//           byte 29 = direction (low 4 bits) | motion (bits 4-6) |
+//                     bit 7 = reacts to sound (v0.33: the clip lights up
+//                     with the music, like WLED's GEQ; old boards ignore it),
 //           byte 30 = motion rate (tenths of a cycle per second),
 //           byte 31 = position (0..255 = 0..1 of the way)
 //   images: 12 bytes each: u16 width (columns), u16 height (rows),
@@ -105,6 +107,7 @@ struct ShowClip {
   uint8_t dir = DIR_AUTO, motion = MOVE_NONE;
   uint8_t rate = 10;               // tenths of a cycle per second
   uint8_t pos = 0;                 // 0..255 = shifted 0..1 of the way
+  bool sound = false;              // lights up with the music
 };
 
 struct ShowImage {
@@ -147,7 +150,8 @@ static inline void showClip(const uint8_t* p, ShowClip& c) {
   c.image = rd16(p + 26);
   c.repeat = p[28] ? p[28] : 1;
   c.dir = p[29] & 15;
-  c.motion = p[29] >> 4;
+  c.motion = (p[29] >> 4) & 7;
+  c.sound = (p[29] & 0x80) != 0;
   c.rate = p[30];
   c.pos = p[31];
 }
@@ -175,6 +179,11 @@ struct ShowPlayer {
   // Outputs (relays) that are on at the time of the last render(), bit k =
   // output k.
   uint8_t outputs = 0;
+
+  // Sound level for clips that react to sound (0..1): the GEQ bands
+  // straight from AudioReactive, jumps up at once and falls in ~0.4 s.
+  float sound = 0;
+  uint32_t soundMs = 0;
 
   // LED number inside its zone (strip order), for pictures as "rows = LEDs".
   int n = 0;
@@ -422,6 +431,7 @@ struct ShowPlayer {
     if (n != L.n) prepareLayout(L);
     if (groupsDirty) prepareGroups(L);
     for (int i = 0; i < L.n; i++) out[i] = {0, 0, 0};
+    stepSound(tMs, audio);
     outputs = 0;
     for (int c = 0; c < clipCount; c++) {
       const ShowClip& k = clips[c];
@@ -440,6 +450,7 @@ struct ShowPlayer {
       pOut = k.fadeOut ? clamp01((k.dur - local) / (k.fadeOut * 100.0f)) : 1;
       perLed = (trIn && pIn < 1) || (trOut && pOut < 1);
       float alpha = (trIn ? 1 : pIn) * (trOut ? 1 : pOut) * (k.bright / 255.0f);
+      if (k.sound) alpha *= sound;
       if (alpha <= 0.002f) continue;
       const bool add = k.flags & CF_ADD;
       if (k.kind == CLIP_EFFECT) {
@@ -579,6 +590,22 @@ struct ShowPlayer {
   }
 
  private:
+  // Sound level of the moment, from the 16 GEQ bands (bass and middle
+  // count most). Without a microphone (no AudioReactive data) the clips
+  // that react to sound just play at full light.
+  void stepSound(uint32_t tMs, const Audio& a) {
+    float dt = (tMs >= soundMs && tMs - soundMs < 500) ? (tMs - soundMs) / 1000.0f : 0.03f;
+    soundMs = tMs;
+    if (!a.valid) {
+      sound = 1;
+      return;
+    }
+    float s = 0;
+    for (int b = 0; b < 16; b++) s += a.bands[b] * (b < 8 ? 1.5f : 0.5f);
+    float x = clamp01(s / (16 * 255.0f) * 1.8f);
+    sound = x > sound ? x : fmaxf(x, sound - dt * 2.5f);
+  }
+
   // Picture colours with the clip's colour shift and "my colours".
   static Rgb look(Rgb p, const ShowClip& k) {
     if (k.hue) p = shiftHue(p, k.hue / 256.0f);

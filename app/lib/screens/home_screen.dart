@@ -335,13 +335,17 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               ),
           ],
           if (_wled != null) ...[
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.view_timeline),
-              label: Text(S.of('show')),
-              onPressed: () => Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
-            ),
+            // The old show editor (v0.6) only on the phone: on the PC the
+            // Studio makes shows (Mamfred, 22.12: two editors confuse).
+            if (_cameraPlatform) ...[
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.view_timeline),
+                label: Text(S.of('show')),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
+              ),
+            ],
             const SizedBox(height: 10),
             FilledButton.tonalIcon(
               icon: const Icon(Icons.brush),

@@ -322,7 +322,7 @@ class _TimelineState extends State<Timeline> {
     if (c.kind == ClipKind.effect) thumb = widget.fxThumbs[c.fx];
     if (c.kind == ClipKind.image) thumb = widget.imageThumbs[c.imageId];
     if (c.kind == ClipKind.design) thumb = widget.designThumbs[c.id];
-    final label = switch (c.kind) {
+    final name = switch (c.kind) {
       ClipKind.effect => effectLabel(c.name),
       ClipKind.image => p.image(c.imageId)?.name ?? '?',
       ClipKind.color => tr('Color', 'Colour'),
@@ -330,6 +330,7 @@ class _TimelineState extends State<Timeline> {
       ClipKind.output => w > 70 ? '${tr('Relé', 'Relay')} ${c.fx + 1}' : 'R${c.fx + 1}',
       ClipKind.design => designLabel(c),
     };
+    final label = c.sound ? '🎤 $name' : name;
     final colors = clipColors(c);
     final out = p.tracks[c.track].outputs;
     final top = out

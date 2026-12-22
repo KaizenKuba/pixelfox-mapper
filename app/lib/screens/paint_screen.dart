@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
@@ -243,6 +244,36 @@ class _PaintScreenState extends State<PaintScreen> {
 
   // ------------------------------------------------------------ UI
 
+  /// Zooms by [factor] keeping the drawing point under [focal] in place
+  /// (1x to 8x, never off the drawing).
+  void _zoomAt(Offset focal, double factor, Size size) {
+    final m = _zoom.value;
+    final s = m.getMaxScaleOnAxis();
+    final t = m.getTranslation();
+    final ns = (s * factor).clamp(1.0, 8.0);
+    final px = (focal.dx - t.x) / s, py = (focal.dy - t.y) / s;
+    final tx = (focal.dx - px * ns).clamp(size.width * (1 - ns), 0.0);
+    final ty = (focal.dy - py * ns).clamp(size.height * (1 - ns), 0.0);
+    setState(() => _zoom.value = Matrix4.identity()
+      ..translateByDouble(tx, ty, 0, 1)
+      ..scaleByDouble(ns, ns, 1, 1));
+  }
+
+  /// Moves the zoomed view (scroll bars).
+  void _panTo({double? x, double? y}) {
+    final m = _zoom.value;
+    final s = m.getMaxScaleOnAxis();
+    final t = m.getTranslation();
+    setState(() => _zoom.value = Matrix4.identity()
+      ..translateByDouble(x ?? t.x, y ?? t.y, 0, 1)
+      ..scaleByDouble(s, s, 1, 1));
+  }
+
+  Widget _zoomButton(IconData icon, String tip, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(bottom: 6),
+        child: IconButton.filledTonal(tooltip: tip, icon: Icon(icon), onPressed: onTap),
+      );
+
   @override
   Widget build(BuildContext context) {
     final map = _map;
@@ -274,12 +305,15 @@ class _PaintScreenState extends State<PaintScreen> {
                     final moving = _tool == _Tool.move;
                     // Positions inside the viewer stay in drawing
                     // coordinates, so painting works at any zoom.
-                    return InteractiveViewer(
+                    final scale = _zoom.value.getMaxScaleOnAxis();
+                    final tr0 = _zoom.value.getTranslation();
+                    final viewer = InteractiveViewer(
                       transformationController: _zoom,
                       minScale: 1,
                       maxScale: 8,
                       panEnabled: moving,
                       scaleEnabled: moving,
+                      onInteractionEnd: (_) => setState(() {}),
                       child: GestureDetector(
                         onPanStart: moving
                             ? null
@@ -301,6 +335,53 @@ class _PaintScreenState extends State<PaintScreen> {
                         ),
                       ),
                     );
+                    // PC: the mouse wheel zooms where the pointer is; when
+                    // zoomed in, bars at the bottom and right move the view.
+                    return Stack(children: [
+                      Listener(
+                        onPointerSignal: (e) {
+                          if (e is PointerScrollEvent) {
+                            _zoomAt(e.localPosition, e.scrollDelta.dy < 0 ? 1.25 : 0.8, size);
+                          }
+                        },
+                        child: viewer,
+                      ),
+                      Positioned(
+                        right: 8,
+                        top: 8,
+                        child: Column(children: [
+                          _zoomButton(Icons.add, tr('Acercar', 'Zoom in'),
+                              () => _zoomAt(size.center(Offset.zero), 1.5, size)),
+                          _zoomButton(Icons.remove, tr('Alejar', 'Zoom out'),
+                              () => _zoomAt(size.center(Offset.zero), 1 / 1.5, size)),
+                          _zoomButton(Icons.fit_screen, tr('Ver todo', 'Fit'),
+                              () => setState(() => _zoom.value = Matrix4.identity())),
+                        ]),
+                      ),
+                      if (scale > 1.01) ...[
+                        Positioned(
+                          left: 8,
+                          right: 56,
+                          bottom: 0,
+                          child: Slider(
+                            value: (-tr0.x / (size.width * (scale - 1))).clamp(0.0, 1.0),
+                            onChanged: (v) => _panTo(x: -v * size.width * (scale - 1)),
+                          ),
+                        ),
+                        Positioned(
+                          right: 0,
+                          top: 130,
+                          bottom: 40,
+                          child: RotatedBox(
+                            quarterTurns: 1,
+                            child: Slider(
+                              value: (-tr0.y / (size.height * (scale - 1))).clamp(0.0, 1.0),
+                              onChanged: (v) => _panTo(y: -v * size.height * (scale - 1)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ]);
                   }),
                 ),
         ),

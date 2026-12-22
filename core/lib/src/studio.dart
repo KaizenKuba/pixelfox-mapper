@@ -222,6 +222,11 @@ class StudioClip {
   /// Designer settings (kind design).
   DesignParams? design;
 
+  /// Lights up with the music (the sign's microphone, like WLED's GEQ):
+  /// dark in silence, bright on loud sounds. Without a microphone it just
+  /// plays at full light.
+  bool sound;
+
   /// How the clip comes in / goes out (over the fade in / out time).
   ClipTransition transIn;
   ClipTransition transOut;
@@ -258,6 +263,7 @@ class StudioClip {
     this.design,
     this.transIn = ClipTransition.fade,
     this.transOut = ClipTransition.fade,
+    this.sound = false,
   });
 
   int get endMs => startMs + durMs;
@@ -296,6 +302,7 @@ class StudioClip {
         if (design != null) 'design': design!.toJson(),
         if (transIn != ClipTransition.fade) 'transIn': transIn.name,
         if (transOut != ClipTransition.fade) 'transOut': transOut.name,
+        if (sound) 'sound': true,
       };
 
   /// Painting as base64 of 4 bytes per LED (A, R, G, B).
@@ -353,6 +360,7 @@ class StudioClip {
       design: j['design'] is Map ? DesignParams.fromJson((j['design'] as Map).cast<String, dynamic>()) : null,
       transIn: ClipTransition.values.firstWhere((k) => k.name == j['transIn'], orElse: () => ClipTransition.fade),
       transOut: ClipTransition.values.firstWhere((k) => k.name == j['transOut'], orElse: () => ClipTransition.fade),
+      sound: b('sound'),
     );
   }
 }
@@ -810,7 +818,7 @@ class StudioProject {
           },
           Endian.little);
       d.setUint8(28, c.repeat.clamp(1, 255));
-      d.setUint8(29, c.direction.index | (c.motion.index << 4));
+      d.setUint8(29, c.direction.index | (c.motion.index << 4) | (c.sound ? 0x80 : 0));
       d.setUint8(30, c.rate.clamp(1, 255));
       d.setUint8(31, c.position.clamp(0, 255));
       clipBytes.add(d.buffer.asUint8List());
