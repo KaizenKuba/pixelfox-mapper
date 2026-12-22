@@ -1,6 +1,15 @@
-# Manual de Pixel Fox (versión 0.29)
+# Manual de Pixel Fox (versión 0.33)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo desde tu simulacro (0.32 y 0.33):**
+- **Escaneo a color**: funciona con la luz del taller encendida (§4).
+- La app ya no muestra **1000 LED** al abrirla de nuevo: lee el número real (§4).
+- **Borrar mapa** y **Prueba de instalación** funcionan bien (§4, §14).
+- El **Planificador ya no envía el mapa** al letrero: el mapa real sale del escaneo (§12b).
+- **Pintar** con zoom en el teléfono y en el PC (§7c).
+- **🎤 Reacciona al sonido** en cada clip del Estudio, y **Grabar pantalla** como clip (§7b).
+- El **Editor de show antiguo** quedó solo en el teléfono; en el PC se usa el Estudio (§7).
 
 Pixel Fox convierte cualquier letrero con tira LED (WS2812B / WS2811) y un ESP32 en un letrero animado: el teléfono escanea dónde está cada LED y el ESP32 reproduce efectos que siguen la forma real del letrero (logo y letras), solo, sin teléfono.
 
@@ -49,17 +58,21 @@ El mapa y los ajustes se mantienen al actualizar.
 3. Abre la app, elige **ES**, toca **Conectar**.
 
 La pantalla principal tiene:
-- **Escanear letrero**: crea el mapa con la cámara.
-- **Editor de show (línea de tiempo)**: arma la secuencia de efectos que el letrero repite solo.
+- **Escanear letrero**: crea el mapa con la cámara (también **por grupos**, para letreros grandes).
+- **Editor de show (línea de tiempo)**: solo en el teléfono. En el PC se usa el **Estudio Pixel Fox** (§7b).
+- **Pintar el letrero (LED por LED)**.
 - **Efectos (PF + WLED, en el letrero)**: prueba cualquier efecto con colores y paletas.
 - **Borrar mapa del letrero**: empieza de cero sin formatear el ESP32.
 - **Demo**: prueba la app sin letrero.
+- Más abajo: **Instalación y mantenimiento**, **Horario inteligente**, **Modo cliente (PIN)**, **Texto en vivo**, **Mis letreros** y, en el PC, **Planificador**, **Estudio** y **Pantalla al letrero**.
+
+Al conectar, la app muestra el **número real de LED** del letrero (por ejemplo 190). Desde 0.32 ya no aparece el tamaño de la matriz 2D (como 1000).
 
 ## 4. Escanear un letrero
 
 1. Escribe el número total de LEDs.
 2. Pon el teléfono **fijo** (trípode o caja), en vertical, con todo el letrero en la imagen.
-3. **Escaneo a color** (desde 0.32, encendido de fábrica): el letrero se ve verde y el teléfono busca el verde, no el brillo, así que funciona con la luz del taller encendida. Si con mucha luz igual falla, apágalo y escanea en una pieza oscura (blanco, como antes).
+3. **Escaneo a color** (desde 0.32, encendido de fábrica; interruptor *Escaneo a color (funciona con luz)* debajo del número de LEDs): el letrero se ve verde y el teléfono busca el verde, no el brillo, así que funciona con la luz del taller encendida. Si con mucha luz igual falla, apágalo y escanea en una pieza oscura (blanco, como antes).
 4. Toca **Escanear** y no muevas el teléfono hasta que termine (unos 20 s).
 5. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190).
 6. Toca **Enviar mapa al letrero**. El letrero se reinicia (espera 10 s y vuelve a conectar).
@@ -130,7 +143,10 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 - Para usar **tus propios colores**: elige el color en la rueda de colores de WLED (Color 1, 2 y 3) y la paleta **"\* Color 1"**, **"\* Colors 1&2"** o **"\* Color Gradient"**.
 - En la app: si tocas un color en un efecto PF con paleta Default, la app cambia sola a "\* Color 1".
 
-## 7. Editor de show (línea de tiempo)
+## 7. Editor de show (línea de tiempo, solo teléfono)
+
+Desde 0.33 este editor simple está **solo en el teléfono**. En el PC los shows se hacen en el **Estudio** (§7b), que hace todo lo de aquí y mucho más.
+
 
 1. **Efectos listos**: toca el botón de estrellas (arriba a la derecha) para cargar un show de temporada: Fiestas Patrias, Navidad, Año Nuevo, Halloween, San Valentín, Fiesta (con música).
 2. **Agregar paso**: elige el efecto, el tiempo (segundos), el fundido, el brillo, la velocidad, el color y la paleta.
@@ -150,8 +166,10 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 7. Haz **clic** en un bloque: a la derecha cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
 8. **Mis imágenes** (desde 0.9.2): cada imagen importada se guarda en el PC (`%APPDATA%\PixelFox\Biblioteca`) y aparece siempre, también al abrir el Estudio de nuevo o en otro show. La **x** la quita de la lista. En un bloque de imagen tienes **Velocidad**, **Repetir**, **Al revés**, **Cambiar color**, **Mis colores** (A y B), **Dirección**, **Ángulo**, **Tamaño**, **Posición**, **Espejo** y **Mover**.
 8b. **Imágenes**: cada fila = un LED en el orden de la cinta, cada columna = un momento; el programa ajusta el tamaño. Con *Imagen sobre el letrero* la imagen se ve encima del letrero y avanza de izquierda a derecha (ideal para un banner ancho).
-9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Música de prueba* simula música para ver los efectos con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
+9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Simular música* hace como si sonara música, solo en la vista previa, para ver los clips con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
 9b. **Dirección** (desde 0.9.1): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta*, *Ola* o *Temblor* (wiggle), con *Ritmo* = vueltas por segundo. En Horizontal / Vertical, *Ángulo* inclina la dirección; *Tamaño* estira o repite la imagen; *Espejo* la refleja desde el centro.
+9c. **🎤 Reacciona al sonido** (desde 0.33): en el panel de cualquier clip (efecto, imagen, color, pintura o diseño), activa este interruptor. El clip se **apaga en silencio y se enciende con la música** del micrófono del letrero, con los mismos números que el GEQ de WLED. En la línea de tiempo el clip lleva un 🎤. Sin micrófono el clip se ve normal. **Necesita el firmware 0.33** en el letrero: con uno anterior el clip se mueve raro.
+9d. **Grabar pantalla** (desde 0.33, carpeta *Mis imágenes*): pon en la pantalla del PC un video, un GIF o una animación. Elige **Toda la pantalla** o una parte (X, Y, ancho, alto), los **segundos** (2 a 40) y un nombre, y pulsa **Grabar**. Tienes 5 segundos para dejar listo el video; después graba solo. Queda como imagen en *Mis imágenes* y como clip en la línea de tiempo (en una pista de todo el letrero). Se repite como cualquier clip, va en el show y se guarda en el letrero con **Enviar al letrero**: funciona sin el PC.
 10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
 11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
 
@@ -163,6 +181,8 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 - **Borrador**: quita la pintura; esos LEDs dejan ver las pistas de abajo.
 - **Pintar todo** / **Borrar pintura**: todos los LEDs de la zona de la pista.
 - El cuadrado de color elige el color del pincel.
+
+**Zoom en el PC** (desde 0.33): la **rueda del mouse** acerca o aleja donde está el puntero; arriba a la derecha están **+**, **−** y **ver todo**, y aparecen barras para moverte cuando hay zoom.
 
 Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs del grupo de la pista.
 
@@ -311,7 +331,7 @@ En cada grupo de cinta, botón **Dibujar la cinta**. Ves tu dibujo y pones la ci
 - A la derecha, en vivo: LED, metros de cinta, trozos, **uniones con cable**, **puntos de soldadura** y metros de cable. Avisos en rojo: LED a más de 5 mm fuera del recorte (unos milímetros afuera no importan), cintas que se tocan, formas sin cinta, trozos más cortos que un LED.
 - **Menos cable** ordena y da vuelta los trozos para que el cable entre ellos sea el más corto. El círculo verde es donde entra el cable de datos.
 
-Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización, el mapa sin escanear y la ruta de la guía de armado salen de ella.
+Al **Guardar**, la cinta dibujada manda: la cuenta de LED, la cotización y la ruta de la guía de armado salen de ella. El mapa real del letrero sale después del **escaneo** con el teléfono.
 
 ### 12a2. Importar solo las formas con LED (desde 0.30)
 
@@ -345,6 +365,8 @@ El Planificador también funciona en el teléfono (Android), para cotizar en el 
 
 ## 13. Modo cliente (PIN): control simple para el dueño del local
 
+**Para qué sirve:** el dueño del local no es instalador. Con el modo cliente, cuando él abre la app en su teléfono ve **solo botones grandes**: prender, apagar, brillo y los shows que tú elegiste (por ejemplo *Normal*, *Navidad*, *Oferta*). No puede borrar el mapa, cambiar ajustes ni romper nada. Tú entras con tu PIN cuando vas a hacer mantenimiento.
+
 Con el letrero conectado, pulsa **Modo cliente (PIN)**:
 1. Escribe el **nombre del local**, un **PIN de instalador** (4 a 8 números, no se lo des al cliente) y el **brillo máximo** que el cliente puede poner (protege la fuente y los LED).
 2. Marca los **programas** que verá el cliente: el show del Estudio, el show de la línea de tiempo y los presets con nombre de WLED. Cambia el texto y el icono de cada botón.
@@ -362,6 +384,8 @@ Con el letrero conectado, pulsa **Instalación y mantenimiento**. Tiene tres her
    - **Todo blanco al 30 %**: todos los LED encendidos y del mismo blanco hasta el final. Si al final se ven amarillos, falta inyectar corriente.
    - **Rojo, verde y azul**: si el rojo se ve verde, cambia el orden de color a GRB en WLED (*Config → LED Preferences*).
    - **Cada grupo** (los del escaneo por grupos, o toda la cinta si no hay grupos): solo ese grupo encendido, el **primer LED verde** y el **último rojo**. Así ves de inmediato si un grupo quedó al revés o si falta una letra.
+
+   Desde 0.32 los colores se mandan directo a la placa y, al terminar o al salir, **el letrero vuelve solo** al efecto o show que tenía. Si una prueba no enciende nada, revisa que estés conectado al letrero (arriba debe decir su nombre).
 
    Al terminar te da el **Acta de instalación** en PDF: el resultado de cada prueba, la etiqueta del letrero y espacio para la firma del instalador y del cliente.
 2. **Etiqueta del letrero (QR).** Una etiqueta de **10 × 7 cm** para pegar dentro del letrero, junto a la placa: nombre, LED, fuente, fecha y tu teléfono (de *Mi empresa* en el Planificador). Un QR **conecta al Wi-Fi** del letrero y otro **abre el control**. La clave del Wi-Fi es opcional: déjala vacía si no quieres que se vea. Imprime al 100 %.
@@ -408,28 +432,24 @@ Solo responden los letreros de la red en la que está tu teléfono o PC (el Wi-F
 
 Muestra **en vivo en el letrero** lo que se ve en una parte de la pantalla del PC: un video de YouTube, una presentación, un juego o un visualizador de música.
 
-1. Conéctate al letrero (debe tener mapa: escaneado o enviado desde el Planificador).
+1. Conéctate al letrero (debe tener mapa escaneado).
 2. Pulsa **Pantalla al letrero (video en vivo)**.
 3. Deja **Toda la pantalla** o apágalo y escribe la parte: **X, Y** (esquina de arriba a la izquierda), **Ancho** y **Alto** en píxeles de pantalla.
 4. Elige los **cuadros por segundo** (25 va bien) y el **brillo**, y pulsa **Mostrar en el letrero**.
 
 La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y cada LED toma el color que tiene debajo. Abajo ves una vista de los LED con los colores enviados. Funciona solo mientras esta pantalla está abierta; al pulsar **Detener**, el letrero vuelve solo a su show en unos segundos. Mejor con el PC conectado al mismo Wi-Fi que el letrero.
 
+¿Quieres que quede en el letrero **sin el PC**? Usa **Grabar pantalla** en el Estudio (§7b, punto 9d): graba unos segundos y queda como clip del show.
+
 ## 11. Problemas frecuentes
 
 | Problema | Solución |
 |---|---|
 | Parte del letrero queda congelada en efectos WLED | Envía el mapa otra vez desde la app |
-| El escaneo encuentra pocos LEDs | Pieza más oscura, teléfono fijo, "Borrar mapa" y escanear de nuevo |
+| El escaneo encuentra pocos LEDs | Deja encendido el **escaneo a color**, teléfono fijo, sin sol directo en el letrero. "Borrar mapa" y escanear de nuevo. Si sigue fallando, apaga el escaneo a color y escanea a oscuras |
+| La app dice 1000 LED (o otro número raro) | Actualiza a 0.32 o más nueva: lee el número real |
+| Un clip con 🎤 se mueve raro | Falta el firmware 0.33 en el letrero |
 | Los efectos PF no siguen la forma | Falta el mapa: escanear y enviar |
 | El texto y el logo están cambiados | Revisa `textFrom` |
 | El color que elijo no cambia el efecto PF | Elige una paleta "\* Color 1" / "\* Colors 1&2" (punto 6) |
 | La música no hace nada | Punto 8: AGC Normal, Gain 60, agujero del micrófono libre |
-
-
-## Novedades 0.33
-
-- **🎤 Reacciona al sonido** (Estudio): en cualquier clip (efecto, imagen, color, pintura, diseño) activa este interruptor y el clip se apaga en silencio y se enciende con la música del micrófono del letrero (los mismos números que el GEQ). Sin micrófono el clip se ve normal. En la vista previa usa «Simular música».
-- **Grabar pantalla** (Estudio → Mis imágenes): pon un video o una animación en la pantalla del PC, elige toda la pantalla o una parte y los segundos (2 a 40), y graba. Queda como imagen en Mis imágenes y como clip en la línea de tiempo: se repite, va en el show y se guarda en el letrero con «Enviar al letrero», así funciona sin el PC.
-- **Pintar el letrero en el PC**: rueda del mouse = zoom donde está el puntero, botones + / − / ver todo arriba a la derecha y barras para moverse cuando hay zoom.
-- **Editor de show antiguo**: en el PC ya no aparece; los shows se hacen en el Estudio. En el teléfono sigue disponible.

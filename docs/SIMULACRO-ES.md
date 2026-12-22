@@ -1,5 +1,7 @@
 # Simulacro: cliente "Pixel Fox"
 
+> **Versión 0.33 (22 de diciembre):** usa la página nueva [Simulacro-Pixel-Fox-0.33.html](v0.33/Simulacro-Pixel-Fox-0.33.html) (12 pasos con capturas, lo que cambió por tus notas y cuadros para anotar) y el [Manual en PDF](v0.33/Manual-Pixel-Fox-0.33.pdf). Lo de abajo es la versión anterior.
+
 Vamos a hacer como si el cliente **Pixel Fox** te pidiera su rótulo de ~1 m de alto. Como el letrero ya está hecho, sabemos qué debería salir en cada paso y vemos rápido dónde el programa se equivoca.
 
 **Cómo hacerlo**
