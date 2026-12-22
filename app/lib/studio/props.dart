@@ -216,6 +216,11 @@ class ClipPanel extends StatelessWidget {
       slider(tr('Desaparecer', 'Fade out'), c.fadeOutMs, 5000, (v) => c.fadeOutMs = (v / 100).round() * 100,
           show: secs),
       slider(tr('Brillo', 'Brightness'), c.bright, 255, (v) => c.bright = v, show: pct),
+      toggle(tr('🎤 Reacciona al sonido', '🎤 Reacts to sound'), c.sound, (v) => c.sound = v,
+          hint: tr('Se apaga en silencio y se enciende con la música (micrófono del letrero). '
+              'En la vista previa usa «Simular música».',
+              'Dark in silence, lights up with the music (the sign\'s microphone). '
+              'In the preview use "Simulate music".')),
       choice<ClipTransition>(tr('Entrada', 'Comes in'), c.transIn, ClipTransition.values, transitionLabel,
           (v) => c.transIn = v),
       choice<ClipTransition>(tr('Salida', 'Goes out'), c.transOut, ClipTransition.values, transitionLabel,

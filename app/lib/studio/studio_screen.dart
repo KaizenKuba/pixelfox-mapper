@@ -12,12 +12,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/engine.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
+import '../capture/screen_grab.dart';
 import '../look.dart';
 import '../main.dart' show fox;
 import '../strings.dart';
 import '../wled/sign_loader.dart';
 import '../wled/wled_client.dart';
 import 'props.dart';
+import 'screen_record_dialog.dart';
 import 'studio_common.dart';
 import 'timeline.dart';
 import 'video_export_dialog.dart';
@@ -648,7 +650,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   String _newId() => 'c${DateTime.now().microsecondsSinceEpoch}';
 
-  void _add(PaletteItem item, int track, int ms) {
+  void _add(PaletteItem item, int track, int ms, {int? durMs}) {
     // Relays go on the relay track (made when missing); light clips never do.
     if (item.kind == ClipKind.output) {
       track = _p.outputTrack();
@@ -666,7 +668,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       id: _newId(),
       track: track,
       startMs: ms,
-      durMs: item.kind == ClipKind.image ? 10000 : (out ? 1000 : 8000),
+      durMs: durMs ?? (item.kind == ClipKind.image ? 10000 : (out ? 1000 : 8000)),
       kind: item.kind,
       fx: item.fx,
       name: item.name,
@@ -977,6 +979,30 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     setState(() {});
     _snack(tr('Imagen guardada en Mis imágenes: arrástrala a una pista.',
         'Picture saved in My pictures: drag it onto a track.'));
+  }
+
+  /// "Grabar pantalla": records a part of the screen as a picture clip
+  /// (rows = LEDs) and puts it on the timeline with the recorded length.
+  Future<void> _recordScreen() async {
+    final map = _p.map;
+    if (map == null || map.length == 0) {
+      _snack(tr('Primero carga el letrero (su mapa) en el Estudio.', 'Load the sign (its map) in the Studio first.'));
+      return;
+    }
+    final rec = await showScreenRecordDialog(context, map);
+    if (rec == null || !mounted) return;
+    final (im, ms) = rec;
+    await _saveToLibrary(im);
+    await _imageThumb(im);
+    if (!mounted) return;
+    // On a whole-sign track: the rows are all the LEDs of the sign.
+    var track = _p.tracks.indexWhere((t) => !t.outputs && t.zone == Zone.all && t.group == null);
+    if (track < 0) track = _p.tracks.indexWhere((t) => !t.outputs);
+    if (track < 0) return;
+    final end = _p.clips.where((c) => c.track == track).fold(0, (m, c) => math.max(m, c.endMs));
+    _add(PaletteItem(ClipKind.image, name: im.name, imageId: im.id), track, end, durMs: ms);
+    _snack(tr('Grabación guardada en Mis imágenes y puesta en la línea de tiempo.',
+        'Recording saved in My pictures and put on the timeline.'));
   }
 
   Future<void> _signSettings() async {
@@ -1476,6 +1502,16 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                 onPressed: _importImage,
               ),
             ),
+          if (_folder == 'imagenes' && ScreenGrabber.supported) ...[
+            const SizedBox(width: 6),
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.fiber_manual_record, size: 18, color: Colors.red),
+                label: Text(tr('Grabar pantalla', 'Record screen')),
+                onPressed: _recordScreen,
+              ),
+            ),
+          ],
         ]),
       ),
       if (hint != null)
