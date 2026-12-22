@@ -12,7 +12,8 @@
 //   clips:  32 bytes each (ShowClip below), sorted by track
 //           byte 29 = direction (low 4 bits) | motion (bits 4-6) |
 //                     bit 7 = reacts to sound (v0.33: the clip lights up
-//                     with the music, like WLED's GEQ; old boards ignore it),
+//                     with the music, like WLED's GEQ). Needs firmware
+//                     0.33: an older board reads it as a motion number.
 //           byte 30 = motion rate (tenths of a cycle per second),
 //           byte 31 = position (0..255 = 0..1 of the way)
 //   images: 12 bytes each: u16 width (columns), u16 height (rows),

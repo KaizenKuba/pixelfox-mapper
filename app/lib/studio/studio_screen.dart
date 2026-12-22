@@ -699,7 +699,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   /// Tap in the palette: add at the end of the selected clip's track (or
   /// the whole-sign track).
-  void _addAtEnd(PaletteItem item, {int? durMs}) {
+  void _addAtEnd(PaletteItem item) {
     if (item.kind == ClipKind.output) {
       // A relay starts where the playhead is, over whatever plays there.
       _add(item, _p.outputTrack(), (_pos / 100).round() * 100);
@@ -709,7 +709,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     if (track < 0 || _p.tracks[track].outputs) track = _p.tracks.indexWhere((t) => !t.outputs);
     if (track < 0) track = 0;
     final end = _p.clips.where((c) => c.track == track).fold(0, (m, c) => math.max(m, c.endMs));
-    _add(item, track, end, durMs: durMs);
+    _add(item, track, end);
   }
 
   void _delete() {
@@ -995,8 +995,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     await _saveToLibrary(im);
     await _imageThumb(im);
     if (!mounted) return;
-    _addAtEnd(PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
-        durMs: ms);
+    // On a whole-sign track: the rows are all the LEDs of the sign.
+    var track = _p.tracks.indexWhere((t) => !t.outputs && t.zone == Zone.all && t.group == null);
+    if (track < 0) track = _p.tracks.indexWhere((t) => !t.outputs);
+    if (track < 0) return;
+    final end = _p.clips.where((c) => c.track == track).fold(0, (m, c) => math.max(m, c.endMs));
+    _add(PaletteItem(ClipKind.image, name: im.name, imageId: im.id), track, end, durMs: ms);
     _snack(tr('Grabación guardada en Mis imágenes y puesta en la línea de tiempo.',
         'Recording saved in My pictures and put on the timeline.'));
   }

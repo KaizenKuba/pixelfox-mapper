@@ -340,7 +340,8 @@ class _PaintScreenState extends State<PaintScreen> {
                     return Stack(children: [
                       Listener(
                         onPointerSignal: (e) {
-                          if (e is PointerScrollEvent) {
+                          // In Move mode the viewer zooms with the wheel itself.
+                          if (e is PointerScrollEvent && !moving) {
                             _zoomAt(e.localPosition, e.scrollDelta.dy < 0 ? 1.25 : 0.8, size);
                           }
                         },
@@ -358,7 +359,7 @@ class _PaintScreenState extends State<PaintScreen> {
                               () => setState(() => _zoom.value = Matrix4.identity())),
                         ]),
                       ),
-                      if (scale > 1.01) ...[
+                      if (scale > 1.01 && size.height > 320) ...[
                         Positioned(
                           left: 8,
                           right: 56,
@@ -369,9 +370,9 @@ class _PaintScreenState extends State<PaintScreen> {
                           ),
                         ),
                         Positioned(
-                          right: 0,
-                          top: 130,
-                          bottom: 40,
+                          right: 4,
+                          top: 190,
+                          bottom: 48,
                           child: RotatedBox(
                             quarterTurns: 1,
                             child: Slider(

@@ -32,7 +32,7 @@ class _RecordDialog extends StatefulWidget {
 }
 
 class _RecordDialogState extends State<_RecordDialog> {
-  static const _countdownSeconds = 3;
+  static const _countdownSeconds = 5;
   static const _maxSide = 320;
 
   final _grabber = ScreenGrabber.create();
@@ -104,14 +104,22 @@ class _RecordDialogState extends State<_RecordDialog> {
     final fps = recordFps(secs);
     final total = secs * fps;
     final (ow, oh) = shrunkSize(r, maxSide: _maxSide);
-    final points = ledSamplePoints(widget.map.leds, ow, oh);
+    // Only LEDs with a position: the board lays the picture's rows over
+    // the LEDs on the map, in strip order.
+    final points = ledSamplePoints(
+      widget.map.leds,
+      ow,
+      oh,
+    ).whereType<math.Point<int>>().toList();
     final frames = <Uint8List>[];
     final clock = Stopwatch()..start();
     try {
       for (var k = 0; k < total; k++) {
         if (_cancelled || !mounted) return;
         final wait = (k * 1000 / fps).round() - clock.elapsedMilliseconds;
-        if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
+        // Always give the screen a moment (the grab itself blocks), so
+        // the dialog and Cancel keep working.
+        await Future<void>.delayed(Duration(milliseconds: math.max(1, wait)));
         final f = await _grabber.grab(r, ow, oh);
         frames.add(sampleLeds(f.pixels, f.width, f.height, f.stride, points));
         if (mounted && k % fps == 0) setState(() => _progress = k / total);
@@ -136,9 +144,14 @@ class _RecordDialogState extends State<_RecordDialog> {
       'rec${DateTime.now().microsecondsSinceEpoch}',
       name,
       frames,
-      widget.map.length,
+      points.length,
     );
-    Navigator.pop(context, (im, secs * 1000));
+    // A slow PC grabs fewer frames a second: the clip lasts as long as the
+    // recording really took, so it plays at the real speed.
+    Navigator.pop(context, (
+      im,
+      math.max(secs * 1000, clock.elapsedMilliseconds),
+    ));
   }
 
   @override
@@ -167,10 +180,10 @@ class _RecordDialogState extends State<_RecordDialog> {
               tr(
                 'Pon en la pantalla lo que quieres en el letrero (un video, una animación) y graba unos segundos. '
                     'Queda como un clip en Mis imágenes: se repite, va en el show y se guarda en el letrero, '
-                    'así funciona sin el PC.',
+                    'así funciona sin el PC. Después de «Grabar» tienes 5 segundos para poner tu video delante.',
                 'Put on the screen what you want on the sign (a video, an animation) and record a few seconds. '
                     'It becomes a clip in My pictures: it loops, goes in the show and is stored on the sign, '
-                    'so it works without the PC.',
+                    'so it works without the PC. After "Record" you have 5 seconds to bring your video to the front.',
               ),
               style: t.bodyMedium,
             ),
