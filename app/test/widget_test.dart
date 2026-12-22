@@ -7,17 +7,17 @@ void main() {
 
   testWidgets('starts in Spanish', (tester) async {
     await tester.pumpWidget(const PixelFoxApp());
-    expect(find.text('Probar con el zorro demo'), findsOneWidget);
+    expect(find.text('Escaneo a color (funciona con luz)'), findsOneWidget);
   });
 
   testWidgets('EN button switches the screen to English and back', (tester) async {
     await tester.pumpWidget(const PixelFoxApp());
     await tester.tap(find.text('EN'));
     await tester.pumpAndSettle();
-    expect(find.text('Try with demo fox'), findsOneWidget);
-    expect(find.text('Probar con el zorro demo'), findsNothing);
+    expect(find.text('Colour scan (works with the lights on)'), findsOneWidget);
+    expect(find.text('Escaneo a color (funciona con luz)'), findsNothing);
     await tester.tap(find.text('ES'));
     await tester.pumpAndSettle();
-    expect(find.text('Probar con el zorro demo'), findsOneWidget);
+    expect(find.text('Escaneo a color (funciona con luz)'), findsOneWidget);
   });
 }

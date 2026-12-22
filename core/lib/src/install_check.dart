@@ -41,6 +41,16 @@ class InstallStep {
             : 'Is only this group on, with the first LED green and the last red?',
       };
 
+  /// The colour of the whole sign for this step, or null when the step
+  /// lights single LEDs (a group).
+  (int, int, int)? get solidColour => switch (kind) {
+        InstallStepKind.white => (_whiteLevel, _whiteLevel, _whiteLevel),
+        InstallStepKind.red => (_colourLevel, 0, 0),
+        InstallStepKind.green => (0, _colourLevel, 0),
+        InstallStepKind.blue => (0, 0, _colourLevel),
+        InstallStepKind.group => null,
+      };
+
   /// The RGB frame for this step on a sign of [ledCount] LEDs.
   Uint8List frame(int ledCount) {
     final f = Uint8List(ledCount * 3);

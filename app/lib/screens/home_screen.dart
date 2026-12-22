@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../scan/rig.dart';
 import '../signs/sign_book_store.dart';
@@ -46,6 +47,34 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
   String? _error;
   bool _busy = false;
   bool _hard = false;
+
+  /// Colour scan (green, works with the room lights on). On by default.
+  bool _colorScan = true;
+  static const _colorScanKey = 'pf_color_scan';
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadColorScan());
+  }
+
+  Future<void> _loadColorScan() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getBool(_colorScanKey);
+      if (v != null && mounted) setState(() => _colorScan = v);
+    } on Exception {
+      // Keep the default.
+    }
+  }
+
+  Future<void> _setColorScan(bool v) async {
+    setState(() => _colorScan = v);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_colorScanKey, v);
+    } on Exception {
+      // Only this session then.
+    }
+  }
 
   bool get _cameraPlatform =>
       !kIsWeb &&
@@ -130,7 +159,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     // usually 90 degrees); turn it so the map is not sideways.
     final turns = defaultTargetPlatform == TargetPlatform.android ? (back.sensorOrientation ~/ 90) % 4 : 0;
     if (!mounted) return;
-    final rig = CameraRig(cam, _wled!, quarterTurns: turns);
+    final rig = CameraRig(cam, _wled!, quarterTurns: turns, colour: _colorScan);
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => parts
           ? PartsScanScreen(
@@ -269,6 +298,16 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             keyboardType: TextInputType.number,
             onChanged: (_) => setState(() {}),
           ),
+          if (_cameraPlatform)
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              value: _colorScan,
+              onChanged: _setColorScan,
+              title: Text(tr('Escaneo a color (funciona con luz)', 'Colour scan (works with the lights on)')),
+              subtitle: Text(tr(
+                  'El letrero se ve verde durante el escaneo. Si falla, apágalo y escanea en oscuro.',
+                  'The sign shows green while scanning. If it fails, turn this off and scan in the dark.')),
+            ),
           const SizedBox(height: 24),
           FilledButton.icon(
             icon: const Icon(Icons.camera_alt),

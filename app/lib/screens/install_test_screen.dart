@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
@@ -29,6 +31,9 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
   bool _done = false;
   String? _error;
 
+  /// What the sign showed before the test, put back at the end.
+  Map<String, dynamic> _before = const {};
+
   bool get _es => S.lang.value == 'es';
 
   @override
@@ -40,6 +45,7 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
 
   Future<void> _start() async {
     try {
+      _before = await widget.wled.stateSnapshot();
       await widget.wled.prepareLive();
       await widget.wled.setPower(true);
       if (!mounted) return;
@@ -52,7 +58,16 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
   Future<void> _light() async {
     if (!mounted || _done) return;
     try {
-      await widget.wled.show(_steps[_at].frame(widget.info.ledCount));
+      final step = _steps[_at];
+      final colour = step.solidColour;
+      // Whole-sign colours go through the normal settings, so they show
+      // even when the live stream is blocked; only a group needs the
+      // stream (single LEDs).
+      if (colour != null) {
+        await widget.wled.solidColour(colour.$1, colour.$2, colour.$3);
+      } else {
+        await widget.wled.show(step.frame(widget.info.ledCount));
+      }
       if (mounted && _error != null) setState(() => _error = null);
     } on Exception catch (e) {
       if (mounted) setState(() => _error = '$e');
@@ -86,9 +101,14 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
     if (mounted) setState(() => _busy = false);
   }
 
+  /// Back to what the sign showed before the test.
+  void _restore() {
+    unawaited(widget.wled.restoreState(_before).catchError((Object _) {}));
+  }
+
   void _finish() {
     _done = true;
-    widget.wled.release();
+    _restore();
     Navigator.of(context).pop(InstallReport(
       signName: widget.info.name,
       firmware: widget.info.version,
@@ -100,8 +120,8 @@ class _InstallTestScreenState extends State<InstallTestScreen> with LangAware {
 
   @override
   void dispose() {
+    if (!_done) _restore();
     _done = true;
-    widget.wled.release();
     _note.dispose();
     super.dispose();
   }

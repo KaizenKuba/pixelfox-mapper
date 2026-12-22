@@ -222,8 +222,9 @@ class _PartsScanScreenState extends State<PartsScanScreen> with LangAware {
             'Not seen: ${lost.join(', ')}. Step back a bit or dim the room and repeat.'));
         return;
       }
-      _ovFull = photos[1];
-      _ovImage = await _toUiImage(photos[1]);
+      final full = widget.rig.backgroundFor(101) ?? photos[1];
+      _ovFull = full;
+      _ovImage = await _toUiImage(full);
       setState(() {
         _boxes = boxes;
         _adjust = [for (final _ in _parts) PartAdjust()];

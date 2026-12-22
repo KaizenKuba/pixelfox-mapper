@@ -70,7 +70,7 @@ class _ScanScreenState extends State<ScanScreen> with LangAware {
       await Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => ResultScreen(
           result: result,
-          fullPhoto: photos[1],
+          fullPhoto: widget.rig.backgroundFor(1) ?? photos[1],
           wled: widget.wled,
         ),
       ));

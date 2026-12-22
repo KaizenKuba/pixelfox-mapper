@@ -15,6 +15,7 @@ export 'src/parts_scan.dart';
 export 'src/scan_plan.dart';
 export 'src/show.dart';
 export 'src/client_mode.dart';
+export 'src/color_scan.dart';
 export 'src/sign_backup.dart';
 export 'src/install_check.dart';
 export 'src/schedule.dart';

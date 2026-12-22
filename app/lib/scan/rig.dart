@@ -15,6 +15,11 @@ abstract class ScanRig {
   /// Shows any LED pattern ([rgb] for the sign, [on] for the simulator)
   /// and takes its photo (overview photos of the scan by parts).
   Future<GrayImage> shootPattern(Uint8List rgb, List<bool> on, int shot);
+
+  /// A normal (brightness) photo of shot [shot] for the map background,
+  /// when the scan photos themselves are not one (colour scan). Null =
+  /// use the scan photo.
+  GrayImage? backgroundFor(int shot);
   Future<void> finish();
 }
 
@@ -34,11 +39,26 @@ class CameraRig implements ScanRig {
   /// usually sideways, orientation).
   final int quarterTurns;
 
+  /// Colour scan (works with the room lights on): the sign shows green
+  /// and the app reads the camera's green signal, see [toGreenScan].
+  final bool colour;
+
   CameraImage? _latest;
   int _frameNo = 0;
+  final Map<int, GrayImage> _background = {};
 
   CameraRig(this.camera, this.wled,
-      {this.settle = const Duration(milliseconds: 350), this.downscale = 2, this.quarterTurns = 0});
+      {this.settle = const Duration(milliseconds: 350),
+      this.downscale = 2,
+      this.quarterTurns = 0,
+      this.colour = false});
+
+  /// Shots whose brightness photo is kept as the map background (the
+  /// "all on" photo of a scan and of the overview of a scan by parts).
+  static const _backgroundShots = {1, 101};
+
+  @override
+  GrayImage? backgroundFor(int shot) => _background[shot];
 
   @override
   Future<void> prepare() async {
@@ -65,7 +85,7 @@ class CameraRig implements ScanRig {
 
   @override
   Future<GrayImage> shootPattern(Uint8List rgb, List<bool> on, int shot) async {
-    await wled.show(rgb);
+    await wled.show(colour ? toGreenScan(rgb) : rgb);
     await Future<void>.delayed(settle);
     // Take a frame that started after the LEDs changed.
     final after = _frameNo + 2;
@@ -74,7 +94,48 @@ class CameraRig implements ScanRig {
       if (sw.elapsedMilliseconds > 3000) throw TimeoutException('camera stalled');
       await Future<void>.delayed(const Duration(milliseconds: 15));
     }
-    return _toGray(_latest!).downscale(downscale).rotate(quarterTurns);
+    final img = _latest!;
+    if (!colour) return _toGray(img).downscale(downscale).rotate(quarterTurns);
+    if (_backgroundShots.contains(shot)) {
+      _background[shot] = _toGray(img).downscale(downscale).rotate(quarterTurns);
+    }
+    return _toGreen(img).rotate(quarterTurns);
+  }
+
+  /// The green signal of the frame, at the same size as the brightness
+  /// photo after [downscale].
+  GrayImage _toGreen(CameraImage img) {
+    final w = img.width, h = img.height;
+    if (img.format.group == ImageFormatGroup.bgra8888) {
+      final p = img.planes.first;
+      return greenFromRgb(w, h, _bgraToRgb(p.bytes, w, h, p.bytesPerRow)).downscale(downscale);
+    }
+    if (img.planes.length == 2) {
+      // iPhone: one plane with U and V interleaved (CbCr).
+      final uv = img.planes[1];
+      return greenFromYuv420(
+        width: w,
+        height: h,
+        u: uv.bytes,
+        v: Uint8List.sublistView(uv.bytes, 1),
+        uRowStride: uv.bytesPerRow,
+        vRowStride: uv.bytesPerRow,
+        uPixelStride: 2,
+        vPixelStride: 2,
+      ).downscale(downscale ~/ 2);
+    }
+    final u = img.planes[1], v = img.planes[2];
+    // The colour planes are already half size.
+    return greenFromYuv420(
+      width: w,
+      height: h,
+      u: u.bytes,
+      v: v.bytes,
+      uRowStride: u.bytesPerRow,
+      vRowStride: v.bytesPerRow,
+      uPixelStride: u.bytesPerPixel ?? 1,
+      vPixelStride: v.bytesPerPixel ?? 1,
+    ).downscale(downscale ~/ 2);
   }
 
   static GrayImage _toGray(CameraImage img) {
@@ -130,6 +191,9 @@ class SimRig implements ScanRig {
 
   @override
   Future<void> prepare() async {}
+
+  @override
+  GrayImage? backgroundFor(int shot) => null;
 
   @override
   Future<GrayImage> shoot(ScanPlan plan, ScanFrame frame, int shot) async {
