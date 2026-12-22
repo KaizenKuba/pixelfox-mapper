@@ -380,7 +380,6 @@ class _PlannerScreenState extends State<PlannerScreen> with LangAware, SingleTic
                     _guideTab(r),
                     MapTab(
                       result: r,
-                      wled: widget.wled,
                       onFacade: (v) => _set(_plan.copyWith(facade: v)),
                       onPreview: (png) => setState(() => _preview = png),
                     ),

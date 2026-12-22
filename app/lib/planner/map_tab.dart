@@ -12,9 +12,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
-import '../strings.dart';
 import '../studio/studio_common.dart';
-import '../wled/wled_client.dart';
 
 /// Planner tab "Map and night view": the LEDs placed from the SVG drawing
 /// (no scan needed), the sign glowing at night on a photo of the facade
@@ -26,8 +24,7 @@ class MapTab extends StatefulWidget {
 
   /// A picture of the night view for the client quote.
   final void Function(Uint8List png)? onPreview;
-  final WledClient? wled;
-  const MapTab({super.key, required this.result, required this.onFacade, this.onPreview, this.wled});
+  const MapTab({super.key, required this.result, required this.onFacade, this.onPreview});
 
   @override
   State<MapTab> createState() => _MapTabState();
@@ -54,7 +51,6 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
   late final _view = ValueNotifier<FacadeView>(widget.result.plan.facade);
   Timer? _commit;
   bool _route = false;
-  bool _sending = false;
   ui.Image? _photo;
   String _photoPath = '';
   final _shot = GlobalKey();
@@ -261,62 +257,6 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
     if (png == null) return;
     widget.onPreview?.call(png);
     _snack(tr('Listo: la cotización PDF lleva esta imagen.', 'Done: the quote PDF uses this picture.'));
-  }
-
-  Future<bool> _sendAnyway() async {
-    final m = _map;
-    final lost = (m?.dropped.length ?? 0) + (_l.pixelCount - _l.placed);
-    if (lost == 0) return true;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: Text(tr('El mapa está incompleto', 'The map is incomplete')),
-        content: Text(tr(
-            '$lost LED quedan fuera del mapa (grupos sin dibujo o LED que no caben) y no se verán en los efectos 2D. '
-                'Para ellos usa el escaneo. ¿Enviar igual?',
-            '$lost LEDs are not on the map (groups without a drawing or LEDs that do not fit) and will not show in 2D '
-                'effects. Scan them instead. Send anyway?')),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Enviar igual', 'Send anyway'))),
-        ],
-      ),
-    );
-    return ok == true;
-  }
-
-  Future<void> _send() async {
-    final w = widget.wled;
-    if (w == null || !await _sendAnyway() || !mounted) return;
-    setState(() => _sending = true);
-    try {
-      final m = _map;
-      if (m == null) return;
-      await w.uploadLedmap(m.toWledJson());
-      await w.setMatrix(m.width, m.height);
-      final p = _l.previewImage();
-      final (jpg, spots) = signPhoto(p.width, p.height, p.gray, p.spots, _l.pixelCount);
-      await w.uploadFile(jpg, '/pfphoto.jpg');
-      await w.uploadFile(_l.groupsJson().toUtf8(), '/pfgroups.json');
-      await w.uploadFile(spots.toUtf8(), '/pfphoto.json');
-      await w.reboot();
-      _snack(tr('Mapa enviado. El letrero se reinicia.', 'Map sent. The sign restarts.'));
-      for (var i = 0; i < 10; i++) {
-        await Future<void>.delayed(const Duration(seconds: 3));
-        if (!mounted) return;
-        try {
-          await w.fullSegment(m.width, m.height);
-          break;
-        } on Exception {
-          // Still rebooting.
-        }
-      }
-    } catch (e) {
-      // Network errors, and an ArgumentError from the map builder.
-      _snack('${S.of('error')}: $e');
-    } finally {
-      if (mounted) setState(() => _sending = false);
-    }
   }
 
   @override
@@ -533,25 +473,6 @@ class _MapTabState extends State<MapTab> with SingleTickerProviderStateMixin {
           onPressed: () => _saveCut(true),
         ),
       ]),
-      const Divider(height: 28),
-      Text(tr('Al letrero', 'To the sign'), style: t.titleMedium),
-      const SizedBox(height: 8),
-      OutlinedButton.icon(
-        icon: const Icon(Icons.save_alt),
-        label: Text(tr('Guardar ledmap.json', 'Save ledmap.json')),
-        onPressed: _map == null ? null : () => _saveText('ledmap.json', 'json', 'JSON', _map!.toWledJson().toUtf8()),
-      ),
-      const SizedBox(height: 8),
-      if (widget.wled != null)
-        FilledButton.icon(
-          icon: const Icon(Icons.upload),
-          label: Text(tr('Enviar mapa al letrero', 'Send map to the sign')),
-          onPressed: _sending || _map == null ? null : _send,
-        )
-      else
-        Text(tr('Conecta el letrero en la pantalla de inicio para enviar el mapa directo.',
-            'Connect the sign on the home screen to send the map directly.'),
-            style: t.bodySmall),
     ];
   }
 }

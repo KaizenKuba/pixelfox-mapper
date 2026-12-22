@@ -20,7 +20,8 @@ class PaintScreen extends StatefulWidget {
   State<PaintScreen> createState() => _PaintScreenState();
 }
 
-enum _Tool { brush, eraser }
+/// [move] = pan and pinch-zoom the drawing without painting.
+enum _Tool { brush, eraser, move }
 
 class _PaintScreenState extends State<PaintScreen> {
   SignMap? _map;
@@ -38,6 +39,9 @@ class _PaintScreenState extends State<PaintScreen> {
   int _lastSend = 0;
   bool _sendQueued = false;
 
+  /// Zoom of the drawing (pinch with the hand tool).
+  final _zoom = TransformationController();
+
   WledClient get _w => widget.wled;
 
   @override
@@ -48,6 +52,7 @@ class _PaintScreenState extends State<PaintScreen> {
 
   @override
   void dispose() {
+    _zoom.dispose();
     _w.release();
     super.dispose();
   }
@@ -150,7 +155,9 @@ class _PaintScreenState extends State<PaintScreen> {
     if (map == null) return;
     final v = _View.of(map, _photo, size);
     if (v == null) return;
-    final r = math.max(_size, v.r * 1.3);
+    // Zoomed in, the brush gets finer so single LEDs can be painted.
+    final scale = _zoom.value.getMaxScaleOnAxis();
+    final r = math.max(_size / scale, v.r * (scale > 1.5 ? 1.0 : 1.3));
     var changed = false;
     for (var i = 0; i < v.pts.length && i < _paint.length; i++) {
       if (v.pts[i] == null) continue;
@@ -264,19 +271,34 @@ class _PaintScreenState extends State<PaintScreen> {
                   color: const Color(0xFF0B0908),
                   child: LayoutBuilder(builder: (context, box) {
                     final size = Size(box.maxWidth, box.maxHeight);
-                    return GestureDetector(
-                      onPanStart: (d) {
-                        _strokeStart();
-                        _paintAt(d.localPosition, size);
-                      },
-                      onPanUpdate: (d) => _paintAt(d.localPosition, size),
-                      onTapDown: (d) {
-                        _strokeStart();
-                        _paintAt(d.localPosition, size);
-                      },
-                      child: CustomPaint(
-                        painter: _Painter(map, _paint, _photo),
-                        child: const SizedBox.expand(),
+                    final moving = _tool == _Tool.move;
+                    // Positions inside the viewer stay in drawing
+                    // coordinates, so painting works at any zoom.
+                    return InteractiveViewer(
+                      transformationController: _zoom,
+                      minScale: 1,
+                      maxScale: 8,
+                      panEnabled: moving,
+                      scaleEnabled: moving,
+                      child: GestureDetector(
+                        onPanStart: moving
+                            ? null
+                            : (d) {
+                                _strokeStart();
+                                _paintAt(d.localPosition, size);
+                              },
+                        onPanUpdate: moving ? null : (d) => _paintAt(d.localPosition, size),
+                        onTapDown: moving
+                            ? null
+                            : (d) {
+                                _strokeStart();
+                                _paintAt(d.localPosition, size);
+                              },
+                        child: SizedBox(
+                          width: size.width,
+                          height: size.height,
+                          child: CustomPaint(painter: _Painter(map, _paint, _photo)),
+                        ),
                       ),
                     );
                   }),
@@ -295,6 +317,10 @@ class _PaintScreenState extends State<PaintScreen> {
                         value: _Tool.eraser,
                         icon: const Icon(Icons.cleaning_services_outlined),
                         label: Text(tr('Borrar', 'Erase'))),
+                    ButtonSegment(
+                        value: _Tool.move,
+                        icon: const Icon(Icons.zoom_in),
+                        tooltip: tr('Mover y zoom (dos dedos)', 'Move and zoom (two fingers)')),
                   ],
                   selected: {_tool},
                   onSelectionChanged: (s) => setState(() => _tool = s.first),
@@ -314,9 +340,13 @@ class _PaintScreenState extends State<PaintScreen> {
                         border: Border.all(color: Colors.white54)),
                   ),
                 ),
+              ]),
+              Row(children: [
+                const Icon(Icons.circle, size: 12),
                 Expanded(
                   child: Slider(value: _size, min: 6, max: 70, onChanged: (v) => setState(() => _size = v)),
                 ),
+                const Icon(Icons.circle, size: 24),
               ]),
               Wrap(spacing: 6, children: [
                 ActionChip(

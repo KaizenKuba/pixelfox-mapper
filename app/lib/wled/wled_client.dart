@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:pixelfox_core/pixelfox_core.dart';
 
+import '../strings.dart';
 import 'effects.dart';
 import 'udp_stub.dart' if (dart.library.io) 'udp_io.dart';
 
@@ -17,6 +18,26 @@ class WledInfo {
   final bool is2D;
 
   WledInfo(this.name, this.version, this.ledCount, this.arch, this.is2D);
+
+  /// Same sign with the real number of LEDs on the strip.
+  WledInfo withLedCount(int count) => WledInfo(name, version, count, arch, is2D);
+
+  /// LEDs on the strip from /json/cfg (sum of the LED outputs), or null.
+  /// With a 2D map WLED's info says width x height of the map grid (e.g.
+  /// 1000) instead of the LEDs really wired (e.g. 190).
+  static int? stripLengthFromCfg(Map<String, dynamic> cfg) {
+    final led = (cfg['hw'] as Map?)?['led'] as Map?;
+    final ins = led?['ins'];
+    if (ins is List && ins.isNotEmpty) {
+      var n = 0;
+      for (final o in ins) {
+        n += ((o as Map?)?['len'] as num?)?.toInt() ?? 0;
+      }
+      if (n > 0) return n;
+    }
+    final total = (led?['total'] as num?)?.toInt();
+    return total != null && total > 0 ? total : null;
+  }
 
   factory WledInfo.fromJson(Map<String, dynamic> j) {
     final leds = (j['leds'] as Map?) ?? const {};
@@ -54,7 +75,16 @@ class WledClient {
   Future<WledInfo> info() async {
     final r = await http.get(_u('/json/info')).timeout(const Duration(seconds: 4));
     if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
-    return WledInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+    final info = WledInfo.fromJson(jsonDecode(r.body) as Map<String, dynamic>);
+    if (!info.is2D) return info;
+    try {
+      final c = await http.get(_u('/json/cfg')).timeout(const Duration(seconds: 4));
+      final j = c.statusCode == 200 ? jsonDecode(c.body) : null;
+      final n = j is Map<String, dynamic> ? WledInfo.stripLengthFromCfg(j) : null;
+      return n == null ? info : info.withLedCount(n);
+    } on Exception {
+      return info;
+    }
   }
 
   /// The whole /json/info answer (for the health check).
@@ -127,15 +157,46 @@ class WledClient {
   Future<void> wipeMap() async {
     release();
     // An empty map = no mapping (WLED has no plain "delete file" call).
-    await uploadLedmap('{"n":"empty","map":[]}');
-    // 2D off (same as Config > 2D Configuration > 1D).
-    final r = await http
-        .post(_u('/settings/2D'),
-            headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'SOMP=0')
-        .timeout(const Duration(seconds: 6));
-    if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+    await _retry(() => uploadLedmap('{"n":"empty","map":[]}'));
+    // 2D off (same as Config > 2D Configuration > 1D). WLED rebuilds its
+    // segments before it answers, which can take a while: a slow answer
+    // is fine, the check below says whether it worked.
+    try {
+      final r = await http
+          .post(_u('/settings/2D'),
+              headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'SOMP=0')
+          .timeout(const Duration(seconds: 15));
+      if (r.statusCode == 401) {
+        throw Exception(_es
+            ? 'El letrero tiene PIN de ajustes: desbloquéalo en WLED (Config → Security).'
+            : 'The sign has a settings PIN: unlock it in WLED (Config → Security).');
+      }
+    } on TimeoutException {
+      // Checked below.
+    } on http.ClientException {
+      // The board dropped the answer while rebuilding: checked below.
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    final still2D = await _retry(() async => (await info()).is2D);
+    if (still2D) {
+      throw Exception(_es
+          ? 'El mapa no se pudo borrar. Abre WLED → Config → 2D Configuration, elige 1D y guarda.'
+          : 'The map could not be deleted. Open WLED → Config → 2D Configuration, pick 1D and save.');
+    }
     await reboot();
+  }
+
+  static bool get _es => S.lang.value == 'es';
+
+  /// One more try after a short pause (the hotspot drops a request now
+  /// and then, mostly right after a settings change).
+  static Future<T> _retry<T>(Future<T> Function() job) async {
+    try {
+      return await job();
+    } on Exception {
+      await Future<void>.delayed(const Duration(seconds: 2));
+      return job();
+    }
   }
 
   /// Stops live mode; WLED goes back to its normal effect.
@@ -498,6 +559,57 @@ class WledClient {
     if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
     final j = jsonDecode(r.body) as Map<String, dynamic>;
     return (on: j['on'] == true, brightness: (j['bri'] as num?)?.toInt() ?? 128);
+  }
+
+  /// What the sign shows now, as a state that [restoreState] puts back:
+  /// power, brightness, each segment's effect and colours, and the
+  /// playlist or preset that was playing.
+  Future<Map<String, dynamic>> stateSnapshot() async {
+    final r = await http.get(_u('/json/state')).timeout(const Duration(seconds: 4));
+    if (r.statusCode != 200) throw Exception('WLED answered ${r.statusCode}');
+    final j = jsonDecode(r.body);
+    if (j is! Map) return const {};
+    // While a playlist runs, "ps" is only its current step.
+    final pl = (j['pl'] as num?)?.toInt() ?? -1;
+    final ps = (j['ps'] as num?)?.toInt() ?? -1;
+    return {
+      'on': j['on'] == true,
+      'bri': (j['bri'] as num?)?.toInt() ?? 128,
+      'seg': [
+        for (final g in (j['seg'] as List?) ?? const [])
+          if (g is Map)
+            {
+              for (final k in const ['id', 'fx', 'col', 'pal', 'sx', 'ix', 'c1', 'c2', 'c3', 'o1', 'o2', 'o3'])
+                if (g.containsKey(k)) k: g[k],
+            }
+      ],
+      if (pl > 0) 'ps': pl else if (ps > 0) 'ps': ps,
+    };
+  }
+
+  /// Puts back a [stateSnapshot]: the look first, then the show.
+  Future<void> restoreState(Map<String, dynamic> snapshot) async {
+    release();
+    if (snapshot.isEmpty) return;
+    final show = snapshot['ps'];
+    await _state({...snapshot}..remove('ps'));
+    if (show is int && show > 0) await _state({'ps': show});
+  }
+
+  /// Whole sign in one colour through the normal settings (no live data,
+  /// so it works even where the live stream does not get through).
+  Future<void> solidColour(int r, int g, int b) {
+    release();
+    return _state({
+      'on': true,
+      'bri': 255,
+      'seg': {
+        'fx': 0,
+        'col': [
+          [r, g, b]
+        ]
+      },
+    });
   }
 
   Future<void> setPower(bool on) {

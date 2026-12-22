@@ -59,7 +59,7 @@ La pantalla principal tiene:
 
 1. Escribe el número total de LEDs.
 2. Pon el teléfono **fijo** (trípode o caja), en vertical, con todo el letrero en la imagen.
-3. Mejor en una pieza oscura.
+3. **Escaneo a color** (desde 0.32, encendido de fábrica): el letrero se ve verde y el teléfono busca el verde, no el brillo, así que funciona con la luz del taller encendida. Si con mucha luz igual falla, apágalo y escanea en una pieza oscura (blanco, como antes).
 4. Toca **Escanear** y no muevas el teléfono hasta que termine (unos 20 s).
 5. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190).
 6. Toca **Enviar mapa al letrero**. El letrero se reinicia (espera 10 s y vuelve a conectar).
@@ -166,7 +166,7 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 
 Cada pintura es un bloque normal: lo mueves, lo estiras, le pones aparecer / desaparecer. Varias pinturas seguidas con fundido = una animación. Solo se ven los LEDs del grupo de la pista.
 
-**En el teléfono:** botón **Pintar el letrero (LED por LED)**. Pintas con el dedo y el letrero lo muestra en vivo. *Todo*, *Logo* y *Texto* rellenan esa zona. **Guardar en el letrero** (icono arriba a la derecha) deja la pintura fija en el letrero, también después de un corte de luz (reemplaza el show del Estudio guardado en el letrero).
+**En el teléfono:** botón **Pintar el letrero (LED por LED)**. Pintas con el dedo y el letrero lo muestra en vivo. *Todo*, *Logo* y *Texto* rellenan esa zona. Con la **lupa** (desde 0.32) mueves y agrandas el dibujo con dos dedos; al volver al pincel, pinta más fino para tocar un solo LED. **Guardar en el letrero** (icono arriba a la derecha) deja la pintura fija en el letrero, también después de un corte de luz (reemplaza el show del Estudio guardado en el letrero).
 
 ### 7f. Diseñador de efectos y biblioteca (desde 0.11)
 
@@ -324,7 +324,7 @@ Al **Importar logo SVG o DXF**, si el archivo tiene líneas de varios colores (p
 Funciona con los grupos que vienen de **Importar logo SVG o DXF** (el programa guarda el dibujo de cada grupo).
 
 - **Mapa sin escanear**: cada LED queda en su lugar según el dibujo. En **contorno** la cinta sigue la línea del SVG en su orden y sentido; en **relleno** va en columnas dentro de cada forma, de izquierda a derecha, bajando y subiendo en zigzag, cada *X* cm; los **módulos** (píxeles de 12 mm) quedan en una cuadrícula dentro de la letra. El punto verde marca el primer LED de cada grupo (activa **Ruta de la cinta** para verla). **Instala la cinta igual que la ruta**; si no se puede, usa el escaneo de siempre.
-- **Enviar mapa al letrero** (con el letrero conectado en la pantalla de inicio) o **Guardar ledmap.json**. También envía los grupos y una imagen del letrero para el Estudio.
+- Desde 0.32 el mapa **no se envía al letrero** desde aquí: el instalador pone la cinta a su manera, así que el mapa real sale del **escaneo con el teléfono**. La ruta sirve de referencia y para la guía.
 - **Vista de noche**: carga una **foto de la fachada**, arrastra el letrero a su lugar, cambia el tamaño con la rueda del mouse o el deslizador y elige un efecto. **Guardar imagen para el cliente (PNG)** sirve para mandarla junto con la cotización.
 - **Archivos de corte (SVG / DXF)** para Aspire, LightBurn o Illustrator, a escala 1:1 en mm, con capas: **CORTE** (rojo) el dibujo, **AGUJEROS** (azul) un agujero por píxel en los grupos de módulos (diámetro editable, 12 mm por defecto), **RUTA** (verde) el camino de la cinta con sus saltos y **TEXTO** con el nombre y los LED de cada grupo.
 - **Usar esta vista en la cotización**: la imagen de noche va en la **Cotización PDF** para que el cliente vea su letrero encendido. Sin imagen, la cotización lleva el dibujo del letrero con sus LED.
