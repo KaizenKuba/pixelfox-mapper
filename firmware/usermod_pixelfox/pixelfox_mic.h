@@ -8,14 +8,37 @@
 //   + beats (AudioReactive's own peak flag), FFT bands, AR settings.
 // /pfmic.json = last values + history, /pfmic.csv = history to download.
 //
-// Reads AudioReactive's file-level values directly: this header is included
-// in wled00/usermods_list.cpp after audio_reactive.h.
+// WLED 0.15: reads AudioReactive's file-level values directly (this header
+// is included in wled00/usermods_list.cpp after audio_reactive.h).
+// WLED 16: AudioReactive is its own file; firmware/build.sh adds small
+// pfAr_*() functions at its end that hand out the same values.
 //
 // Copyright (c) 2026 Quba Laser Lab. EUPL-1.2 (same as WLED).
 #pragma once
 
 #include "wled.h"
 #include "pixelfox_fx.h"
+
+#if defined(REGISTER_USERMOD) && defined(PF_AR_ACCESS)
+float pfAr_micDataReal();
+float pfAr_sampleAvg();
+float pfAr_multAgc();
+float pfAr_sampleAgc();
+bool pfAr_bandPass();
+#define PF_HAVE_AR 1
+#define PF_AR_MIC pfAr_micDataReal()
+#define PF_AR_AVG pfAr_sampleAvg()
+#define PF_AR_MULTAGC pfAr_multAgc()
+#define PF_AR_SAMPLEAGC pfAr_sampleAgc()
+#define PF_AR_BANDPASS pfAr_bandPass()
+#elif defined(USERMOD_AUDIOREACTIVE)
+#define PF_HAVE_AR 1
+#define PF_AR_MIC micDataReal
+#define PF_AR_AVG sampleAvg
+#define PF_AR_MULTAGC multAgc
+#define PF_AR_SAMPLEAGC sampleAgc
+#define PF_AR_BANDPASS useBandPassFilter
+#endif
 
 namespace pfmic {
 
@@ -38,7 +61,7 @@ static float pfNow = 0;
 static uint32_t lastPf = 0;
 
 static bool haveAr() {
-#ifdef USERMOD_AUDIOREACTIVE
+#ifdef PF_HAVE_AR
   return true;
 #else
   return false;
@@ -56,8 +79,8 @@ static float volumeNow(bool& peak) {
 // Called from the usermod's loop() on every pass.
 static void loop() {
   if (!haveAr()) return;
-#ifdef USERMOD_AUDIOREACTIVE
-  float m = fabsf(micDataReal);
+#ifdef PF_HAVE_AR
+  float m = fabsf(PF_AR_MIC);
   if (m > slotMic) slotMic = m;
 #endif
   bool pk;
@@ -74,8 +97,8 @@ static void loop() {
   s.ms = (uint16_t)min<uint32_t>(now - lastSlot, 60000);
   lastSlot = now;
   s.mic = slotMic;
-#ifdef USERMOD_AUDIOREACTIVE
-  s.avg = sampleAvg;
+#ifdef PF_HAVE_AR
+  s.avg = PF_AR_AVG;
 #else
   s.avg = 0;
 #endif
@@ -100,10 +123,10 @@ static void settings(JsonObject o) {
     JsonObject cfg = o.createNestedObject(F("cfg"));
     ar->addToConfig(cfg);
   }
-#ifdef USERMOD_AUDIOREACTIVE
-  o[F("multAgc")] = multAgc;
-  o[F("sampleAgc")] = sampleAgc;
-  o[F("bandPass")] = useBandPassFilter;
+#ifdef PF_HAVE_AR
+  o[F("multAgc")] = PF_AR_MULTAGC;
+  o[F("sampleAgc")] = PF_AR_SAMPLEAGC;
+  o[F("bandPass")] = PF_AR_BANDPASS;
 #endif
 }
 

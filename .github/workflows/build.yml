@@ -38,6 +38,14 @@ jobs:
         with: { channel: stable }
       - run: flutter pub get && flutter build windows --release
         working-directory: app
+      # esptool.exe next to the app: "Instalar en una placa nueva (USB)" erases and flashes an empty ESP32.
+      - name: Add esptool
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/espressif/esptool/releases/download/v4.8.1/esptool-v4.8.1-win64.zip -OutFile esptool.zip
+          Expand-Archive esptool.zip -DestinationPath esptool
+          $exe = Get-ChildItem esptool -Recurse -Filter esptool.exe | Select-Object -First 1
+          Copy-Item $exe.FullName app/build/windows/x64/runner/Release/esptool.exe
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-windows, path: app/build/windows/x64/runner/Release }
   firmware:
@@ -55,8 +63,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-wled-0.15.0
-      - run: pip install -q platformio
+          key: pio-wled-16.0.1
+      - run: pip install -q platformio esptool
       - name: Build WLED + Pixel Fox
         run: |
           V=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
@@ -100,4 +108,5 @@ jobs:
           - Android (any phone): pixelfox-mapper-*-android.apk
           - Android, smaller file (most modern phones, e.g. Samsung A34): pixelfox-mapper-*-android-arm64-small.apk
           - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe: Estudio Pixel Fox (show designer) + demo (the camera scan runs on the phone)
-          - ESP32 firmware (WLED 0.15 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin, install in WLED: Config > Security & Updates > Manual OTA update"
+          - ESP32 firmware (WLED 16.0.1 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin = update over Wi-Fi (WLED: Config > Security & Updates > Manual OTA update; coming from 0.34 or older = WLED 0.15: save a backup first, and if the board does not come back use the -usb.bin); pixelfox-wled-*-esp32-usb.bin = new empty board over USB (PC app: Instalar en una placa nueva)
+          - ESP32-S3 (8 MB+, PSRAM): pixelfox-wled-*-esp32s3.bin and pixelfox-wled-*-esp32s3-usb.bin (test build)"

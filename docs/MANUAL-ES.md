@@ -1,6 +1,13 @@
-# Manual de Pixel Fox (versión 0.34)
+# Manual de Pixel Fox (versión 0.35)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.35:**
+- **Firmware nuevo sobre WLED 16.0.1**: el mismo código de sonido que tu árbol de Navidad. **Después de actualizar, envía de nuevo tu show** (Estudio o Mi show), porque cambian los números de los efectos (§2).
+- **Instalar en una placa nueva (USB)** desde el PC: borra y graba una ESP32 vacía, sin otros programas (§2b).
+- **Tipo de LED**: WS2812B, WS2815, WS2811, GS8208, SK6812 RGBW, WS2805, APA102 y más, con orden de colores y pin (§2c). Más cintas y la ESP32-S3 en la biblioteca del Planificador.
+- **Teléfono: Efectos y Mi show**: los efectos como cuadritos animados sobre TU letrero, por grupos, y Mi show como una lista simple (efecto + segundos) (§7).
+- Placa **ESP32-S3**: firmware de prueba (`-esp32s3`).
 
 **Lo nuevo en 0.34:**
 - **Escaneo a color nuevo** (rojo, verde y azul): con la luz del taller encendida, en unas 8 fotos, con barrita de luz, contador de puntos, **Escanear sólo los que faltan**, **Completar huecos** y **Enviar informe del escaneo** (§4).
@@ -35,7 +42,9 @@ Todos los archivos están en: https://github.com/KaizenKuba/pixelfox-mapper/rele
 
 | Archivo | Para qué |
 |---|---|
-| `pixelfox-wled-X-esp32.bin` | Firmware del ESP32 (WLED + efectos Pixel Fox) |
+| `pixelfox-wled-X-esp32.bin` | Firmware del ESP32 para actualizar por Wi-Fi (OTA) |
+| `pixelfox-wled-X-esp32-usb.bin` | Firmware completo para una ESP32 vacía, por USB (§2b) |
+| `pixelfox-wled-X-esp32s3.bin` / `-esp32s3-usb.bin` | Lo mismo para ESP32-S3 (prueba) |
 | `pixelfox-mapper-X-android-arm64-small.apk` | App del teléfono |
 | `pixelfox-mapper-X-windows.zip` | App para PC |
 
@@ -49,9 +58,37 @@ Todos los archivos están en: https://github.com/KaizenKuba/pixelfox-mapper/rele
 
 El mapa y los ajustes se mantienen al actualizar.
 
-**Primera configuración de WLED (solo letreros nuevos):**
-- **Config > LED Preferences**: número total de LEDs, tipo de LED y pin de datos. Guardar.
+**Desde 0.35 el firmware usa WLED 16.0.1** (antes 0.15). Es un salto grande, así que al pasar de 0.34 o anterior a 0.35:
+1. **Primero el respaldo:** en la app, **Instalación y mantenimiento > Guardar respaldo** (§ respaldo). Así nada se pierde.
+2. Actualiza por Wi-Fi como arriba.
+3. Si la placa **no vuelve en 2 minutos** (no aparece el Wi-Fi `WLED-AP`), no pasa nada: conéctala por USB al PC y usa **Instalar en una placa nueva** (§2b). Después **Restaurar respaldo**.
+- El mapa, el Wi-Fi y los ajustes se mantienen.
+- Los **números de los efectos cambian**. La app arregla sola el show que arranca al encender cuando te conectas. Si aun así el show no parte, envíalo de nuevo (Estudio o Mi show > Enviar al letrero). Los presets que guardaste a mano en WLED pueden mostrar otro efecto: revísalos.
+- El sonido usa el mismo código AudioReactive que WLED 16.0.1 (tu árbol). Pines del micrófono: SD 32, WS 15, SCK 14.
+
+**Primera configuración (solo letreros nuevos):**
+- En la app: **Tipo de LED** (§2c): tipo de cinta, número de píxeles y pin. O en WLED: **Config > LED Preferences**.
 - No configures 2D / matriz: la app lo hace sola al enviar el mapa.
+
+### 2b. Instalar en una placa nueva por USB (PC con Windows, desde 0.35)
+
+Para una ESP32 **vacía** (recién comprada) o que ya no arranca. Si el letrero funciona, actualiza por Wi-Fi como siempre.
+1. Enchufa la placa al PC con un cable USB **de datos** (algunos cables solo cargan).
+2. En la app del PC: **Instalar en una placa nueva (USB)**. Elige el puerto (COM…). Si no aparece ninguno, instala el driver CH340 o CP2102 (el chip USB de tu placa).
+3. **Detectar placa**: dice si es ESP32 clásica o ESP32-S3 y cuánta memoria tiene. Una ESP8266 no sirve (no tiene memoria para el mapa, el sonido y los shows).
+4. **Borrar e instalar**: la app descarga el firmware de esta versión, borra la placa y la graba (1–2 minutos).
+5. Desenchufa y enchufa. La placa crea el Wi-Fi **WLED-AP** (clave `wled1234`). Conéctate y escribe `4.3.2.1` en la app.
+
+Si dice que la placa no respondió: mantén apretado el botón **BOOT** de la placa, toca de nuevo **Borrar e instalar** y suéltalo cuando empiece a escribir.
+
+### 2c. Tipo de LED (desde 0.35)
+
+En la app, pantalla principal > **Tipo de LED**. Para cada salida de la placa eliges:
+- **Cinta**: WS2812B / WS2813, **WS2815** (12 V, con línea de respaldo), WS2811 12 V (3 LED por píxel, neón y módulos), GS8208, SK6812 RGBW, WS2805 (con dos blancos), TM1814, TM1914, SM16825, UCS8903/8904, APA102 / SK9822 (dos cables: datos y reloj) y otras.
+- **Orden de colores**: si pides rojo y sale verde, cambia GRB por RGB (o BRG en algunos WS2811).
+- **Píxeles** y **pin**.
+
+**Guardar en el letrero** lo aplica al tiro, sin reiniciar.
 
 ## 3. La app del teléfono
 
@@ -61,7 +98,7 @@ El mapa y los ajustes se mantienen al actualizar.
 
 La pantalla principal tiene:
 - **Escanear letrero**: crea el mapa con la cámara (también **por grupos**, para letreros grandes).
-- **Editor de show (línea de tiempo)**: solo en el teléfono. En el PC se usa el **Estudio Pixel Fox** (§7b).
+- **Efectos y Mi show**: solo en el teléfono (§7). En el PC se usa el **Estudio Pixel Fox** (§7b).
 - **Pintar el letrero (LED por LED)**.
 - **Efectos (PF + WLED, en el letrero)**: prueba cualquier efecto con colores y paletas.
 - **Borrar mapa del letrero**: empieza de cero sin formatear el ESP32.
@@ -150,9 +187,22 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 - Para usar **tus propios colores**: elige el color en la rueda de colores de WLED (Color 1, 2 y 3) y la paleta **"\* Color 1"**, **"\* Colors 1&2"** o **"\* Color Gradient"**.
 - En la app: si tocas un color en un efecto PF con paleta Default, la app cambia sola a "\* Color 1".
 
-## 7. Editor de show (línea de tiempo, solo teléfono)
+## 7. Efectos y Mi show (teléfono, desde 0.35)
 
-Desde 0.33 este editor simple está **solo en el teléfono**. En el PC los shows se hacen en el **Estudio** (§7b), que hace todo lo de aquí y mucho más.
+**Efectos**: cada efecto es un cuadrito que se mueve **sobre tu letrero** (con el mapa del escaneo), igual que en el ESP32, porque usa el mismo programa. Están por grupos: Movimiento, Fuego y clima, Brillos y fiesta, Neón y Música (🎤 = reacciona al micrófono).
+- **Toca un cuadrito**: el letrero muestra ese efecto al tiro.
+- **+** : lo agrega a Mi show.
+
+**Mi show**: una lista simple.
+1. Cada fila es un efecto con sus segundos (− / +). Arrastra las filas para cambiar el orden; el tacho las quita.
+2. Abajo ves cuánto dura el show completo.
+3. **Enviar al letrero**: el show queda guardado en el ESP32 y se repite solo, también después de un corte de luz. Entre efecto y efecto hay un cambio suave.
+
+Mi show se guarda en el teléfono: puedes cerrar la app y seguir después.
+
+### 7a. Editor de línea de tiempo (antiguo)
+
+Sigue en el teléfono, más abajo, para los **shows de temporada** (Fiestas Patrias, Navidad…). En el PC los shows se hacen en el **Estudio** (§7b).
 
 
 1. **Efectos listos**: toca el botón de estrellas (arriba a la derecha) para cargar un show de temporada: Fiestas Patrias, Navidad, Año Nuevo, Halloween, San Valentín, Fiesta (con música).
