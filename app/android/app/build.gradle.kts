@@ -29,6 +29,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // The effects engine (firmware/preview/pf_engine.cpp) for the gallery previews.
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+        }
+    }
+
     buildTypes {
         release {
             // TODO: Add your own signing config for the release build.

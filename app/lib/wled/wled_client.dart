@@ -379,6 +379,15 @@ class WledClient {
     await _state({'ps': studioPreset});
   }
 
+  /// Effect number of "PF Studio show" on this board, or null when the
+  /// firmware has none (older than 0.10).
+  Future<int?> studioFxId() async {
+    final fx = ((await pixelFoxConfig())['studioFx'] as num?)?.toInt() ?? 255;
+    if (fx != 255) return fx;
+    final st = (await effects()).where((e) => e.name == 'PF Studio show');
+    return st.isEmpty ? null : st.first.id;
+  }
+
   /// Turns the strip into one W x H matrix panel so 2D effects use the map.
   Future<void> setMatrix(int width, int height) async {
     final body = jsonEncode({

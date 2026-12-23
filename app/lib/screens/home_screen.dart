@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../scan/rig.dart';
 import '../signs/sign_book_store.dart';
+import '../gallery/my_show_screen.dart';
 import '../planner/planner_screen.dart';
 import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
@@ -26,13 +27,13 @@ import 'rgb_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'signs_screen.dart';
+import 'led_setup_screen.dart';
 import 'live_text_screen.dart';
 import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
 import 'usb_install_screen.dart';
-import 'timeline_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -341,15 +342,16 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               ),
           ],
           if (_wled != null) ...[
-            // The old show editor (v0.6) only on the phone: on the PC the
-            // Studio makes shows (Mamfred, 22.12: two editors confuse).
+            // Phone: effects as animated tiles + "Mi show" list (Mamfred,
+            // 23.12: the old timeline editor was too cumbersome on a phone).
+            // On the PC the Studio makes shows.
             if (_cameraPlatform) ...[
               const SizedBox(height: 10),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.view_timeline),
-                label: Text(S.of('show')),
+              FilledButton.icon(
+                icon: const Icon(Icons.view_module),
+                label: Text(tr('Efectos y Mi show', 'Effects and My show')),
                 onPressed: () => Navigator.of(context)
-                    .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
+                    .push(MaterialPageRoute(builder: (_) => MyShowScreen(wled: _wled))),
               ),
             ],
             const SizedBox(height: 10),
@@ -404,6 +406,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                   ? null
                   : () => Navigator.of(context)
                       .push(MaterialPageRoute(builder: (_) => SignCareScreen(wled: _wled!, info: _info!))),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.linear_scale),
+              label: Text(tr('Tipo de LED (WS2812B, WS2815, WS2811…)', 'LED type (WS2812B, WS2815, WS2811…)')),
+              onPressed: _wled == null
+                  ? null
+                  : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LedSetupScreen(wled: _wled!))),
             ),
             const SizedBox(height: 10),
             TextButton.icon(
