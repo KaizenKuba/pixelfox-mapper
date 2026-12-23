@@ -38,6 +38,14 @@ jobs:
         with: { channel: stable }
       - run: flutter pub get && flutter build windows --release
         working-directory: app
+      # esptool.exe next to the app: "Instalar en una placa nueva (USB)" erases and flashes an empty ESP32.
+      - name: Add esptool
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://github.com/espressif/esptool/releases/download/v4.8.1/esptool-v4.8.1-win64.zip -OutFile esptool.zip
+          Expand-Archive esptool.zip -DestinationPath esptool
+          $exe = Get-ChildItem esptool -Recurse -Filter esptool.exe | Select-Object -First 1
+          Copy-Item $exe.FullName app/build/windows/x64/runner/Release/esptool.exe
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-windows, path: app/build/windows/x64/runner/Release }
   firmware:

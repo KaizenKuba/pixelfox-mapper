@@ -31,6 +31,7 @@ import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
+import 'usb_install_screen.dart';
 import 'timeline_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -429,6 +430,14 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               ),
             )),
           ),
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.usb),
+              label: Text(tr('Instalar en una placa nueva (USB)', 'Install on a new board (USB)')),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UsbInstallScreen())),
+            ),
+          ],
           const SizedBox(height: 28),
           const Divider(),
           const SizedBox(height: 8),
