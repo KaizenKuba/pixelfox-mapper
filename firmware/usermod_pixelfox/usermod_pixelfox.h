@@ -10,6 +10,18 @@
 #pragma once
 
 #include "wled.h"
+
+// WLED 16 effect functions return nothing (0.15: the frame time). Our
+// effects keep returning the frame time inside; the wrappers adapt it.
+#ifdef REGISTER_USERMOD
+#define PF_WLED16 1
+#define PF_FX_RET void
+#define PF_FX_CALL(x) (void)(x)
+#else
+#define PF_FX_RET uint16_t
+#define PF_FX_CALL(x) return (x)
+#endif
+
 #include "pixelfox_show.h"
 #include "pixelfox_mic.h"
 
@@ -288,9 +300,9 @@ static uint16_t runStudio() {
   }
   return FRAMETIME;
 }
-static uint16_t mode_pf_studio() { return runStudio(); }
+static PF_FX_RET mode_pf_studio() { PF_FX_CALL(runStudio()); }
 
-#define PF_MODE(n) static uint16_t mode_pf_##n() { return run(n); }
+#define PF_MODE(n) static PF_FX_RET mode_pf_##n() { PF_FX_CALL(run(n)); }
 PF_MODE(0) PF_MODE(1) PF_MODE(2) PF_MODE(3) PF_MODE(4) PF_MODE(5) PF_MODE(6) PF_MODE(7)
 PF_MODE(8) PF_MODE(9) PF_MODE(10) PF_MODE(11) PF_MODE(12) PF_MODE(13) PF_MODE(14) PF_MODE(15)
 PF_MODE(16) PF_MODE(17) PF_MODE(18) PF_MODE(19) PF_MODE(20) PF_MODE(21) PF_MODE(22) PF_MODE(23)
@@ -340,7 +352,7 @@ class PixelFoxUsermod : public Usermod {
  public:
   void setup() override {
     using namespace pfwled;
-    uint16_t (*fns[])() = {mode_pf_0, mode_pf_1, mode_pf_2, mode_pf_3, mode_pf_4, mode_pf_5,
+    PF_FX_RET (*fns[])() = {mode_pf_0, mode_pf_1, mode_pf_2, mode_pf_3, mode_pf_4, mode_pf_5,
                            mode_pf_6, mode_pf_7, mode_pf_8, mode_pf_9, mode_pf_10, mode_pf_11,
                            mode_pf_12, mode_pf_13, mode_pf_14, mode_pf_15, mode_pf_16, mode_pf_17,
                            mode_pf_18, mode_pf_19, mode_pf_20, mode_pf_21, mode_pf_22, mode_pf_23,
@@ -374,7 +386,11 @@ class PixelFoxUsermod : public Usermod {
     Segment& seg = strip.getSegment(0);
     unsigned W = Segment::maxWidth, H = Segment::maxHeight;
     if (seg.start != 0 || seg.startY != 0 || seg.stop != W || seg.stopY != H) {
+#ifdef PF_WLED16
+      seg.setGeometry(0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H);
+#else
       strip.setSegment(0, 0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H);
+#endif
       pfwled::forceRebuild = true;
       stateChanged = true;
     }
@@ -525,7 +541,11 @@ class PixelFoxUsermod : public Usermod {
     JsonObject obj = doc.to<JsonObject>();
     obj.createNestedObject(F("AudioReactive"))[F("enabled")] = true;
     ar->readFromJsonState(obj);
+#ifdef PF_WLED16
+    configNeedsWrite = true;
+#else
     doSerializeConfig = true;
+#endif
   }
 
   uint32_t lastCheck_ = 0;

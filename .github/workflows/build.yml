@@ -55,8 +55,8 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.platformio
-          key: pio-wled-0.15.0
-      - run: pip install -q platformio
+          key: pio-wled-16.0.1
+      - run: pip install -q platformio esptool
       - name: Build WLED + Pixel Fox
         run: |
           V=$(grep '^version:' app/pubspec.yaml | sed 's/version: *//; s/+.*//')
@@ -100,4 +100,5 @@ jobs:
           - Android (any phone): pixelfox-mapper-*-android.apk
           - Android, smaller file (most modern phones, e.g. Samsung A34): pixelfox-mapper-*-android-arm64-small.apk
           - Windows: unzip pixelfox-mapper-*-windows.zip and run pixelfox_mapper.exe: Estudio Pixel Fox (show designer) + demo (the camera scan runs on the phone)
-          - ESP32 firmware (WLED 0.15 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin, install in WLED: Config > Security & Updates > Manual OTA update"
+          - ESP32 firmware (WLED 16.0.1 + AudioReactive + Pixel Fox effects): pixelfox-wled-*-esp32.bin = update over Wi-Fi (WLED: Config > Security & Updates > Manual OTA update); pixelfox-wled-*-esp32-usb.bin = new empty board over USB (PC app: Instalar en una placa nueva)
+          - ESP32-S3 (8 MB+, PSRAM): pixelfox-wled-*-esp32s3.bin and pixelfox-wled-*-esp32s3-usb.bin (test build)"
