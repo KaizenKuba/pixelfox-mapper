@@ -33,6 +33,7 @@ import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
 import 'sign_care_screen.dart';
+import 'timeline_screen.dart';
 import 'usb_install_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -352,6 +353,13 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                 label: Text(tr('Efectos y Mi show', 'Effects and My show')),
                 onPressed: () => Navigator.of(context)
                     .push(MaterialPageRoute(builder: (_) => MyShowScreen(wled: _wled))),
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.view_timeline),
+                label: Text(tr('Editor de línea de tiempo (antiguo, shows de temporada)',
+                    'Timeline editor (old, seasonal shows)')),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
               ),
             ],
             const SizedBox(height: 10),

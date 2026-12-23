@@ -1,4 +1,4 @@
-// Pixel Fox usermod for WLED 0.15: adds the "PF ..." effects that follow
+// Pixel Fox usermod for WLED (16.0.1; still builds on 0.15): adds the "PF ..." effects that follow
 // the real shape of the sign (from the camera scan / ledmap.json).
 //
 // The LED positions come from WLED's own 2D mapping: grid cell k shows
