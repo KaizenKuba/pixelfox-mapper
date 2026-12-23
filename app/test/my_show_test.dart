@@ -28,9 +28,13 @@ void main() {
   testWidgets('tiles animate the real effects; + builds Mi show; send uploads it', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final paths = <String>[];
+    final states = <Map<String, dynamic>>[];
     final client = MockClient((r) async {
       paths.add('${r.method} ${r.url.path}');
       if (r.url.path == '/json/cfg') return http.Response(jsonEncode({'um': {'PixelFox': {'studioFx': 230}}}), 200);
+      if (r.url.path == '/json/effects') return http.Response(jsonEncode(['Solid', 'PF Auto show', 'PF Sweep']), 200);
+      if (r.url.path == '/json/fxdata') return http.Response('[]', 404);
+      if (r.method == 'POST' && r.url.path == '/json/state') states.add(jsonDecode(r.body) as Map<String, dynamic>);
       return http.Response('{"success":true}', 200);
     });
     tester.view.physicalSize = const Size(800, 1600);
@@ -48,6 +52,16 @@ void main() {
     expect(find.text('Movimiento'), findsOneWidget);
     expect(find.text('Sweep'), findsOneWidget);
     expect(find.textContaining('letrero de ejemplo'), findsNothing);
+
+    // Tapping a tile shows it on the sign with every PF option set, so a
+    // palette or zone left from the effect before can't change it.
+    await http.runWithClient(() async {
+      await tester.tap(find.text('Sweep'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await tester.pump();
+    }, () => client);
+    final seg = (states.last['seg'] as List).first as Map;
+    expect([seg['fx'], seg['pal'], seg['c3'], seg['c1'], seg['o1']], [2, 0, 16, 128, false]);
 
     await tester.tap(find.widgetWithIcon(IconButton, Icons.playlist_add).first);
     await tester.pump();

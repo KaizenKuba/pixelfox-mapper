@@ -70,6 +70,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
 
   @override
   void dispose() {
+    _liveTimer?.cancel();
     _ticker.dispose();
     super.dispose();
   }
@@ -77,19 +78,21 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   Future<void> _start() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = decodePieces(prefs.getString(_piecesKey));
+    // Show the saved list before any network read, so a "+" tapped early
+    // adds to it instead of replacing it.
+    if (mounted) setState(() => _pieces = saved);
     var leds = widget.leds;
     final w = widget.wled;
-    if (leds == null && w != null) {
+    if (w != null) {
       try {
-        leds = (await signFromBoard(w))?.leds;
+        leds ??= (await signFromBoard(w))?.leds;
         _boardFx = await w.effects();
       } on Exception {
-        leds = null;
+        // No sign answer: tiles still play here, only "try on the sign" is off.
       }
     }
     if (!mounted) return;
     setState(() {
-      _pieces = saved;
       if (leds != null && leds.whereType<math.Point<double>>().isNotEmpty) {
         _leds = leds;
         _demoSign = false;
@@ -127,15 +130,101 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
     return null;
   }
 
-  Future<void> _tryOnSign(String name) async {
+  Future<void> _tryOnSign(String name, [ShowPiece? piece]) async {
     final w = widget.wled, id = _boardId(name);
     if (w == null || id == null) return;
+    final p = piece ?? ShowPiece(id, name);
     try {
-      await w.setEffect(fx: id);
+      // Every PF option, so the sign looks like the tile (WLED keeps the
+      // palette and zone of the effect before when only the number is sent).
+      await w.setSegment(p.liveSegment(id));
       if (mounted) setState(() => _liveName = name);
     } on Exception catch (e) {
       _snack('${S.of('error')}: $e');
     }
+  }
+
+  Timer? _liveTimer;
+  ShowPiece? _livePiece;
+
+  /// Settings of piece [i] (speed, brightness...), shown live on the sign.
+  Future<void> _editPiece(int i) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, setSheet) {
+          final p = _pieces[i];
+          void set(ShowPiece n) {
+            setSheet(() {});
+            unawaited(_savePieces([..._pieces]..[i] = n));
+            // Throttle: at most one update every 200 ms while dragging,
+            // always ending with the latest value.
+            _livePiece = n;
+            _liveTimer ??= Timer(const Duration(milliseconds: 200), () async {
+              final last = _livePiece;
+              _livePiece = null;
+              if (last != null) await _tryOnSign(last.name, last);
+              _liveTimer = null;
+              final again = _livePiece;
+              if (again != null && mounted) await _tryOnSign(again.name, again);
+            });
+          }
+
+          Widget slider(String label, int v, int min, ShowPiece Function(int) f) => Row(
+            children: [
+              SizedBox(width: 110, child: Text(label)),
+              Expanded(
+                child: Slider(value: v.toDouble(), min: min.toDouble(), max: 255, onChanged: (x) => set(f(x.round()))),
+              ),
+            ],
+          );
+
+          return SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tileName(p.name), style: Theme.of(c).textTheme.titleLarge),
+                  Text(
+                    widget.wled == null || _boardId(p.name) == null
+                        ? tr('Se guarda en Mi show.', 'Saved in My show.')
+                        : tr(
+                            'Lo ves en el letrero mientras lo cambias.',
+                            'You see it on the sign while you change it.',
+                          ),
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                  slider(tr('Velocidad', 'Speed'), p.speed, 0, (x) => p.copyWith(speed: x)),
+                  slider(tr('Intensidad', 'Intensity'), p.amount, 0, (x) => p.copyWith(amount: x)),
+                  slider(tr('Brillo', 'Brightness'), p.bright, minPieceBright, (x) => p.copyWith(bright: x)),
+                  slider(tr('Cambio de color', 'Colour shift'), p.hue, 0, (x) => p.copyWith(hue: x)),
+                  slider(tr('Tamaño', 'Size'), p.size, 0, (x) => p.copyWith(size: x)),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Espejo', 'Mirror')),
+                    value: p.mirror,
+                    onChanged: (v) => set(p.copyWith(mirror: v)),
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Al revés', 'Reverse')),
+                    value: p.reverse,
+                    onChanged: (v) => set(p.copyWith(reverse: v)),
+                  ),
+                  TextButton(
+                    onPressed: () => set(ShowPiece(p.fx, p.name, seconds: p.seconds)),
+                    child: Text(tr('Volver a lo normal', 'Back to normal')),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 
   void _snack(String text) {
@@ -330,10 +419,21 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                       ),
                     ],
                   ),
-                  trailing: IconButton(
-                    tooltip: tr('Quitar', 'Remove'),
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => unawaited(_savePieces([..._pieces]..removeAt(i))),
+                  onTap: () => _editPiece(i),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: tr('Velocidad, brillo…', 'Speed, brightness…'),
+                        icon: const Icon(Icons.tune),
+                        onPressed: () => _editPiece(i),
+                      ),
+                      IconButton(
+                        tooltip: tr('Quitar', 'Remove'),
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => unawaited(_savePieces([..._pieces]..removeAt(i))),
+                      ),
+                    ],
                   ),
                 ),
               );

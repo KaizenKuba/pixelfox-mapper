@@ -190,13 +190,14 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 ## 7. Efectos y Mi show (teléfono, desde 0.35)
 
 **Efectos**: cada efecto es un cuadrito que se mueve **sobre tu letrero** (con el mapa del escaneo), igual que en el ESP32, porque usa el mismo programa. Están por grupos: Movimiento, Fuego y clima, Brillos y fiesta, Neón y Música (🎤 = reacciona al micrófono).
-- **Toca un cuadrito**: el letrero muestra ese efecto al tiro.
+- **Toca un cuadrito**: el letrero muestra ese efecto al tiro, en todo el letrero y con sus colores propios, igual que en el cuadrito (desde 0.35.1).
 - **+** : lo agrega a Mi show.
 
 **Mi show**: una lista simple.
 1. Cada fila es un efecto con sus segundos (− / +). Arrastra las filas para cambiar el orden; el tacho las quita.
-2. Abajo ves cuánto dura el show completo.
-3. **Enviar al letrero**: el show queda guardado en el ESP32 y se repite solo, también después de un corte de luz. Entre efecto y efecto hay un cambio suave.
+2. **Toca la fila (o ⚙)**: velocidad, intensidad, brillo, cambio de color, tamaño, espejo y al revés, los mismos ajustes de los efectos PF en WLED. Mientras los mueves lo ves en el letrero. «Volver a lo normal» los deja como venían.
+3. Abajo ves cuánto dura el show completo.
+4. **Enviar al letrero**: el show queda guardado en el ESP32 y se repite solo, también después de un corte de luz. Entre efecto y efecto hay un cambio suave.
 
 Mi show se guarda en el teléfono: puedes cerrar la app y seguir después.
 
