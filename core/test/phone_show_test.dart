@@ -75,4 +75,29 @@ void main() {
       expect(tileName('PF Neon classic'), 'Neon classic');
     });
   });
+
+  group('piece settings (speed, brightness, like the PF effects)', () {
+    test('travel into the show clip and survive saving', () {
+      const p = ShowPiece(2, 'PF Fire', speed: 200, amount: 40, hue: 64, size: 90, bright: 120, mirror: true);
+      final c = phoneShow([p]).clips.single;
+      expect([c.speed, c.amount, c.hue, c.size, c.bright, c.mirror, c.reverse], [200, 40, 64, 90, 120, true, false]);
+      final back = decodePieces(encodePieces([p])).single;
+      expect(back.toJson(), p.toJson());
+    });
+
+    test('old saved pieces get neutral settings', () {
+      final p = decodePieces('[{"fx":2,"name":"PF Fire","s":12,"sx":90}]').single;
+      expect([p.seconds, p.speed, p.amount, p.hue, p.size, p.bright], [12, 90, 128, 0, 128, 255]);
+    });
+
+    test('live preview on the sign sets every PF option, not only the effect', () {
+      final seg = const ShowPiece(2, 'PF Fire').liveSegment(171);
+      expect(seg['fx'], 171);
+      expect(seg['pal'], 0, reason: 'a palette left from the effect before recolours PF effects');
+      expect(seg['c3'], pfZoneAll, reason: 'zone left on "logo only" darkens the text');
+      expect(seg['c1'], 128, reason: 'no colour shift');
+      expect(seg['o1'], isFalse);
+      expect(const ShowPiece(2, 'x', hue: 200).liveSegment(1)['c1'], (200 + 128) & 0xFF);
+    });
+  });
 }

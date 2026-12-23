@@ -490,6 +490,23 @@ class WledClient {
   }
 
   /// Changes the running effect on every segment.
+  /// Sets segment 0 exactly as given (every key is sent), e.g. a PF effect
+  /// with all its options so nothing is left from the effect before.
+  Future<void> setSegment(Map<String, dynamic> seg, {int? brightness}) async {
+    release(); // leave live mode so WLED shows its own effect
+    await http
+        .post(
+          _u('/json/state'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'on': true,
+            'bri': ?brightness,
+            'seg': [seg],
+          }),
+        )
+        .timeout(const Duration(seconds: 4));
+  }
+
   Future<void> setEffect({
     int? fx,
     int? speed,
