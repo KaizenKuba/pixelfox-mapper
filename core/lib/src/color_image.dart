@@ -54,6 +54,7 @@ class ColorImage {
     required int vRowStride,
     int uPixelStride = 1,
     int vPixelStride = 1,
+    bool videoRange = false,
   }) {
     final w = width ~/ 2, h = height ~/ 2;
     final oy = Uint8List(w * h), ou = Uint8List(w * h), ov = Uint8List(w * h);
@@ -69,7 +70,18 @@ class ColorImage {
         ov[k] = v[vr + x * vPixelStride];
       }
     }
+    if (videoRange) _toFullRange(oy, ou, ov);
     return ColorImage(w, h, oy, ou, ov);
+  }
+
+  /// iPhone frames use "video range" (brightness 16..235, colour
+  /// 16..240): stretch them to the full 0..255 the scan expects.
+  static void _toFullRange(Uint8List y, Uint8List u, Uint8List v) {
+    for (var i = 0; i < y.length; i++) {
+      y[i] = _c8(((y[i] - 16) * 255) ~/ 219);
+      u[i] = _c8(128 + ((u[i] - 128) * 255) ~/ 224);
+      v[i] = _c8(128 + ((v[i] - 128) * 255) ~/ 224);
+    }
   }
 
   /// Box downscale by an integer factor.

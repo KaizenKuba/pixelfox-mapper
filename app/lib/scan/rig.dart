@@ -211,7 +211,13 @@ class CameraRig implements ScanRig {
   @override
   Future<void> setExposure(double ev) async {
     final (lo, hi) = await exposureRange();
-    await camera.setExposureOffset(ev.clamp(lo, hi));
+    // Some phones have no exposure compensation: scan without it.
+    if (lo >= hi) return;
+    try {
+      await camera.setExposureOffset(ev.clamp(lo, hi));
+    } on CameraException {
+      // Same: the camera refused, keep its own exposure.
+    }
   }
 
   @override
@@ -257,6 +263,7 @@ class CameraRig implements ScanRig {
         vRowStride: uv.bytesPerRow,
         uPixelStride: 2,
         vPixelStride: 2,
+        videoRange: true,
       ).downscale(downscale ~/ 2);
     }
     final u = img.planes[1], v = img.planes[2];
@@ -277,9 +284,14 @@ class CameraRig implements ScanRig {
   @override
   Future<void> finish() async {
     wled.release();
-    if (camera.value.isStreamingImages) await camera.stopImageStream();
-    await camera.setExposureMode(ExposureMode.auto);
-    await camera.setFocusMode(FocusMode.auto);
+    // The screen that owns the camera may already have disposed it.
+    try {
+      if (camera.value.isStreamingImages) await camera.stopImageStream();
+      await camera.setExposureMode(ExposureMode.auto);
+      await camera.setFocusMode(FocusMode.auto);
+    } on CameraException {
+      // Nothing left to reset.
+    }
   }
 }
 

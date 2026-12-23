@@ -17,6 +17,38 @@ ScanResult mergeScans(ScanResult base, ScanResult extra) {
       base.invalidCodes + extra.invalidCodes);
 }
 
+/// Moves the points of [extra] by the median offset of the LEDs that both
+/// scans found, so a second scan lines up with the first one even when
+/// the phone moved a little in between. Without shared LEDs [extra] is
+/// returned as it is.
+ScanResult alignScan(ScanResult base, ScanResult extra) {
+  final dx = <double>[], dy = <double>[];
+  extra.found.forEach((i, p) {
+    final b = base.found[i];
+    if (b == null || b.guessed) return;
+    dx.add(b.x - p.x);
+    dy.add(b.y - p.y);
+  });
+  if (dx.isEmpty) return extra;
+  dx.sort();
+  dy.sort();
+  final ox = dx[dx.length ~/ 2], oy = dy[dy.length ~/ 2];
+  final moved = {
+    for (final e in extra.found.entries)
+      e.key: LedPoint(e.key, e.value.x + ox, e.value.y + oy,
+          pixels: e.value.pixels, confidence: e.value.confidence, spots: e.value.spots)
+  };
+  return ScanResult(extra.ledCount, extra.imageWidth, extra.imageHeight, moved, extra.invalidCodes);
+}
+
+/// Up to [count] found LEDs spread along the strip, lit again in a
+/// "scan only the missing ones" so [alignScan] can line the two up.
+List<int> anchorLeds(ScanResult base, {int count = 8}) {
+  final ids = [for (final e in base.found.entries) if (!e.value.guessed) e.key]..sort();
+  if (ids.length <= count) return ids;
+  return [for (var k = 0; k < count; k++) ids[(k * (ids.length - 1)) ~/ (count - 1)]];
+}
+
 /// "Completar": a strip is continuous, so a LED that was not seen but sits
 /// between two found LEDs goes in between them, evenly spaced.
 ///

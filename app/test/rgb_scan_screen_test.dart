@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -94,7 +95,26 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 4)));
     await tester.pumpAndSettle();
     expect(find.text('60 / 60 encontrados'), findsOneWidget);
-    // 2 LEDs need 1 colour digit: dark + green + 1 + check = 4 photos.
-    expect(rig.shotsByPlan.length, RgbScanPlan(60).photoCount + 4);
+    // 2 missing + 8 found LEDs to line the scans up: 10 codes, 3 colour
+    // digits: dark + green + 3 + check = 6 photos.
+    expect(rig.shotsByPlan.length, RgbScanPlan(60).photoCount + RgbScanPlan(10).photoCount);
+  });
+
+  testWidgets('leaving during a scan stops it without errors', (tester) async {
+    S.lang.value = 'es';
+    final rig = _FakeRig();
+    final nav = GlobalKey<NavigatorState>();
+    await tester.pumpWidget(MaterialApp(navigatorKey: nav, home: const Scaffold()));
+    unawaited(nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => RgbScanScreen(ledCount: 60, rig: rig))));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pump();
+    await tester.tap(find.text('Escanear'));
+    await tester.pump();
+    nav.currentState!.pop();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 2)));
+    await tester.pumpAndSettle();
+    expect(find.byType(RgbScanScreen), findsNothing);
+    expect(find.byType(ResultScreen), findsNothing);
   });
 }

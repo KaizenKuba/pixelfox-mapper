@@ -134,6 +134,20 @@ void main() {
       expect(m.found[1]!.x, 10);
     });
 
+    test('align moves a second scan by the shared LEDs\' offset', () {
+      final a = scan({0: p(0, 0), 1: p(1, 10), 2: p(2, 20)});
+      final b = scan({1: p(1, 13), 2: p(2, 23), 5: p(5, 53)});
+      final m = mergeScans(a, alignScan(a, b));
+      expect(m.found[5]!.x, closeTo(50, 1e-9));
+      expect(m.found[1]!.x, 10);
+    });
+
+    test('anchors are spread along the strip', () {
+      final s = scan({for (var i = 0; i < 100; i++) i: p(i, i * 1.0)}, 100);
+      expect(anchorLeds(s, count: 4), [0, 33, 66, 99]);
+      expect(anchorLeds(scan({1: p(1, 0)}), count: 4), [1]);
+    });
+
     test('merge refuses scans with different photo sizes', () {
       expect(() => mergeScans(scan({}), ScanResult(10, 99, 50, {}, 0)), throwsArgumentError);
     });
@@ -179,6 +193,16 @@ void main() {
       expect(img.y, everyElement(100));
       expect(img.u, [10, 20, 30, 40]);
       expect(img.v, [200, 201, 202, 203]);
+    });
+
+    test('stretches iPhone video-range frames to full range', () {
+      final img = ColorImage.fromYuv420(
+          width: 2, height: 2, yPlane: Uint8List.fromList([16, 16, 235, 235]), yRowStride: 2,
+          u: Uint8List.fromList([240]), v: Uint8List.fromList([16]), uRowStride: 1, vRowStride: 1,
+          videoRange: true);
+      expect(img.y.single, 126);
+      expect(img.u.single, 255);
+      expect(img.v.single, lessThanOrEqualTo(1));
     });
   });
 

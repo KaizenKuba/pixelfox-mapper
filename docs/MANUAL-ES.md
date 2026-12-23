@@ -1,9 +1,11 @@
-# Manual de Pixel Fox (versión 0.33)
+# Manual de Pixel Fox (versión 0.34)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
 
+**Lo nuevo en 0.34:**
+- **Escaneo a color nuevo** (rojo, verde y azul): con la luz del taller encendida, en unas 8 fotos, con barrita de luz, contador de puntos, **Escanear sólo los que faltan**, **Completar huecos** y **Enviar informe del escaneo** (§4).
+
 **Lo nuevo desde tu simulacro (0.32 y 0.33):**
-- **Escaneo a color**: funciona con la luz del taller encendida (§4).
 - La app ya no muestra **1000 LED** al abrirla de nuevo: lee el número real (§4).
 - **Borrar mapa** y **Prueba de instalación** funcionan bien (§4, §14).
 - El **Planificador ya no envía el mapa** al letrero: el mapa real sale del escaneo (§12b).
@@ -72,12 +74,17 @@ Al conectar, la app muestra el **número real de LED** del letrero (por ejemplo 
 
 1. Escribe el número total de LEDs.
 2. Pon el teléfono **fijo** (trípode o caja), en vertical, con todo el letrero en la imagen.
-3. **Escaneo a color** (desde 0.32, encendido de fábrica; interruptor *Escaneo a color (funciona con luz)* debajo del número de LEDs): el letrero se ve verde y el teléfono busca el verde, no el brillo, así que funciona con la luz del taller encendida. Si con mucha luz igual falla, apágalo y escanea en una pieza oscura (blanco, como antes).
-4. Toca **Escanear** y no muevas el teléfono hasta que termine (unos 20 s).
-5. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190).
-6. Toca **Enviar mapa al letrero**. El letrero se reinicia (espera 10 s y vuelve a conectar).
+3. **Escaneo a color** (0.34, encendido de fábrica; interruptor *Escaneo a color (funciona con luz)* debajo del número de LEDs). Toca **Escanear con la cámara**:
+    - El letrero se pone **todo verde** y ves la cámara en vivo.
+    - Baja la **barrita ☀** de la derecha hasta que el taller se vea **negro** y solo queden los puntos verdes. Arriba dice **"Veo N puntos de 190"** y abajo un consejo ("baja la barrita", "¡Bien! Ya puedes escanear").
+    - Toca **Escanear**: unas 8 fotos con los LED en rojo, verde y azul (cada LED dice su número con sus colores). Tarda unos 5 s.
+4. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190). Si faltan algunos:
+    - **Escanear sólo los que faltan (N)**: sin mover el teléfono, escanea solo esos (y unos pocos ya encontrados para alinear). Los encontrados se quedan donde están.
+    - **Completar huecos**: un LED que no se vio, entre dos encontrados, se pone en medio (anillo hueco en el dibujo). Viene encendido; apágalo si no lo quieres.
+5. Toca **Enviar mapa al letrero**. El letrero se reinicia (espera 10 s y vuelve a conectar).
+6. Si algo sale raro, toca **Enviar informe del escaneo**: es un archivo con las fotos del escaneo y los números (cuántos encontrados, si el teléfono se movió, si los LED salieron "quemados"). Mándalo por WhatsApp o correo y vemos exactamente qué pasó.
 
-Si el resultado sale mal: **Borrar mapa del letrero**, y escanea otra vez.
+Con el interruptor apagado se usa el **escaneo blanco antiguo** (a oscuras, unas 18 fotos). Si el resultado sale mal: **Borrar mapa del letrero**, y escanea otra vez.
 
 ### 4b. Letrero grande: escanear por grupos (desde 0.12, mejorado en 0.13)
 
@@ -446,7 +453,7 @@ La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y
 | Problema | Solución |
 |---|---|
 | Parte del letrero queda congelada en efectos WLED | Envía el mapa otra vez desde la app |
-| El escaneo encuentra pocos LEDs | Deja encendido el **escaneo a color**, teléfono fijo, sin sol directo en el letrero. "Borrar mapa" y escanear de nuevo. Si sigue fallando, apaga el escaneo a color y escanea a oscuras |
+| El escaneo encuentra pocos LEDs | Deja encendido el **escaneo a color**, teléfono fijo, y baja la barrita ☀ hasta que el taller se vea negro. Luego **Escanear sólo los que faltan**. Si sigue fallando, **Enviar informe del escaneo** y mándanoslo |
 | La app dice 1000 LED (o otro número raro) | Actualiza a 0.32 o más nueva: lee el número real |
 | Un clip con 🎤 se mueve raro | Falta el firmware 0.33 en el letrero |
 | Los efectos PF no siguen la forma | Falta el mapa: escanear y enviar |

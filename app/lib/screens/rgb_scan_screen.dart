@@ -31,8 +31,13 @@ class RgbScanScreen extends StatefulWidget {
   final CameraController? camera;
   final WledClient? wled;
 
-  const RgbScanScreen(
-      {super.key, required this.ledCount, required this.rig, this.camera, this.wled});
+  const RgbScanScreen({
+    super.key,
+    required this.ledCount,
+    required this.rig,
+    this.camera,
+    this.wled,
+  });
 
   @override
   State<RgbScanScreen> createState() => _RgbScanScreenState();
@@ -51,6 +56,12 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   Timer? _timer;
   bool _ready = false;
   bool _running = false;
+  bool _evChosen = false;
+
+  /// Bumped on every preview start and on leaving: a stale start (or a
+  /// scan still running when the screen closes) stops instead of
+  /// touching the sign.
+  int _gen = 0;
   String _status = '';
   int _done = 0, _total = 0, _tries = 0;
 
@@ -71,32 +82,42 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
 
   @override
   void dispose() {
+    _gen++;
     _timer?.cancel();
+    widget.wled?.release();
     unawaited(widget.rig.finish());
     SystemChrome.setPreferredOrientations([]);
     super.dispose();
   }
 
   Future<void> _startPreview() async {
+    final gen = ++_gen;
+    _timer?.cancel();
+    if (mounted) setState(() => _ready = false);
     try {
       await widget.rig.startPreview(_plan.rgb(1, level: _level));
+      if (gen != _gen) return;
       final (lo, hi) = await widget.rig.exposureRange();
-      // Start well below the automatic exposure: in a lit workshop that
-      // is where the dots stand out.
-      final start = (lo * 0.6).clamp(lo, hi);
+      // First time: start well below the automatic exposure (in a lit
+      // workshop that is where the dots stand out). Later: keep what the
+      // user chose.
+      final start = _evChosen ? _ev.clamp(lo, hi) : (lo * 0.6).clamp(lo, hi);
       await widget.rig.setExposure(start);
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _lo = lo;
         _hi = hi;
         _ev = start;
+        _evChosen = true;
         _ready = true;
         _status = '';
       });
       _timer?.cancel();
       _timer = Timer.periodic(_checkEvery, (_) => unawaited(_look()));
     } on Exception catch (e) {
-      if (mounted) setState(() => _status = '${S.of('error')}: $e');
+      if (mounted && gen == _gen) {
+        setState(() => _status = '${S.of('error')}: $e');
+      }
     }
   }
 
@@ -116,12 +137,25 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
 
   Future<void> _setEv(double v) async {
     setState(() => _ev = v);
-    await widget.rig.setExposure(v);
+    try {
+      await widget.rig.setExposure(v);
+    } on Exception {
+      // This camera can't change it: the scan still works without.
+    }
   }
 
   /// Scans all LEDs, or only [only] (keeping what was found before).
   Future<void> _scan({List<int>? only}) async {
-    final plan = only == null ? _plan : RgbScanPlan.only(only, widget.ledCount);
+    final base = only == null ? null : _base;
+    if (only == null) {
+      _base = null;
+      _background = null;
+    }
+    // A re-scan lights a few found LEDs too, to line the two scans up.
+    final anchors = base == null ? const <int>[] : anchorLeds(base);
+    final leds = only == null ? null : ({...only, ...anchors}.toList()..sort());
+    final plan = leds == null ? _plan : RgbScanPlan.only(leds, widget.ledCount);
+    final gen = _gen;
     _timer?.cancel();
     setState(() {
       _running = true;
@@ -133,15 +167,33 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       if (only == null) await widget.rig.lockForScan();
       final photos = <ColorImage>[];
       for (var i = 0; i < plan.photoCount; i++) {
-        setState(() => _status = '${S.of('photo')} ${i + 1} ${S.of('of')} ${plan.photoCount}');
-        photos.add(await widget.rig.shootColor(plan.rgb(i, level: _level), i + 100 * _tries));
+        if (!mounted || gen != _gen) return;
+        setState(
+          () => _status =
+              '${S.of('photo')} ${i + 1} ${S.of('of')} ${plan.photoCount}',
+        );
+        photos.add(
+          await widget.rig.shootColor(
+            plan.rgb(i, level: _level),
+            i + 100 * _tries,
+          ),
+        );
         if (mounted) setState(() => _done = i + 1);
       }
+      if (!mounted || gen != _gen) return;
+      // Stop the scan colours on the sign while the result is shown.
+      widget.wled?.release();
       setState(() => _status = S.of('decoding'));
-      final outcome = await compute(_decode, (plan.leds, widget.ledCount, photos));
+      final outcome = await compute(_decode, (
+        plan.leds,
+        widget.ledCount,
+        photos,
+      ));
+      if (!mounted || gen != _gen) return;
       _tries++;
-      final base = _base;
-      final result = base == null ? outcome.result : mergeScans(base, outcome.result);
+      final result = base == null
+          ? outcome.result
+          : mergeScans(base, alignScan(base, outcome.result));
       _base = result;
       _background ??= photos[1].gray;
       _lastPhotos = photos;
@@ -149,11 +201,11 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       if (!mounted) return;
       await _showResult(result);
     } on Exception catch (e) {
-      if (mounted) {
-        setState(() {
-          _running = false;
-          _status = '${S.of('error')}: $e';
-        });
+      if (mounted && gen == _gen) {
+        setState(() => _running = false);
+        // Exposure was locked: free it and show the live view again.
+        await _startPreview();
+        if (mounted) setState(() => _status = '${S.of('error')}: $e');
       }
     }
   }
@@ -163,16 +215,18 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
 
   Future<void> _showResult(ScanResult result) async {
     final completed = fillGaps(result);
-    final next = await Navigator.of(context).push<String>(MaterialPageRoute(
-      builder: (_) => ResultScreen(
-        result: result,
-        completed: guessedCount(completed) > 0 ? completed : null,
-        fullPhoto: _background!,
-        wled: widget.wled,
-        canScanMissing: true,
-        onReport: (ctx, shown) => _sendReport(ctx, shown),
+    final next = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ResultScreen(
+          result: result,
+          completed: guessedCount(completed) > 0 ? completed : null,
+          fullPhoto: _background!,
+          wled: widget.wled,
+          canScanMissing: true,
+          onReport: (ctx, shown) => _sendReport(ctx, shown),
+        ),
       ),
-    ));
+    );
     if (!mounted) return;
     final missing = result.missing;
     if (next == ResultScreen.scanMissing && missing.isNotEmpty) {
@@ -205,9 +259,13 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       tries: _tries,
     );
     final html = scanReportHtml(report, scanContactSheet(photos));
-    await saveOrShare(ctx, Uint8List.fromList(utf8.encode(html)),
-        'informe-escaneo.html',
-        mime: 'text/html', extension: 'html');
+    await saveOrShare(
+      ctx,
+      Uint8List.fromList(utf8.encode(html)),
+      'informe-escaneo.html',
+      mime: 'text/html',
+      extension: 'html',
+    );
   }
 
   /// Pixels clearly lit in the all-green photo.
@@ -215,7 +273,7 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
     final dark = photos[0], full = photos[1];
     return [
       for (var i = 0; i < full.y.length; i++)
-        if (full.y[i] - dark.y[i] > 40) i
+        if (full.y[i] - dark.y[i] > 40) i,
     ];
   }
 
@@ -230,8 +288,12 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       rgba[i * 4 + 3] = 255;
     }
     final buf = await ui.ImmutableBuffer.fromUint8List(rgba);
-    final desc = ui.ImageDescriptor.raw(buf,
-        width: c.width, height: c.height, pixelFormat: ui.PixelFormat.rgba8888);
+    final desc = ui.ImageDescriptor.raw(
+      buf,
+      width: c.width,
+      height: c.height,
+      pixelFormat: ui.PixelFormat.rgba8888,
+    );
     final codec = await desc.instantiateCodec();
     return (await codec.getNextFrame()).image;
   }
@@ -239,99 +301,150 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   String _hint(PreviewCheck? c) {
     if (c == null) return tr('Mirando…', 'Looking…');
     if (!c.roomDark) {
-      return tr('El taller todavía se ve claro: baja la barrita ☀',
-          'The room still looks bright: lower the slider ☀');
+      return tr(
+        'El taller todavía se ve claro: baja la barrita ☀',
+        'The room still looks bright: lower the slider ☀',
+      );
     }
     if (c.tooBright) {
-      return tr('Los LED salen muy fuertes (blancos): baja un poco más la barrita',
-          'The LEDs come out too strong (white): lower the slider a bit more');
+      return tr(
+        'Los LED salen muy fuertes (blancos): baja un poco más la barrita',
+        'The LEDs come out too strong (white): lower the slider a bit more',
+      );
     }
     if (c.spots < widget.ledCount * 0.75) {
-      return tr('Faltan puntos: sube un poco la barrita o acerca el teléfono',
-          'Dots are missing: raise the slider a little or move the phone closer');
+      return tr(
+        'Faltan puntos: sube un poco la barrita o acerca el teléfono',
+        'Dots are missing: raise the slider a little or move the phone closer',
+      );
     }
-    return tr('¡Bien! Taller oscuro y puntos claros. Ya puedes escanear.',
-        'Good! Dark room, clear dots. You can scan now.');
+    return tr(
+      '¡Bien! Taller oscuro y puntos claros. Ya puedes escanear.',
+      'Good! Dark room, clear dots. You can scan now.',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final cam = widget.camera;
     final c = _check;
-    final good = c != null && c.roomDark && !c.tooBright && c.spots >= widget.ledCount * 0.75;
-    return Scaffold(
-      appBar: AppBar(
-          title: Text(tr('Escaneo a color · ${_plan.photoCount} fotos',
-              'Colour scan · ${_plan.photoCount} photos'))),
-      body: Column(children: [
-        Expanded(
-          child: Stack(children: [
-            Positioned.fill(
-              child: Container(
-                color: Colors.black,
-                alignment: Alignment.center,
-                child: cam != null
-                    ? CameraPreview(cam)
-                    : _simView != null
-                        ? RawImage(image: _simView, fit: BoxFit.contain)
-                        : const Icon(Icons.pets, size: 96, color: Colors.white24),
-              ),
+    final good =
+        c != null &&
+        c.roomDark &&
+        !c.tooBright &&
+        c.spots >= widget.ledCount * 0.75;
+    return PopScope(
+      // Leaving stops a running scan at once (dispose comes only after the
+      // closing animation).
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) return;
+        _gen++;
+        _timer?.cancel();
+        widget.wled?.release();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(
+            tr(
+              'Escaneo a color · ${_plan.photoCount} fotos',
+              'Colour scan · ${_plan.photoCount} photos',
             ),
-            if (!_running)
-              Positioned(
-                left: 12,
-                top: 12,
-                child: Chip(
-                  avatar: Icon(good ? Icons.check_circle : Icons.blur_on,
-                      color: good ? Colors.green : Colors.orange),
-                  label: Text(c == null
-                      ? '…'
-                      : tr('Veo ${c.spots} puntos de ${widget.ledCount}',
-                          'I see ${c.spots} dots of ${widget.ledCount}')),
-                ),
-              ),
-            if (_ready && !_running)
-              Positioned(
-                right: 4,
-                top: 24,
-                bottom: 24,
-                child: Column(children: [
-                  const Icon(Icons.wb_sunny, color: Colors.white),
-                  Expanded(
-                    child: RotatedBox(
-                      quarterTurns: 3,
-                      child: Slider(
-                        value: _ev.clamp(_lo, _hi),
-                        min: _lo,
-                        max: _hi,
-                        onChanged: (v) => unawaited(_setEv(v)),
-                      ),
+          ),
+        ),
+        body: Column(
+          children: [
+            Expanded(
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Container(
+                      color: Colors.black,
+                      alignment: Alignment.center,
+                      child: cam != null
+                          ? CameraPreview(cam)
+                          : _simView != null
+                          ? RawImage(image: _simView, fit: BoxFit.contain)
+                          : const Icon(
+                              Icons.pets,
+                              size: 96,
+                              color: Colors.white24,
+                            ),
                     ),
                   ),
-                  const Icon(Icons.nightlight_round, color: Colors.white70),
-                ]),
+                  if (!_running)
+                    Positioned(
+                      left: 12,
+                      top: 12,
+                      child: Chip(
+                        avatar: Icon(
+                          good ? Icons.check_circle : Icons.blur_on,
+                          color: good ? Colors.green : Colors.orange,
+                        ),
+                        label: Text(
+                          c == null
+                              ? '…'
+                              : tr(
+                                  'Veo ${c.spots} puntos de ${widget.ledCount}',
+                                  'I see ${c.spots} dots of ${widget.ledCount}',
+                                ),
+                        ),
+                      ),
+                    ),
+                  if (_ready && !_running)
+                    Positioned(
+                      right: 4,
+                      top: 24,
+                      bottom: 24,
+                      child: Column(
+                        children: [
+                          const Icon(Icons.wb_sunny, color: Colors.white),
+                          Expanded(
+                            child: RotatedBox(
+                              quarterTurns: 3,
+                              child: Slider(
+                                value: _ev.clamp(_lo, _hi),
+                                min: _lo,
+                                max: _hi,
+                                onChanged: (v) => unawaited(_setEv(v)),
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.nightlight_round,
+                            color: Colors.white70,
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
               ),
-          ]),
-        ),
-        if (_running) LinearProgressIndicator(value: _total == 0 ? 0 : _done / _total),
-        Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            Text(
-              _running || _status.isNotEmpty
-                  ? _status
-                  : '${tr('Pon el teléfono quieto (en un soporte o apoyado). Baja la barrita ☀ hasta que el taller se vea negro y sólo queden los puntos verdes.', 'Keep the phone still (on a stand or leaning). Lower the ☀ slider until the room looks black and only the green dots are left.')}\n${_hint(c)}',
-              textAlign: TextAlign.center,
             ),
-            const SizedBox(height: 12),
-            FilledButton.icon(
-              icon: const Icon(Icons.play_arrow),
-              label: Text(tr('Escanear', 'Scan')),
-              onPressed: _running || !_ready ? null : () => unawaited(_scan()),
+            if (_running)
+              LinearProgressIndicator(value: _total == 0 ? 0 : _done / _total),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Text(
+                    _running || _status.isNotEmpty
+                        ? _status
+                        : '${tr('Pon el teléfono quieto (en un soporte o apoyado). Baja la barrita ☀ hasta que el taller se vea negro y sólo queden los puntos verdes.', 'Keep the phone still (on a stand or leaning). Lower the ☀ slider until the room looks black and only the green dots are left.')}\n${_hint(c)}',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(tr('Escanear', 'Scan')),
+                    onPressed: _running || !_ready
+                        ? null
+                        : () => unawaited(_scan()),
+                  ),
+                ],
+              ),
             ),
-          ]),
+          ],
         ),
-      ]),
+      ),
     );
   }
 }
