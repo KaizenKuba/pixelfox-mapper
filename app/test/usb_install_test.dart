@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pixelfox_mapper/wled/wled_client.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_mapper/screens/usb_install_screen.dart';
 import 'package:pixelfox_mapper/usb/esptool.dart';
@@ -37,6 +40,14 @@ class FakeTool implements FlashTool {
     }
     return 0;
   }
+}
+
+Uint8List _goodImage() {
+  final b = Uint8List(0x20000);
+  b[0x1000] = 0xE9; // ESP32 bootloader at 0x1000, chip id 0
+  b[0x8000] = 0xAA; // partition table
+  b[0x8001] = 0x50;
+  return b;
 }
 
 void main() {
@@ -82,10 +93,22 @@ void main() {
 
     test('erases first, then writes the whole image at 0x0', () {
       expect(eraseArgs('COM5'), ['--port', 'COM5', '--baud', '460800', 'erase_flash']);
-      expect(writeArgs('COM5', 'esp32s3', 'f.bin'),
-          ['--chip', 'esp32s3', '--port', 'COM5', '--baud', '460800', 'write_flash', '-z', '0x0', 'f.bin']);
-      expect(firmwareUrl('0.35.0', 'esp32').toString(),
-          'https://github.com/KaizenKuba/pixelfox-mapper/releases/download/v0.35.0/pixelfox-wled-0.35.0-esp32-usb.bin');
+      expect(writeArgs('COM5', 'esp32s3', 'f.bin'), [
+        '--chip',
+        'esp32s3',
+        '--port',
+        'COM5',
+        '--baud',
+        '460800',
+        'write_flash',
+        '-z',
+        '0x0',
+        'f.bin',
+      ]);
+      expect(
+        firmwareUrl('0.35.0', 'esp32').toString(),
+        'https://github.com/KaizenKuba/pixelfox-mapper/releases/download/v0.35.0/pixelfox-wled-0.35.0-esp32-usb.bin',
+      );
     });
   });
 
@@ -95,7 +118,11 @@ void main() {
       tester.view.physicalSize = const Size(900, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(home: UsbInstallScreen(tool: t, download: (u) async => '/tmp/fw.bin')));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: UsbInstallScreen(tool: t, download: (u) async => '/tmp/fw.bin', readFile: (_) async => _goodImage()),
+        ),
+      );
       await tester.pumpAndSettle();
       return t;
     }
@@ -140,6 +167,57 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('BOOT'), findsOneWidget);
       expect(find.textContaining('WLED-AP'), findsNothing);
+    });
+  });
+
+  group('board checks before erasing', () {
+    test('small flash and missing PSRAM are caught', () {
+      expect(parseChip('Chip is ESP32-D0WD-V3\nDetected flash size: 2MB').flashOk, isFalse);
+      expect(parseChip('Chip is ESP32-D0WD-V3\nDetected flash size: 4MB').installable, isTrue);
+      final s3 = parseChip('Chip is ESP32-S3 (QFN56)\nFeatures: WiFi, BLE\nDetected flash size: 8MB');
+      expect(s3.installable, isTrue);
+      expect(s3.psramOk, isFalse);
+      expect(parseChip('Chip is ESP32-S3 (QFN56)\nDetected flash size: 4MB').installable, isFalse);
+      expect(
+        parseChip('Chip is ESP32-S3\nFeatures: WiFi, BLE, Embedded PSRAM 8MB\nDetected flash size: 16MB').psramOk,
+        isTrue,
+      );
+    });
+
+    Uint8List image({required int bootAt, required int chipId}) {
+      final b = Uint8List(0x20000);
+      b[bootAt] = 0xE9;
+      b[bootAt + 12] = chipId;
+      b[0x8000] = 0xAA;
+      b[0x8001] = 0x50;
+      return b;
+    }
+
+    test('a hand-picked file must be a whole image for that board', () {
+      expect(checkImage(image(bootAt: 0x1000, chipId: 0), BoardKind.esp32), isNull);
+      expect(checkImage(image(bootAt: 0x0, chipId: 9), BoardKind.esp32s3), isNull);
+      expect(checkImage(image(bootAt: 0x0, chipId: 9), BoardKind.esp32), contains('otro tipo'));
+      expect(checkImage(Uint8List(0x20000), BoardKind.esp32), contains('-usb.bin'));
+      expect(checkImage(Uint8List(100), BoardKind.esp32, en: true), contains('-usb.bin'));
+    });
+  });
+
+  group('show preset after the WLED 16 update', () {
+    test('re-saves preset 199 only when its effect number is old', () {
+      final old = {
+        '199': {
+          'n': 'Pixel Fox Studio',
+          'seg': [
+            {'id': 0, 'fx': 207},
+          ],
+        },
+      };
+      final fix = WledClient.studioPresetRepair(old, 243);
+      expect(fix?['psave'], 199);
+      expect(fix?['bootps'], 199);
+      expect((fix?['seg'] as List).first['fx'], 243);
+      expect(WledClient.studioPresetRepair(old, 207), isNull);
+      expect(WledClient.studioPresetRepair(const {}, 243), isNull);
     });
   });
 }

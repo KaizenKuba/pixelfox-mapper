@@ -44,6 +44,7 @@ void main() {
       await tester.tap(find.text('WS2815 (12 V, línea de respaldo)').last);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Guardar en el letrero'));
+      await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
     }, () => client);
 

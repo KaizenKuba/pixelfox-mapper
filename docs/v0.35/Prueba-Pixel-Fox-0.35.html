@@ -38,11 +38,13 @@ button{font-size:18px;border:0;border-radius:24px;padding:12px 22px;margin:4px;c
 <div class="res"><label><input type="radio" name="r0" value="Funcionó"> 👍 Funcionó</label><label><input type="radio" name="r0" value="Más o menos"> 🤔 Más o menos</label><label><input type="radio" name="r0" value="No funcionó"> 👎 No funcionó</label><label><input type="radio" name="r0" value="No lo hice"> ⏭️ No lo hice</label></div>
 <textarea id="t0" rows="4" placeholder="Escribe aquí lo que quieras. Se guarda solo."></textarea></div></section><section class="step" id="p1"><h2><span class="num">1</span>Firmware nuevo en el letrero (WLED 16.0.1)</h2><div class="meta">5 min</div>
 <div class="new"><b class='t'>Lo nuevo:</b> el firmware Pixel Fox ahora va sobre <b>WLED 16.0.1</b>, la misma versión de tu árbol, con el mismo código de sonido. El mapa y el Wi-Fi se mantienen.</div><ol><li>Descarga <b>pixelfox-wled-0.35.0-esp32.bin</b> (el que <b>no</b> dice usb) de la <a href="https://github.com/KaizenKuba/pixelfox-mapper/releases/tag/v0.35.0" target="_blank">versión 0.35.0</a>.</li>
+<li><b>Antes de nada, el respaldo:</b> en la app nueva, <b>Instalación y mantenimiento > Guardar respaldo</b>. Es un salto grande (de WLED 0.15 a 16) y así no se pierde nada.</li>
 <li>Conéctate al Wi-Fi del letrero y abre <b>4.3.2.1</b> en el navegador.</li>
 <li><b>Config > Security & Updates > Manual OTA Update</b>, elige el archivo y toca <b>Update</b>. Espera 1 minuto.</li>
 <li>En <b>Info</b> debe decir versión <b>16.0.1</b> y aparecer la línea <b>Pixel Fox</b>.</li>
-<li><b>Importante:</b> los números de los efectos cambiaron. Tu show guardado hay que <b>enviarlo de nuevo</b> (lo haces en el paso 7).</li></ol>
-<div class="notes"><div class="q">✍️ ¿Qué versión dice Info? ¿Aparece la línea Pixel Fox?</div>
+<li><b>Si la placa no vuelve en 2 minutos</b> (no aparece el Wi-Fi WLED-AP): tranquilo, enchúfala por USB al PC y haz el <b>paso 9</b> (instalar por USB). Después <b>Restaurar respaldo</b>. Anota si te pasó.</li>
+<li>Los números de los efectos cambiaron. La app arregla sola el show de encendido al conectarse; si aun así no parte, lo envías de nuevo en el paso 7.</li></ol>
+<div class="notes"><div class="q">✍️ ¿Qué versión dice Info? ¿Aparece la línea Pixel Fox? ¿La actualización por Wi-Fi funcionó a la primera o necesitaste el USB?</div>
 <div class="res"><label><input type="radio" name="r1" value="Funcionó"> 👍 Funcionó</label><label><input type="radio" name="r1" value="Más o menos"> 🤔 Más o menos</label><label><input type="radio" name="r1" value="No funcionó"> 👎 No funcionó</label><label><input type="radio" name="r1" value="No lo hice"> ⏭️ No lo hice</label></div>
 <textarea id="t1" rows="4" placeholder="Escribe aquí lo que quieras. Se guarda solo."></textarea></div></section><section class="step" id="p2"><h2><span class="num">2</span>Tipo de LED</h2><div class="meta">2 min</div>
 <div class="new"><b class='t'>Lo nuevo:</b> la app ya sabe de WS2815, WS2811, GS8208, SK6812 RGBW, WS2805, APA102 y más.</div><ol><li>En la app: <b>Tipo de LED (WS2812B, WS2815, WS2811…)</b>.</li>

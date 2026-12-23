@@ -387,7 +387,7 @@ class PixelFoxUsermod : public Usermod {
     unsigned W = Segment::maxWidth, H = Segment::maxHeight;
     if (seg.start != 0 || seg.startY != 0 || seg.stop != W || seg.stopY != H) {
 #ifdef PF_WLED16
-      seg.setGeometry(0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H);
+      seg.setGeometry(0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H, seg.map1D2D);
 #else
       strip.setSegment(0, 0, W, seg.grouping, seg.spacing, UINT16_MAX, 0, H);
 #endif

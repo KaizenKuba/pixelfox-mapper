@@ -71,7 +71,7 @@ pick() {  # env chip bootloader-offset flash-mode flash-size suffix
     --flash_mode "$mode" --flash_size "$size" \
     "$boot" "$b/bootloader.bin" 0x8000 "$b/partitions.bin" 0xe000 "$app0" 0x10000 "$b/firmware.bin"
 }
-pick pixelfox_esp32 esp32 0x1000 dio 4MB esp32
-pick pixelfox_esp32s3 esp32s3 0x0 qio 8MB esp32s3
+pick pixelfox_esp32 esp32 0x1000 keep 4MB esp32
+pick pixelfox_esp32s3 esp32s3 0x0 keep 8MB esp32s3
 echo "Pixel Fox effects found in both builds"
 ls -la "$HERE/out"

@@ -53,4 +53,15 @@ void main() {
     expect(checkOutput(ok.copyWith(pins: [5, 5]), null), contains('mismo pin'));
     expect(checkOutput(ok.copyWith(pins: [60]), null), contains('pin válido'));
   });
+
+  test('finds pins used twice and checks what the board kept', () {
+    const a = LedOutput(type: 22, order: 0, pins: [2], count: 116);
+    const b = LedOutput(type: 22, order: 0, pins: [2], count: 74);
+    expect(sharedPins([a, b]), {2});
+    expect(sharedPins([a, b.copyWith(pins: [4])]), isEmpty);
+    expect(sameOutputs([a, b], [a]), isFalse);
+    expect(sameOutputs([a], [a.copyWith(count: 100)]), isFalse);
+    expect(sameOutputs([a], [a]), isTrue);
+    expect(checkOutput(a.copyWith(count: 0), null, en: true), contains('1 to 4096'));
+  });
 }

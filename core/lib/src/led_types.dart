@@ -124,11 +124,43 @@ Map<String, dynamic> ledOutputsCfg(List<LedOutput> outs) {
   };
 }
 
-/// A simple problem with [o] in Spanish, or null when it looks fine.
-String? checkOutput(LedOutput o, LedChip? chip) {
-  if (o.count < 1 || o.count > 4096) return 'La cantidad de píxeles debe estar entre 1 y 4096.';
-  if (o.pins.isEmpty || o.pins.any((p) => p < 0 || p > 48)) return 'Elige un pin válido (GPIO 0 a 48).';
-  if ((chip?.twoWire ?? false) && o.pins.length < 2) return 'Esta cinta necesita dos pines: datos y reloj.';
-  if (o.pins.toSet().length != o.pins.length) return 'Datos y reloj no pueden ir en el mismo pin.';
+/// A simple problem with [o] (Spanish, or English with [en]), or null
+/// when it looks fine.
+String? checkOutput(LedOutput o, LedChip? chip, {bool en = false}) {
+  String m(String es, String english) => en ? english : es;
+  if (o.count < 1 || o.count > 4096) {
+    return m('La cantidad de píxeles debe estar entre 1 y 4096.', 'The number of pixels must be 1 to 4096.');
+  }
+  if (o.pins.isEmpty || o.pins.any((p) => p < 0 || p > 48)) {
+    return m('Elige un pin válido (GPIO 0 a 48).', 'Pick a valid pin (GPIO 0 to 48).');
+  }
+  if ((chip?.twoWire ?? false) && o.pins.length < 2) {
+    return m('Esta cinta necesita dos pines: datos y reloj.', 'This strip needs two pins: data and clock.');
+  }
+  if (o.pins.toSet().length != o.pins.length) {
+    return m('Datos y reloj no pueden ir en el mismo pin.', 'Data and clock can not use the same pin.');
+  }
   return null;
+}
+
+/// Pins used by more than one output (WLED would drop the later one).
+Set<int> sharedPins(List<LedOutput> outs) {
+  final seen = <int>{}, twice = <int>{};
+  for (final o in outs) {
+    for (final p in o.pins.toSet()) {
+      if (!seen.add(p)) twice.add(p);
+    }
+  }
+  return twice;
+}
+
+/// True when the board kept every output as it was sent (same type,
+/// pins and length), so "saved" really means applied.
+bool sameOutputs(List<LedOutput> sent, List<LedOutput> back) {
+  if (sent.length != back.length) return false;
+  for (var i = 0; i < sent.length; i++) {
+    final a = sent[i], b = back[i];
+    if (a.type != b.type || a.count != b.count || a.pins.join(',') != b.pins.join(',')) return false;
+  }
+  return true;
 }

@@ -61,6 +61,8 @@ const pieceFadeMs = 600;
 
 /// "Mi show" as a Studio show: one track for all LEDs, the pieces one
 /// after the other with a soft change, playing in a loop on the board.
+/// The clip "sound" switch stays off: the music effects already follow
+/// the microphone, and the switch would dim them twice.
 StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show'}) {
   final clips = <StudioClip>[];
   var t = 0;
@@ -77,7 +79,6 @@ StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show'}) {
       speed: s.speed,
       fadeInMs: steps.length > 1 ? pieceFadeMs : 0,
       fadeOutMs: steps.length > 1 ? pieceFadeMs : 0,
-      sound: isSoundEffect(s.name),
     ));
     t += dur;
   }

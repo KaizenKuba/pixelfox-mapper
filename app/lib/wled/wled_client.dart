@@ -145,9 +145,7 @@ class WledClient {
   /// strip order, so this must be off.
   Future<void> prepareLive() async {
     final r = await http
-        .post(_u('/json/cfg'),
-            headers: {'Content-Type': 'application/json'},
-            body: '{"if":{"live":{"rlm":false}}}')
+        .post(_u('/json/cfg'), headers: {'Content-Type': 'application/json'}, body: '{"if":{"live":{"rlm":false}}}')
         .timeout(const Duration(seconds: 5));
     if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
   }
@@ -163,13 +161,14 @@ class WledClient {
     // is fine, the check below says whether it worked.
     try {
       final r = await http
-          .post(_u('/settings/2D'),
-              headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'SOMP=0')
+          .post(_u('/settings/2D'), headers: {'Content-Type': 'application/x-www-form-urlencoded'}, body: 'SOMP=0')
           .timeout(const Duration(seconds: 15));
       if (r.statusCode == 401) {
-        throw Exception(_es
-            ? 'El letrero tiene PIN de ajustes: desbloquéalo en WLED (Config → Security).'
-            : 'The sign has a settings PIN: unlock it in WLED (Config → Security).');
+        throw Exception(
+          _es
+              ? 'El letrero tiene PIN de ajustes: desbloquéalo en WLED (Config → Security).'
+              : 'The sign has a settings PIN: unlock it in WLED (Config → Security).',
+        );
       }
     } on TimeoutException {
       // Checked below.
@@ -179,9 +178,11 @@ class WledClient {
     await Future<void>.delayed(const Duration(seconds: 1));
     final still2D = await _retry(() async => (await info()).is2D);
     if (still2D) {
-      throw Exception(_es
-          ? 'El mapa no se pudo borrar. Abre WLED → Config → 2D Configuration, elige 1D y guarda.'
-          : 'The map could not be deleted. Open WLED → Config → 2D Configuration, pick 1D and save.');
+      throw Exception(
+        _es
+            ? 'El mapa no se pudo borrar. Abre WLED → Config → 2D Configuration, elige 1D y guarda.'
+            : 'The map could not be deleted. Open WLED → Config → 2D Configuration, pick 1D and save.',
+      );
     }
     await reboot();
   }
@@ -209,15 +210,13 @@ class WledClient {
   /// Uploads ledmap.json to the ESP32 file system.
   Future<void> uploadLedmap(String json, {String fileName = '/ledmap.json'}) async {
     final req = http.MultipartRequest('POST', _u('/upload'))
-      ..files.add(http.MultipartFile.fromBytes('data', utf8.encode(json),
-          filename: fileName));
+      ..files.add(http.MultipartFile.fromBytes('data', utf8.encode(json), filename: fileName));
     final r = await req.send().timeout(const Duration(seconds: 10));
     if (r.statusCode != 200) throw Exception('Upload failed (${r.statusCode})');
   }
 
   /// Uploads any file to the ESP32 file system.
-  Future<void> uploadFile(Uint8List bytes, String fileName,
-      {Duration timeout = const Duration(seconds: 60)}) async {
+  Future<void> uploadFile(Uint8List bytes, String fileName, {Duration timeout = const Duration(seconds: 60)}) async {
     final req = http.MultipartRequest('POST', _u('/upload'))
       ..files.add(http.MultipartFile.fromBytes('data', bytes, filename: fileName));
     final r = await req.send().timeout(timeout);
@@ -237,7 +236,12 @@ class WledClient {
       final r = await http.get(_u('/edit?list=/')).timeout(const Duration(seconds: 6));
       if (r.statusCode != 200) return null;
       final j = jsonDecode(r.body);
-      return j is List ? [for (final e in j) if (e is Map) e.cast<String, dynamic>()] : null;
+      return j is List
+          ? [
+              for (final e in j)
+                if (e is Map) e.cast<String, dynamic>(),
+            ]
+          : null;
     } on FormatException {
       return null;
     } on TimeoutException {
@@ -292,8 +296,8 @@ class WledClient {
     if (placed && (ntp['tz'] as num?)?.toInt() == 0 && (ntp['offset'] as num?)?.toInt() != offset) {
       await _postConfig({
         'if': {
-          'ntp': {'offset': offset}
-        }
+          'ntp': {'offset': offset},
+        },
       });
       await _setClockAndSunset(t);
     }
@@ -341,13 +345,15 @@ class WledClient {
   /// Stores where the text starts (PixelFox:textFrom).
   Future<void> setTextFrom(int led) async {
     final r = await http
-        .post(_u('/json/cfg'),
-            headers: {'Content-Type': 'application/json'},
-            body: jsonEncode({
-              'um': {
-                'PixelFox': {'textFrom': led}
-              }
-            }))
+        .post(
+          _u('/json/cfg'),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'um': {
+              'PixelFox': {'textFrom': led},
+            },
+          }),
+        )
         .timeout(const Duration(seconds: 6));
     if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
   }
@@ -363,7 +369,12 @@ class WledClient {
     await uploadFile(show, '/pfstudio.bin');
     onStep?.call('preset');
     // Another effect first, so the player starts again and reads the new file.
-    await _state({'on': true, 'seg': [{'id': 0, 'fx': 0}]});
+    await _state({
+      'on': true,
+      'seg': [
+        {'id': 0, 'fx': 0},
+      ],
+    });
     await Future<void>.delayed(const Duration(milliseconds: 300));
     await _state({
       'psave': studioPreset,
@@ -371,7 +382,7 @@ class WledClient {
       'o': true,
       'on': true,
       'seg': [
-        {'id': 0, 'fx': fx, 'sx': 128}
+        {'id': 0, 'fx': fx, 'sx': 128},
       ],
       'bootps': studioPreset,
     });
@@ -388,6 +399,40 @@ class WledClient {
     return st.isEmpty ? null : st.first.id;
   }
 
+  /// The state that saves preset [studioPreset] again with effect [fx],
+  /// or null when it is fine or missing. Effect numbers moved with WLED 16
+  /// (PF Studio show is no longer 207), so a preset saved by an older
+  /// version would start the wrong effect at power on.
+  static Map<String, dynamic>? studioPresetRepair(Map<String, dynamic> presets, int fx) {
+    final p = presets['$studioPreset'];
+    if (p is! Map) return null;
+    final seg = p['seg'];
+    final first = seg is List && seg.isNotEmpty && seg.first is Map ? seg.first as Map : null;
+    final saved = (first?['fx'] as num?)?.toInt();
+    if (saved == null || saved == fx) return null;
+    return {
+      'psave': studioPreset,
+      'n': 'Pixel Fox Studio',
+      'o': true,
+      'on': true,
+      'seg': [
+        {'id': 0, 'fx': fx, 'sx': 128},
+      ],
+      'bootps': studioPreset,
+    };
+  }
+
+  /// Fixes the power-on show preset after a firmware update changed the
+  /// effect numbers. True when it had to be fixed.
+  Future<bool> repairStudioPreset() async {
+    final fx = await studioFxId();
+    if (fx == null) return false;
+    final body = studioPresetRepair(await presets(), fx);
+    if (body == null) return false;
+    await _state(body);
+    return true;
+  }
+
   /// Turns the strip into one W x H matrix panel so 2D effects use the map.
   Future<void> setMatrix(int width, int height) async {
     final body = jsonEncode({
@@ -396,11 +441,11 @@ class WledClient {
           'matrix': {
             'mpc': 1,
             'panels': [
-              {'b': false, 'r': false, 'v': false, 's': false, 'x': 0, 'y': 0, 'w': width, 'h': height}
-            ]
-          }
-        }
-      }
+              {'b': false, 'r': false, 'v': false, 's': false, 'x': 0, 'y': 0, 'w': width, 'h': height},
+            ],
+          },
+        },
+      },
     });
     final r = await http
         .post(_u('/json/cfg'), headers: {'Content-Type': 'application/json'}, body: body)
@@ -413,7 +458,9 @@ class WledClient {
     final names = await http.get(_u('/json/effects')).timeout(const Duration(seconds: 5));
     final data = await http.get(_u('/json/fxdata')).timeout(const Duration(seconds: 5));
     return WledEffect.fromLists(
-        jsonDecode(names.body) as List, data.statusCode == 200 ? jsonDecode(data.body) as List : const []);
+      jsonDecode(names.body) as List,
+      data.statusCode == 200 ? jsonDecode(data.body) as List : const [],
+    );
   }
 
   Future<List<String>> palettes() async {
@@ -424,8 +471,7 @@ class WledClient {
   /// Shows [text] with WLED's Scrolling Text on segment 0. When [saveAs]
   /// is given it is also stored as a preset with that name (a button for
   /// the client remote); returns the preset number, or null.
-  Future<int?> showText(String text,
-      {int speed = 128, int size = 3, int rgb = 0xFFFFFF, String? saveAs}) async {
+  Future<int?> showText(String text, {int speed = 128, int size = 3, int rgb = 0xFFFFFF, String? saveAs}) async {
     final fx = (await effects()).where((e) => e.name == scrollingTextEffect).firstOrNull;
     if (fx == null) throw Exception('This WLED has no $scrollingTextEffect effect');
     release();
@@ -444,8 +490,15 @@ class WledClient {
   }
 
   /// Changes the running effect on every segment.
-  Future<void> setEffect(
-      {int? fx, int? speed, int? intensity, int? palette, int? brightness, List<int>? color, bool on = true}) async {
+  Future<void> setEffect({
+    int? fx,
+    int? speed,
+    int? intensity,
+    int? palette,
+    int? brightness,
+    List<int>? color,
+    bool on = true,
+  }) async {
     release(); // leave live mode so WLED shows its own effect
     final seg = <String, dynamic>{
       'fx': ?fx,
@@ -472,7 +525,7 @@ class WledClient {
       'seg': [
         {'id': 0, 'start': 0, 'stop': width, 'startY': 0, 'stopY': height},
         for (var i = 1; i < 16; i++) {'id': i, 'stop': 0},
-      ]
+      ],
     });
     final r = await http
         .post(_u('/json/state'), headers: {'Content-Type': 'application/json'}, body: body)
@@ -502,8 +555,12 @@ class WledClient {
   /// (so it plays without the phone, also after a power cut) and keeps the
   /// editable copy in /pfshow.json. The show starts right away.
   /// [onStep] reports progress (done, total).
-  Future<void> saveShow(Show show,
-      {int oldStepCount = 0, bool startAtBoot = true, void Function(int, int)? onStep}) async {
+  Future<void> saveShow(
+    Show show, {
+    int oldStepCount = 0,
+    bool startAtBoot = true,
+    void Function(int, int)? onStep,
+  }) async {
     release();
     final calls = show.wledPresets(startAtBoot: startAtBoot);
     final stale = Show.staleIds(oldStepCount, show.steps.length);
@@ -529,12 +586,13 @@ class WledClient {
 
   /// Shows one step live (for trying it while editing).
   Future<void> previewStep(ShowStep s) => setEffect(
-      fx: s.fx,
-      speed: s.speed,
-      intensity: s.intensity,
-      palette: s.palette,
-      brightness: s.brightness,
-      color: s.color);
+    fx: s.fx,
+    speed: s.speed,
+    intensity: s.intensity,
+    palette: s.palette,
+    brightness: s.brightness,
+    color: s.color,
+  );
 
   /// Client mode setup on the sign: null when there is none (no file, or
   /// the "off" marker `{}`). Throws when the sign can't be read or the file
@@ -590,7 +648,7 @@ class WledClient {
             {
               for (final k in const ['id', 'fx', 'col', 'pal', 'sx', 'ix', 'c1', 'c2', 'c3', 'o1', 'o2', 'o3'])
                 if (g.containsKey(k)) k: g[k],
-            }
+            },
       ],
       if (pl > 0) 'ps': pl else if (ps > 0) 'ps': ps,
     };
@@ -615,8 +673,8 @@ class WledClient {
       'seg': {
         'fx': 0,
         'col': [
-          [r, g, b]
-        ]
+          [r, g, b],
+        ],
       },
     });
   }
@@ -638,8 +696,7 @@ class WledClient {
   Future<void> reboot() async {
     try {
       await http
-          .post(_u('/json/state'),
-              headers: {'Content-Type': 'application/json'}, body: '{"rb":true}')
+          .post(_u('/json/state'), headers: {'Content-Type': 'application/json'}, body: '{"rb":true}')
           .timeout(const Duration(seconds: 3));
     } catch (_) {
       // The board restarts before answering; that's fine.

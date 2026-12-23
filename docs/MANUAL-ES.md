@@ -58,9 +58,12 @@ Todos los archivos están en: https://github.com/KaizenKuba/pixelfox-mapper/rele
 
 El mapa y los ajustes se mantienen al actualizar.
 
-**Desde 0.35 el firmware usa WLED 16.0.1** (antes 0.15). Al pasar de 0.34 o anterior a 0.35:
+**Desde 0.35 el firmware usa WLED 16.0.1** (antes 0.15). Es un salto grande, así que al pasar de 0.34 o anterior a 0.35:
+1. **Primero el respaldo:** en la app, **Instalación y mantenimiento > Guardar respaldo** (§ respaldo). Así nada se pierde.
+2. Actualiza por Wi-Fi como arriba.
+3. Si la placa **no vuelve en 2 minutos** (no aparece el Wi-Fi `WLED-AP`), no pasa nada: conéctala por USB al PC y usa **Instalar en una placa nueva** (§2b). Después **Restaurar respaldo**.
 - El mapa, el Wi-Fi y los ajustes se mantienen.
-- Los **números de los efectos cambian**: vuelve a enviar tu show (Estudio > Enviar al letrero, o Mi show > Enviar al letrero). Los presets que guardaste a mano en WLED pueden mostrar otro efecto: revísalos.
+- Los **números de los efectos cambian**. La app arregla sola el show que arranca al encender cuando te conectas. Si aun así el show no parte, envíalo de nuevo (Estudio o Mi show > Enviar al letrero). Los presets que guardaste a mano en WLED pueden mostrar otro efecto: revísalos.
 - El sonido usa el mismo código AudioReactive que WLED 16.0.1 (tu árbol). Pines del micrófono: SD 32, WS 15, SCK 14.
 
 **Primera configuración (solo letreros nuevos):**

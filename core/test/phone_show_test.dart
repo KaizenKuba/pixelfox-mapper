@@ -58,10 +58,10 @@ void main() {
       expect(e.render(2500), isNot(equals(e.render(6500))));
     });
 
-    test('sound effects get the sound switch', () {
+    test('music effects keep the clip sound switch off (they follow the mic themselves)', () {
       final p = phoneShow([const ShowPiece(15, 'PF Sound shapes'), const ShowPiece(2, 'PF Fire')]);
-      expect(p.clips[0].sound, isTrue);
-      expect(p.clips[1].sound, isFalse);
+      expect(p.clips.map((c) => c.sound), everyElement(isFalse));
+      expect(isSoundEffect('PF Sound shapes'), isTrue);
     });
 
     test('steps survive saving, bad text gives an empty show', () {
