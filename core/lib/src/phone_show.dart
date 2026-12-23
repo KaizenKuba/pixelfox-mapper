@@ -130,6 +130,9 @@ class ShowPiece {
     'o1': false,
     'o2': mirror,
     'o3': reverse,
+    // Segment opacity, not the sign's master brightness: the level the
+    // installer set for the power supply stays as it is.
+    'bri': bright,
   };
 }
 

@@ -98,6 +98,7 @@ void main() {
       expect(seg['c1'], 128, reason: 'no colour shift');
       expect(seg['o1'], isFalse);
       expect(const ShowPiece(2, 'x', hue: 200).liveSegment(1)['c1'], (200 + 128) & 0xFF);
+      expect(const ShowPiece(2, 'x', bright: 40).liveSegment(1)['bri'], 40, reason: 'segment opacity, not master');
     });
   });
 }

@@ -382,7 +382,8 @@ class WledClient {
       'o': true,
       'on': true,
       'seg': [
-        {'id': 0, 'fx': fx, 'sx': 128},
+        // Full opacity: a dimmed preview in Mi show must not dim the show.
+        {'id': 0, 'fx': fx, 'sx': 128, 'bri': 255},
       ],
       'bootps': studioPreset,
     });
@@ -492,7 +493,7 @@ class WledClient {
   /// Changes the running effect on every segment.
   /// Sets segment 0 exactly as given (every key is sent), e.g. a PF effect
   /// with all its options so nothing is left from the effect before.
-  Future<void> setSegment(Map<String, dynamic> seg, {int? brightness}) async {
+  Future<void> setSegment(Map<String, dynamic> seg) async {
     release(); // leave live mode so WLED shows its own effect
     await http
         .post(
@@ -500,7 +501,6 @@ class WledClient {
           headers: {'Content-Type': 'application/json'},
           body: jsonEncode({
             'on': true,
-            'bri': ?brightness,
             'seg': [seg],
           }),
         )

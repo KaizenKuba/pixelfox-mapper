@@ -78,6 +78,9 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   Future<void> _start() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = decodePieces(prefs.getString(_piecesKey));
+    // Show the saved list before any network read, so a "+" tapped early
+    // adds to it instead of replacing it.
+    if (mounted) setState(() => _pieces = saved);
     var leds = widget.leds;
     final w = widget.wled;
     if (w != null) {
@@ -90,7 +93,6 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
     }
     if (!mounted) return;
     setState(() {
-      _pieces = saved;
       if (leds != null && leds.whereType<math.Point<double>>().isNotEmpty) {
         _leds = leds;
         _demoSign = false;
@@ -135,7 +137,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
     try {
       // Every PF option, so the sign looks like the tile (WLED keeps the
       // palette and zone of the effect before when only the number is sent).
-      await w.setSegment(p.liveSegment(id), brightness: piece == null ? null : p.bright);
+      await w.setSegment(p.liveSegment(id));
       if (mounted) setState(() => _liveName = name);
     } on Exception catch (e) {
       _snack('${S.of('error')}: $e');
@@ -143,6 +145,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   }
 
   Timer? _liveTimer;
+  ShowPiece? _livePiece;
 
   /// Settings of piece [i] (speed, brightness...), shown live on the sign.
   Future<void> _editPiece(int i) async {
@@ -155,8 +158,17 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           void set(ShowPiece n) {
             setSheet(() {});
             unawaited(_savePieces([..._pieces]..[i] = n));
-            _liveTimer?.cancel();
-            _liveTimer = Timer(const Duration(milliseconds: 200), () => _tryOnSign(n.name, n));
+            // Throttle: at most one update every 200 ms while dragging,
+            // always ending with the latest value.
+            _livePiece = n;
+            _liveTimer ??= Timer(const Duration(milliseconds: 200), () async {
+              final last = _livePiece;
+              _livePiece = null;
+              if (last != null) await _tryOnSign(last.name, last);
+              _liveTimer = null;
+              final again = _livePiece;
+              if (again != null && mounted) await _tryOnSign(again.name, again);
+            });
           }
 
           Widget slider(String label, int v, int min, ShowPiece Function(int) f) => Row(
@@ -169,7 +181,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           );
 
           return SafeArea(
-            child: Padding(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -177,7 +189,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                 children: [
                   Text(tileName(p.name), style: Theme.of(c).textTheme.titleLarge),
                   Text(
-                    widget.wled == null
+                    widget.wled == null || _boardId(p.name) == null
                         ? tr('Se guarda en Mi show.', 'Saved in My show.')
                         : tr(
                             'Lo ves en el letrero mientras lo cambias.',
