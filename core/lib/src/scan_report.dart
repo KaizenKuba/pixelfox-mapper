@@ -42,6 +42,44 @@ class PhotoStats {
 }
 
 /// The scan report the user can send ("Enviar informe del escaneo").
+/// One look of the live preview: the exposure offset (EV) the camera had
+/// and what the photo showed.
+class ExposureSample {
+  final double ev;
+  final double room;
+  final int spots;
+  final double burnt;
+
+  const ExposureSample(this.ev, this.room, this.spots, this.burnt);
+
+  Map<String, Object?> toJson() => {
+        'ev': double.parse(ev.toStringAsFixed(2)),
+        'room': double.parse(room.toStringAsFixed(1)),
+        'spots': spots,
+        'burnt': double.parse(burnt.toStringAsFixed(3)),
+      };
+}
+
+/// Does moving the exposure slider really change the picture?
+///
+/// Compares the room brightness at the darkest and the brightest EV seen.
+/// Null while the slider was moved less than [minSpan] EV (not enough to
+/// tell); true when the darker setting made the room at least [minDrop]
+/// (as a share) darker; false when it did not: that camera ignores the
+/// exposure offset.
+bool? sliderDarkens(List<ExposureSample> log, {double minSpan = 1.5, double minDrop = 0.2}) {
+  if (log.isEmpty) return null;
+  var lo = log.first, hi = log.first;
+  for (final s in log) {
+    if (s.ev < lo.ev) lo = s;
+    if (s.ev > hi.ev) hi = s;
+  }
+  if (hi.ev - lo.ev < minSpan) return null;
+  // A room already black at both ends tells nothing either.
+  if (hi.room < 8) return null;
+  return lo.room <= hi.room * (1 - minDrop);
+}
+
 class ScanReport {
   final String appVersion;
   final String method;
@@ -55,6 +93,15 @@ class ScanReport {
   final int level;
   final int tries;
 
+  /// Phone make and model, e.g. "samsung SM-A346M (Android 14)".
+  final String device;
+
+  /// Lowest and highest EV the camera offers (equal = no exposure control).
+  final (double, double)? exposureRange;
+
+  /// How the preview looked while the user moved the slider.
+  final List<ExposureSample> exposureLog;
+
   const ScanReport({
     required this.appVersion,
     required this.method,
@@ -65,7 +112,13 @@ class ScanReport {
     this.exposureOffset = 0,
     this.level = 0,
     this.tries = 1,
+    this.device = '',
+    this.exposureRange,
+    this.exposureLog = const [],
   });
+
+  /// See [sliderDarkens].
+  bool? get sliderWorks => sliderDarkens(exposureLog);
 
   /// Short summary, e.g. "187 de 190 · 2 completados · se movió 3 px".
   int get guessed => result.found.values.where((p) => p.guessed).length;
@@ -88,7 +141,11 @@ class ScanReport {
         'missing': result.missing,
         'invalidCodes': result.invalidCodes,
         'tries': tries,
+        'device': device,
         'exposureOffset': exposureOffset,
+        if (exposureRange != null) 'exposureRange': [exposureRange!.$1, exposureRange!.$2],
+        'sliderDarkens': sliderWorks,
+        'exposureLog': [for (final e in exposureLog) e.toJson()],
         'level': level,
         'photoSize': [result.imageWidth, result.imageHeight],
         if (colour != null) ...{
@@ -137,6 +194,19 @@ Uint8List scanContactSheet(List<ColorImage> photos, {int tileWidth = 320}) {
 
 /// One HTML file with the photo sheet and the numbers, easy to send by
 /// WhatsApp or e-mail and to open on any computer.
+String _exposureLine(ScanReport r) {
+  final range = r.exposureRange;
+  if (range == null) return 'barrita ☀: sin datos';
+  if (range.$1 >= range.$2) return 'este teléfono <b>no deja</b> cambiar la luz de la cámara';
+  final head = 'barrita ☀ de ${range.$1.toStringAsFixed(1)} a ${range.$2.toStringAsFixed(1)}, '
+      'escaneó en ${r.exposureOffset.toStringAsFixed(1)}';
+  return switch (r.sliderWorks) {
+    true => '$head · la barrita <b>sí oscurece</b> la imagen',
+    false => '$head · la barrita <b>no oscurece</b> la imagen',
+    null => '$head · no se movió la barrita lo bastante para saber si oscurece',
+  };
+}
+
 String scanReportHtml(ScanReport r, Uint8List sheetJpg) {
   final j = r.toJson();
   String esc(String s) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
@@ -150,6 +220,7 @@ b{color:#ff8a3d}</style></head><body>
 <h2>Pixel Fox · informe del escaneo</h2>
 <p><b>${j['found']}</b> encontrados, <b>${j['guessed']}</b> completados, <b>$missing</b> faltan de ${j['leds']} LED ·
 método ${esc('${j['method']}')} · app ${esc(r.appVersion)} · intento ${r.tries} · se movió ${r.maxMove} px</p>
+<p>Teléfono: <b>${esc(r.device.isEmpty ? '?' : r.device)}</b> · ${_exposureLine(r)}</p>
 <img src="data:image/jpeg;base64,${base64Encode(sheetJpg)}" alt="fotos del escaneo">
 <pre>${esc(r.toJsonText())}</pre>
 </body></html>

@@ -42,6 +42,9 @@ class _FakeRig implements ScanRig {
   Future<(double, double)> exposureRange() async => (-4.0, 2.0);
   @override
   Future<void> setExposure(double v) async => ev = v;
+
+  @override
+  Future<String> deviceName() async => 'Test phone';
   @override
   Future<void> lockForScan() async {}
   @override

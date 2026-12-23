@@ -52,6 +52,11 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   late final RgbScanPlan _plan = RgbScanPlan(widget.ledCount);
   double _ev = -2, _lo = -4, _hi = 2;
   PreviewCheck? _check;
+
+  /// What the preview showed at each slider position (for the report and
+  /// to tell when this camera ignores the slider).
+  final List<ExposureSample> _exposureLog = [];
+  static const _maxSamples = 60;
   ui.Image? _simView;
   Timer? _timer;
   bool _ready = false;
@@ -126,6 +131,7 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
     if (f == null || _running) return;
     final small = f.width > 600 ? f.downscale(2) : f;
     final c = PreviewCheck.of(small);
+    _logExposure(c);
     final view = widget.camera == null ? await _toUiImage(small) : null;
     if (mounted) {
       setState(() {
@@ -134,6 +140,17 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       });
     }
   }
+
+  /// Keeps one sample per slider position (the latest look there).
+  void _logExposure(PreviewCheck c) {
+    final ev = double.parse(_ev.toStringAsFixed(1));
+    _exposureLog.removeWhere((e) => e.ev == ev);
+    _exposureLog.add(ExposureSample(ev, c.room, c.spots, c.burnt));
+    if (_exposureLog.length > _maxSamples) _exposureLog.removeAt(0);
+  }
+
+  /// The camera offers no exposure control at all.
+  bool get _noExposure => _lo >= _hi;
 
   Future<void> _setEv(double v) async {
     setState(() => _ev = v);
@@ -257,7 +274,11 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       exposureOffset: double.parse(_ev.toStringAsFixed(2)),
       level: _level,
       tries: _tries,
+      device: await widget.rig.deviceName(),
+      exposureRange: (_lo, _hi),
+      exposureLog: List.of(_exposureLog),
     );
+    if (!ctx.mounted) return;
     final html = scanReportHtml(report, scanContactSheet(photos));
     await saveOrShare(
       ctx,
@@ -300,6 +321,12 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
 
   String _hint(PreviewCheck? c) {
     if (c == null) return tr('Mirando…', 'Looking…');
+    if (!c.roomDark && (_noExposure || sliderDarkens(_exposureLog) == false)) {
+      return tr(
+        'Este teléfono no oscurece la cámara con la barrita: apaga la luz del taller o tapa la ventana',
+        'This phone does not darken the camera with the slider: switch off the workshop light',
+      );
+    }
     if (!c.roomDark) {
       return tr(
         'El taller todavía se ve claro: baja la barrita ☀',
@@ -390,7 +417,7 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
                         ),
                       ),
                     ),
-                  if (_ready && !_running)
+                  if (_ready && !_running && !_noExposure)
                     Positioned(
                       right: 4,
                       top: 24,

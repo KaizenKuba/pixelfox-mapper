@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:camera/camera.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../wled/wled_client.dart';
@@ -38,6 +40,10 @@ abstract class ScanRig {
 
   /// Freezes exposure and focus at the current setting for the scan.
   Future<void> lockForScan();
+
+  /// Phone make and model for the scan report, e.g.
+  /// "samsung SM-A346M (Android 14)"; empty when unknown.
+  Future<String> deviceName();
 
   /// Shows [rgb] on the sign and takes its colour photo.
   Future<ColorImage> shootColor(Uint8List rgb, int shot);
@@ -221,6 +227,24 @@ class CameraRig implements ScanRig {
   }
 
   @override
+  Future<String> deviceName() async {
+    try {
+      final info = DeviceInfoPlugin();
+      if (Platform.isAndroid) {
+        final a = await info.androidInfo;
+        return '${a.manufacturer} ${a.model} (Android ${a.version.release})';
+      }
+      if (Platform.isIOS) {
+        final i = await info.iosInfo;
+        return '${i.utsname.machine} (iOS ${i.systemVersion})';
+      }
+      return Platform.operatingSystem;
+    } on Exception {
+      return '';
+    }
+  }
+
+  @override
   Future<void> lockForScan() async {
     // Let the last exposure change settle before freezing it.
     await Future<void>.delayed(const Duration(milliseconds: 500));
@@ -343,6 +367,9 @@ class SimRig implements ScanRig {
 
   @override
   Future<void> setExposure(double ev) async => _ev = ev;
+
+  @override
+  Future<String> deviceName() async => 'Demo';
 
   @override
   Future<void> lockForScan() async {}
