@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/engine.dart';
@@ -30,17 +31,46 @@ PfEngine? _openEngine() {
   }
 }
 
+/// Lets the user pick a picture file; null when nothing was picked.
+typedef PhotoPicker = Future<Uint8List?> Function();
+
+Future<Uint8List?> _pickPhoto() async {
+  final f = await openFile(
+    acceptedTypeGroups: const [
+      XTypeGroup(
+        label: 'Imagen',
+        extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif'],
+        mimeTypes: ['image/*'],
+        uniformTypeIdentifiers: ['public.image'],
+      ),
+    ],
+  );
+  return f?.readAsBytes();
+}
+
+/// Name of each photo motion on the screen.
+String motionLabel(PhotoMotion m) => switch (m) {
+  PhotoMotion.still => tr('Quieta', 'Still'),
+  PhotoMotion.left => tr('← Izquierda', '← Left'),
+  PhotoMotion.right => tr('Derecha →', 'Right →'),
+  PhotoMotion.up => tr('↑ Arriba', '↑ Up'),
+  PhotoMotion.down => tr('↓ Abajo', '↓ Down'),
+  PhotoMotion.zoom => tr('Acercar', 'Zoom'),
+  PhotoMotion.spin => tr('Girar', 'Spin'),
+};
+
 /// Phone: effects as animated tiles on the real sign (by group), and
 /// "Mi show" = a simple list of effects with their seconds, sent to the
 /// sign to play on its own in a loop.
 class MyShowScreen extends StatefulWidget {
   final WledClient? wled;
   final EngineOpener openEngine;
+  final PhotoPicker pickPhoto;
 
   /// Sign to show instead of reading the board (tests, demo).
   final List<math.Point<double>?>? leds;
 
-  const MyShowScreen({super.key, this.wled, this.openEngine = _openEngine, this.leds});
+  const MyShowScreen({super.key, this.wled, this.openEngine = _openEngine, this.leds, this.pickPhoto = _pickPhoto});
 
   @override
   State<MyShowScreen> createState() => _MyShowScreenState();
@@ -70,6 +100,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
 
   @override
   void dispose() {
+    _stopPhotoLive();
     _liveTimer?.cancel();
     _ticker.dispose();
     super.dispose();
@@ -149,6 +180,8 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
 
   /// Settings of piece [i] (speed, brightness...), shown live on the sign.
   Future<void> _editPiece(int i) async {
+    if (i < 0 || i >= _pieces.length) return;
+    if (_pieces[i].isPhoto) unawaited(_photoOnSign(_pieces[i]));
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -158,6 +191,11 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           void set(ShowPiece n) {
             setSheet(() {});
             unawaited(_savePieces([..._pieces]..[i] = n));
+            if (n.isPhoto) {
+              // The live player picks up the new settings on its next frame.
+              _photoLive = n;
+              return;
+            }
             // Throttle: at most one update every 200 ms while dragging,
             // always ending with the latest value.
             _livePiece = n;
@@ -197,17 +235,24 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                           ),
                     style: Theme.of(c).textTheme.bodySmall,
                   ),
-                  slider(tr('Velocidad', 'Speed'), p.speed, 0, (x) => p.copyWith(speed: x)),
-                  slider(tr('Intensidad', 'Intensity'), p.amount, 0, (x) => p.copyWith(amount: x)),
+                  if (p.isPhoto) ..._photoControls(p, set),
+                  if (p.isPhoto)
+                    slider(tr('Velocidad', 'Speed'), p.speed, 0, (x) => p.copyWith(speed: x))
+                  else ...[
+                    slider(tr('Velocidad', 'Speed'), p.speed, 0, (x) => p.copyWith(speed: x)),
+                    slider(tr('Intensidad', 'Intensity'), p.amount, 0, (x) => p.copyWith(amount: x)),
+                  ],
                   slider(tr('Brillo', 'Brightness'), p.bright, minPieceBright, (x) => p.copyWith(bright: x)),
-                  slider(tr('Cambio de color', 'Colour shift'), p.hue, 0, (x) => p.copyWith(hue: x)),
-                  slider(tr('Tamaño', 'Size'), p.size, 0, (x) => p.copyWith(size: x)),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(tr('Espejo', 'Mirror')),
-                    value: p.mirror,
-                    onChanged: (v) => set(p.copyWith(mirror: v)),
-                  ),
+                  if (!p.isPhoto) ...[
+                    slider(tr('Cambio de color', 'Colour shift'), p.hue, 0, (x) => p.copyWith(hue: x)),
+                    slider(tr('Tamaño', 'Size'), p.size, 0, (x) => p.copyWith(size: x)),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(tr('Espejo', 'Mirror')),
+                      value: p.mirror,
+                      onChanged: (v) => set(p.copyWith(mirror: v)),
+                    ),
+                  ],
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(tr('Al revés', 'Reverse')),
@@ -215,7 +260,11 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                     onChanged: (v) => set(p.copyWith(reverse: v)),
                   ),
                   TextButton(
-                    onPressed: () => set(ShowPiece(p.fx, p.name, seconds: p.seconds)),
+                    onPressed: () => set(
+                      p.isPhoto
+                          ? ShowPiece.photo(p.photo!, seconds: p.seconds)
+                          : ShowPiece(p.fx, p.name, seconds: p.seconds),
+                    ),
                     child: Text(tr('Volver a lo normal', 'Back to normal')),
                   ),
                 ],
@@ -225,7 +274,31 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
         },
       ),
     );
+    if (_photoTimer != null) _stopPhotoLive();
   }
+
+  /// Motion choice and preview of a photo piece.
+  List<Widget> _photoControls(ShowPiece p, void Function(ShowPiece) set) => [
+    const SizedBox(height: 8),
+    SizedBox(
+      height: 120,
+      child: _PhotoPreview(frames: _photoFramesOf(p) ?? const [], leds: _leds, reverse: p.reverse),
+    ),
+    const SizedBox(height: 8),
+    Text(tr('Cómo se mueve', 'How it moves')),
+    Wrap(
+      spacing: 6,
+      runSpacing: 4,
+      children: [
+        for (final m in PhotoMotion.values)
+          ChoiceChip(
+            label: Text(motionLabel(m)),
+            selected: p.motion == m,
+            onSelected: (_) => set(p.copyWith(motion: m)),
+          ),
+      ],
+    ),
+  ];
 
   void _snack(String text) {
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
@@ -254,7 +327,16 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
       if (fx == null) throw Exception(tr('el letrero necesita firmware nuevo', 'the sign needs new firmware'));
       final n = _leds.length;
       final counts = _frames?.zoneLeds ?? [n, n, n];
-      await w.sendStudio(phoneShow(_pieces).encode(zoneLeds: counts), fx);
+      // Pictures need the real LED positions (the scan map).
+      if (_demoSign && _pieces.any((p) => p.isPhoto)) {
+        throw Exception(
+          tr(
+            'para las imágenes el letrero necesita su mapa: escanéalo primero',
+            'pictures need the sign\'s map: scan it first',
+          ),
+        );
+      }
+      await w.sendStudio(phoneShow(_pieces, leds: _leds).encode(zoneLeds: counts), fx);
       _snack(
         tr(
           '¡Listo! El letrero repite Mi show solo, también después de un corte de luz.',
@@ -266,6 +348,88 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Preview frames of photo pieces, per photo, motion and sign.
+  final Map<String, List<Uint8List>> _photoCache = {};
+
+  List<Uint8List>? _photoFramesOf(ShowPiece p, {int frames = EffectFrames.frameCount}) {
+    final png = p.photo;
+    if (png == null) return null;
+    final key = '${identityHashCode(png)}/${p.motion.name}/${identityHashCode(_leds)}/$frames';
+    return _photoCache.putIfAbsent(key, () => photoFileFrames(png, _leds, p.motion, frames: frames));
+  }
+
+  /// Picture of a list row at this moment (photo or effect).
+  Uint8List? _rgbOfPiece(ShowPiece p) {
+    if (!p.isPhoto) return _rgbOf(p.name);
+    final f = _photoFramesOf(p);
+    if (f == null || f.isEmpty) return null;
+    final k = _frame % f.length;
+    return f[p.reverse ? f.length - 1 - k : k];
+  }
+
+  Future<void> _addPhoto() async {
+    final Uint8List? bytes;
+    try {
+      bytes = await widget.pickPhoto();
+    } on Exception catch (e) {
+      _snack('${S.of('error')}: $e');
+      return;
+    }
+    if (bytes == null) return;
+    final Uint8List png;
+    try {
+      png = shrinkPhoto(bytes);
+    } on FormatException {
+      _snack(tr('Ese archivo no es una imagen.', 'That file is not a picture.'));
+      return;
+    }
+    await _savePieces([..._pieces, ShowPiece.photo(png)]);
+    if (mounted) await _editPiece(_pieces.length - 1);
+  }
+
+  Timer? _photoTimer;
+  ShowPiece? _photoLive;
+  int _photoStep = 0;
+
+  /// Plays a photo piece live on the sign (DDP) while its settings are
+  /// open, so the installer sees the motion there.
+  Future<void> _photoOnSign(ShowPiece p) async {
+    final w = widget.wled;
+    if (w == null || _demoSign) return;
+    final first = _photoTimer == null;
+    _photoLive = p;
+    if (!first) return;
+    try {
+      await w.prepareLive();
+    } on Exception catch (e) {
+      _snack('${S.of('error')}: $e');
+      return;
+    }
+    _photoTimer = Timer.periodic(const Duration(milliseconds: 66), (_) {
+      final now = _photoLive;
+      final f = now == null ? null : _photoFramesOf(now, frames: photoFrameCount);
+      if (now == null || f == null || f.isEmpty) return;
+      // Same speed as on the board: one round per photoRoundAt(speed) ms.
+      final perTick = f.length * 66 / photoRoundAt(now.speed);
+      _photoStep++;
+      var k = (now.motion == PhotoMotion.still ? 0 : (_photoStep * perTick).floor()) % f.length;
+      if (now.reverse) k = f.length - 1 - k;
+      final rgb = f[k];
+      final dim = Uint8List(rgb.length);
+      for (var i = 0; i < rgb.length; i++) {
+        dim[i] = rgb[i] * now.bright ~/ 255;
+      }
+      unawaited(w.stream(dim).catchError((Object _) {}));
+    });
+  }
+
+  void _stopPhotoLive() {
+    _photoTimer?.cancel();
+    _photoTimer = null;
+    _photoLive = null;
+    widget.wled?.release();
   }
 
   Uint8List? _rgbOf(String name) {
@@ -365,22 +529,40 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
 
   Widget _showList(BuildContext context) {
     final t = Theme.of(context).textTheme;
+    final addPhoto = OutlinedButton.icon(
+      icon: const Icon(Icons.add_photo_alternate_outlined),
+      label: Text(tr('Agregar mi imagen', 'Add my picture')),
+      onPressed: _busy ? null : () => unawaited(_addPhoto()),
+    );
     if (_pieces.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(24),
-        child: Text(
-          tr(
-            'Mi show está vacío. En «Efectos» toca + en los efectos que quieras; aquí los ordenas y eliges '
-                'cuántos segundos dura cada uno.',
-            'My show is empty. In "Effects" tap + on the effects you want; here you put them in order and '
-                'choose how many seconds each one lasts.',
-          ),
-          style: t.bodyLarge,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              tr(
+                'Mi show está vacío. En «Efectos» toca + en los efectos que quieras; aquí los ordenas y eliges '
+                    'cuántos segundos dura cada uno. También puedes poner una foto o un dibujo tuyo que se mueve '
+                    'por el letrero.',
+                'My show is empty. In "Effects" tap + on the effects you want; here you put them in order and '
+                    'choose how many seconds each one lasts. You can also add a photo or drawing of yours that '
+                    'moves over the sign.',
+              ),
+              style: t.bodyLarge,
+            ),
+            const SizedBox(height: 16),
+            addPhoto,
+          ],
         ),
       );
     }
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          child: Align(alignment: Alignment.centerLeft, child: addPhoto),
+        ),
         Expanded(
           child: ReorderableListView.builder(
             padding: const EdgeInsets.all(8),
@@ -399,9 +581,11 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                   leading: SizedBox(
                     width: 64,
                     height: 44,
-                    child: DotPreview(leds: _leds, rgb: _rgbOf(p.name)),
+                    child: DotPreview(leds: _leds, rgb: _rgbOfPiece(p)),
                   ),
-                  title: Text('${i + 1}. ${tileName(p.name)}'),
+                  title: Text(
+                    '${i + 1}. ${p.isPhoto ? '${tr('Mi imagen', 'My picture')} · ${motionLabel(p.motion)}' : tileName(p.name)}',
+                  ),
                   subtitle: Row(
                     children: [
                       IconButton(
@@ -460,4 +644,47 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   void _setSeconds(int i, int s) => unawaited(
     _savePieces([..._pieces]..[i] = _pieces[i].copyWith(seconds: s.clamp(minPieceSeconds, maxPieceSeconds))),
   );
+}
+
+/// A photo piece moving in its settings sheet (own clock, so it moves
+/// while the sheet is open).
+class _PhotoPreview extends StatefulWidget {
+  final List<Uint8List> frames;
+  final List<math.Point<double>?> leds;
+  final bool reverse;
+
+  const _PhotoPreview({required this.frames, required this.leds, required this.reverse});
+
+  @override
+  State<_PhotoPreview> createState() => _PhotoPreviewState();
+}
+
+class _PhotoPreviewState extends State<_PhotoPreview> with SingleTickerProviderStateMixin {
+  late final Ticker _ticker;
+  int _k = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _ticker = createTicker((d) {
+      final n = widget.frames.length;
+      if (n == 0) return;
+      final k = (d.inMilliseconds * n ~/ EffectFrames.loopMs) % n;
+      if (k != _k && mounted) setState(() => _k = k);
+    })..start();
+  }
+
+  @override
+  void dispose() {
+    _ticker.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.frames;
+    if (f.isEmpty) return const SizedBox.shrink();
+    final k = _k % f.length;
+    return DotPreview(leds: widget.leds, rgb: f[widget.reverse ? f.length - 1 - k : k]);
+  }
 }

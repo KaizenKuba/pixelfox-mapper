@@ -13,6 +13,7 @@ export 'src/gray_image.dart';
 export 'src/led_map.dart';
 export 'src/led_types.dart';
 export 'src/phone_show.dart';
+export 'src/photo_motion.dart';
 export 'src/parts_scan.dart';
 export 'src/scan_plan.dart';
 export 'src/show.dart';

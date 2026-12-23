@@ -27,9 +27,21 @@ void main() {
   });
 
   test('too small a slider move tells nothing', () {
-    final log = [const ExposureSample(0, 120, 20, 0.4), const ExposureSample(-1, 60, 40, 0.2)];
+    final log = [const ExposureSample(0, 120, 20, 0.4), const ExposureSample(-0.3, 110, 22, 0.4)];
     expect(sliderDarkens(log), isNull);
     expect(sliderDarkens(const []), isNull);
+  });
+
+  test('a short move that clearly darkens counts (Samsung A34 report, 23.12)', () {
+    // Mamfred's A34 only goes down to -2 EV: from -1.1 to -2.0 the room
+    // went from 40.5 to 27 (a third darker). That is a working slider.
+    final log = [const ExposureSample(-1.1, 40.5, 107, 0.09), const ExposureSample(-2.0, 27.0, 172, 0.131)];
+    expect(sliderDarkens(log), isTrue);
+  });
+
+  test('a short move without change is not yet a broken slider', () {
+    final log = [const ExposureSample(-1.1, 40.5, 107, 0.09), const ExposureSample(-2.0, 40.0, 110, 0.09)];
+    expect(sliderDarkens(log), isNull);
   });
 
   test('report carries phone, exposure range and slider verdict', () {
@@ -50,3 +62,4 @@ void main() {
     expect(html, contains('no deja'));
   });
 }
+

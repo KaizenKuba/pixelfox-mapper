@@ -63,21 +63,29 @@ class ExposureSample {
 /// Does moving the exposure slider really change the picture?
 ///
 /// Compares the room brightness at the darkest and the brightest EV seen.
-/// Null while the slider was moved less than [minSpan] EV (not enough to
-/// tell); true when the darker setting made the room at least [minDrop]
-/// (as a share) darker; false when it did not: that camera ignores the
-/// exposure offset.
-bool? sliderDarkens(List<ExposureSample> log, {double minSpan = 1.5, double minDrop = 0.2}) {
+/// True as soon as a move of at least [minMove] EV made the room [minDrop]
+/// (as a share) darker: some phones (Samsung A34) only go down to -2 EV,
+/// so a short move is all there is. False only after a move of [minSpan]
+/// EV changed nothing: that camera ignores the exposure offset. Null when
+/// it can't be told yet.
+bool? sliderDarkens(
+  List<ExposureSample> log, {
+  double minSpan = 1.5,
+  double minMove = 0.5,
+  double minDrop = 0.2,
+}) {
   if (log.isEmpty) return null;
   var lo = log.first, hi = log.first;
   for (final s in log) {
     if (s.ev < lo.ev) lo = s;
     if (s.ev > hi.ev) hi = s;
   }
-  if (hi.ev - lo.ev < minSpan) return null;
+  final span = hi.ev - lo.ev;
+  if (span < minMove) return null;
   // A room already black at both ends tells nothing either.
   if (hi.room < 8) return null;
-  return lo.room <= hi.room * (1 - minDrop);
+  if (lo.room <= hi.room * (1 - minDrop)) return true;
+  return span >= minSpan ? false : null;
 }
 
 class ScanReport {

@@ -363,6 +363,25 @@ class RgbScanDecoder {
   }
 }
 
+/// LED light of the colour scan (of 255): bright dots, not white ones.
+const int scanLevelMax = 120;
+
+/// Dimmest LED light the scan goes down to.
+const int scanLevelMin = 50;
+
+/// Share of burnt-out dot pixels above which the LEDs are dimmed.
+const double scanBurntLimit = 0.10;
+
+/// LED light for the next preview frame. When the camera is already at
+/// its darkest ([sliderAtMin]) and the dots still come out partly white,
+/// the colours mix up (Mamfred's A34 at -2 EV: 13 % burnt in the preview,
+/// up to 22 % in the scan photos), so the sign shows them dimmer, a step
+/// at a time, never below [scanLevelMin].
+int nextScanLevel(int level, PreviewCheck c, {required bool sliderAtMin}) {
+  if (!sliderAtMin || c.burnt <= scanBurntLimit || level <= scanLevelMin) return level;
+  return math.max(scanLevelMin, (level * 0.75).round());
+}
+
 /// What the camera sees before a colour scan, while the sign shows all
 /// green: how many green light spots, how bright the room is and how many
 /// spot pixels are burnt out. Drives the live counter of the preparation

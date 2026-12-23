@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:image/image.dart' as img;
 
 import 'package:pixelfox_core/engine.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
@@ -42,6 +45,34 @@ void main() {
       final a = e.render(500), b = e.render(1500);
       expect(a.any((v) => v > 0), isTrue);
       expect(a, isNot(equals(b)));
+    });
+
+    test('a photo piece plays on the board engine like the app shows it', () {
+      // A photo red on the left, blue on the right, standing still.
+      final im = img.Image(width: 40, height: 20, numChannels: 3);
+      for (var y = 0; y < 20; y++) {
+        for (var x = 0; x < 40; x++) {
+          x < 20 ? im.setPixelRgb(x, y, 255, 0, 0) : im.setPixelRgb(x, y, 0, 0, 255);
+        }
+      }
+      final png = shrinkPhoto(Uint8List.fromList(img.encodePng(im)));
+      final show = phoneShow([ShowPiece.photo(png, motion: PhotoMotion.still, seconds: 4)], leds: leds);
+      expect(e.loadShow(show.encode(zoneLeds: e.zoneCounts())), 4000);
+      final board = e.render(2000);
+      final app = photoFrames(img.decodePng(png)!, leds, PhotoMotion.still, frames: 1).single;
+      // Leftmost and rightmost LED: the board shows what the app showed.
+      var l = 0, r = 0;
+      for (var i = 0; i < leds.length; i++) {
+        if (leds[i]!.x < leds[l]!.x) l = i;
+        if (leds[i]!.x > leds[r]!.x) r = i;
+      }
+      for (final i in [l, r]) {
+        for (var c = 0; c < 3; c++) {
+          expect(board[i * 3 + c], closeTo(app[i * 3 + c], 40), reason: 'LED $i channel $c');
+        }
+      }
+      expect(board[l * 3], greaterThan(150));
+      expect(board[r * 3 + 2], greaterThan(150));
     });
 
     test('Mi show plays the pieces one after the other', () {

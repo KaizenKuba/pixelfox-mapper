@@ -45,8 +45,12 @@ class RgbScanScreen extends StatefulWidget {
 
 class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   /// Scan brightness of the LEDs (0..255): bright enough to see, dim
-  /// enough not to burn out on the photo.
-  static const _level = 120;
+  /// enough not to burn out on the photo. Lowered by itself when the
+  /// camera is at its darkest and the dots still come out white.
+  int _level = scanLevelMax;
+
+  /// Looks to skip after the LED light changed (the camera settles).
+  int _settle = 0;
   static const _checkEvery = Duration(milliseconds: 700);
 
   late final RgbScanPlan _plan = RgbScanPlan(widget.ledCount);
@@ -132,12 +136,35 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
     final small = f.width > 600 ? f.downscale(2) : f;
     final c = PreviewCheck.of(small);
     _logExposure(c);
+    await _adjustLevel(c);
     final view = widget.camera == null ? await _toUiImage(small) : null;
     if (mounted) {
       setState(() {
         _check = c;
         if (view != null) _simView = view;
       });
+    }
+  }
+
+  /// Dims the scan LEDs when even the darkest camera setting shows them
+  /// white (see [nextScanLevel]).
+  Future<void> _adjustLevel(PreviewCheck c) async {
+    if (_settle > 0) {
+      _settle--;
+      return;
+    }
+    final atMin = _noExposure || _ev <= _lo + 0.05;
+    final next = nextScanLevel(_level, c, sliderAtMin: atMin);
+    if (next == _level) return;
+    final gen = _gen;
+    setState(() => _level = next);
+    _settle = 2;
+    try {
+      await widget.rig.startPreview(_plan.rgb(1, level: _level));
+      if (gen != _gen || _noExposure) return;
+      await widget.rig.setExposure(_ev);
+    } on Exception {
+      // Keep looking: the next preview frame tells again.
     }
   }
 
@@ -334,6 +361,12 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       );
     }
     if (c.tooBright) {
+      if (_noExposure || _ev <= _lo + 0.05) {
+        return tr(
+          'Los LED salen muy fuertes (blancos): los bajo un poco solo, espera un momento',
+          'The LEDs come out too strong (white): dimming them by itself, wait a moment',
+        );
+      }
       return tr(
         'Los LED salen muy fuertes (blancos): baja un poco más la barrita',
         'The LEDs come out too strong (white): lower the slider a bit more',

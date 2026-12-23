@@ -1,6 +1,11 @@
-# Manual de Pixel Fox (versión 0.35)
+# Manual de Pixel Fox (versión 0.36)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.36:**
+- **Mi imagen**: en Mi show, **Agregar mi imagen** pone una foto o un dibujo del teléfono sobre el letrero y lo mueve (izquierda, derecha, arriba, abajo, acercar, girar o quieta), con velocidad y brillo. Se ve en el letrero mientras lo ajustas (§7).
+- **Escaneo con luz**: si la barrita ☀ ya está abajo del todo y los LED todavía salen blancos, la app los baja sola un poco, para que los colores no se confundan (§4).
+- El informe del escaneo ahora dice bien si la barrita oscurece la cámara (también en teléfonos que sólo bajan hasta −2, como el Samsung A34).
 
 **Lo nuevo en 0.35:**
 - **Firmware nuevo sobre WLED 16.0.1**: el mismo código de sonido que tu árbol de Navidad. **Después de actualizar, envía de nuevo tu show** (Estudio o Mi show), porque cambian los números de los efectos (§2).
@@ -114,6 +119,7 @@ Al conectar, la app muestra el **número real de LED** del letrero (por ejemplo 
 3. **Escaneo a color** (0.34, encendido de fábrica; interruptor *Escaneo a color (funciona con luz)* debajo del número de LEDs). Toca **Escanear con la cámara**:
     - El letrero se pone **todo verde** y ves la cámara en vivo.
     - Baja la **barrita ☀** de la derecha hasta que el taller se vea **negro** y solo queden los puntos verdes. Arriba dice **"Veo N puntos de 190"** y abajo un consejo ("baja la barrita", "¡Bien! Ya puedes escanear").
+    - Si la barrita ya está abajo del todo y los puntos salen **blancos**, la app baja sola la luz de los LED en pasos (desde 0.36): espera un par de segundos hasta que diga "¡Bien!".
     - Toca **Escanear**: unas 8 fotos con los LED en rojo, verde y azul (cada LED dice su número con sus colores). Tarda unos 5 s.
 4. Revisa el resultado: deben salir todos los LEDs (por ejemplo 190/190). Si faltan algunos:
     - **Escanear sólo los que faltan (N)**: sin mover el teléfono, escanea solo esos (y unos pocos ya encontrados para alinear). Los encontrados se quedan donde están.
@@ -196,8 +202,9 @@ Hay **27 efectos Pixel Fox** (empiezan con **PF**) y unos 180 efectos normales d
 **Mi show**: una lista simple.
 1. Cada fila es un efecto con sus segundos (− / +). Arrastra las filas para cambiar el orden; el tacho las quita.
 2. **Toca la fila (o ⚙)**: velocidad, intensidad, brillo, cambio de color, tamaño, espejo y al revés, los mismos ajustes de los efectos PF en WLED. Mientras los mueves lo ves en el letrero. «Volver a lo normal» los deja como venían.
-3. Abajo ves cuánto dura el show completo.
-4. **Enviar al letrero**: el show queda guardado en el ESP32 y se repite solo, también después de un corte de luz. Entre efecto y efecto hay un cambio suave.
+3. **Agregar mi imagen** (desde 0.36): elige una foto o un dibujo del teléfono (JPG, PNG…). La imagen cubre el letrero como un papel tapiz, cortada a su forma, y se mueve: **← Izquierda, Derecha →, ↑ Arriba, ↓ Abajo, Acercar, Girar o Quieta**. Ajusta **velocidad** (cuántas vueltas da), **brillo** y **al revés**. Mientras el ajuste está abierto, la ves moverse en el letrero. Para las imágenes el letrero necesita su mapa (escanéalo antes). Las imágenes simples y con colores fuertes se ven mejor: el letrero tiene pocos puntos.
+4. Abajo ves cuánto dura el show completo.
+5. **Enviar al letrero**: el show queda guardado en el ESP32 y se repite solo, también después de un corte de luz. Entre efecto y efecto hay un cambio suave.
 
 Mi show se guarda en el teléfono: puedes cerrar la app y seguir después.
 
