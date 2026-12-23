@@ -80,17 +80,42 @@ void main() {
       final c = show.clips.single;
       expect(c.kind, ClipKind.image);
       final im = show.image(c.imageId)!;
-      expect(im.height, _leds.length);
+      expect(im.height, _leds.whereType<math.Point<double>>().length);
       expect(im.width, photoFrameCount);
       // Middle speed: one round every 4 s, so 2 rounds in 8 s.
       expect(c.repeat, 2);
       expect(show.encode(zoneLeds: const [3, 3, 3]).length, greaterThan(0));
     });
 
-    test('faster speed means more rounds', () {
-      final slow = phoneShow([ShowPiece.photo(photo, seconds: 8).copyWith(speed: 0)], leds: _leds);
-      final fast = phoneShow([ShowPiece.photo(photo, seconds: 8).copyWith(speed: 255)], leds: _leds);
-      expect(fast.clips.single.repeat, greaterThan(slow.clips.single.repeat));
+    test('faster speed means more rounds, also in a short piece', () {
+      double rounds(StudioClip c) => c.repeat * math.pow(2, (c.speed - 128) / 64).toDouble();
+      for (final secs in [4, 10]) {
+        final slow = phoneShow([ShowPiece.photo(photo, seconds: secs).copyWith(speed: 30)], leds: _leds);
+        final mid = phoneShow([ShowPiece.photo(photo, seconds: secs).copyWith(speed: 90)], leds: _leds);
+        final fast = phoneShow([ShowPiece.photo(photo, seconds: secs).copyWith(speed: 255)], leds: _leds);
+        expect(rounds(mid.clips.single), greaterThan(rounds(slow.clips.single)));
+        expect(rounds(fast.clips.single), greaterThan(rounds(mid.clips.single)));
+        // The board's rounds match the app's preview.
+        expect(rounds(mid.clips.single), closeTo(secs * 1000 / photoRoundAt(90), 0.05));
+      }
+    });
+
+    test('LEDs the scan did not find get no row (the board skips them)', () {
+      final gap = <math.Point<double>?>[const math.Point(0, 0), null, const math.Point(10, 0)];
+      final show = phoneShow([ShowPiece.photo(photo, motion: PhotoMotion.still)], leds: gap);
+      final im = show.image(show.clips.single.imageId)!;
+      expect(im.height, 2);
+      // Row 1 = the right LED (blue), not the missing one.
+      final px = im.pixels.getPixel(0, 1);
+      expect([px.r, px.g, px.b], [0, 0, 255]);
+    });
+
+    test('transparent parts of a drawing stay dark', () {
+      final im = img.Image(width: 4, height: 4, numChannels: 4);
+      img.fill(im, color: img.ColorRgba8(255, 255, 255, 0));
+      final back = img.decodePng(shrinkPhoto(Uint8List.fromList(img.encodePng(im))))!;
+      final px = back.getPixel(1, 1);
+      expect([px.r, px.g, px.b], [0, 0, 0]);
     });
 
     test('without the sign map a photo piece is left out, effects stay', () {

@@ -6,7 +6,6 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:image/image.dart' as img;
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/engine.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
@@ -102,9 +101,8 @@ void main() {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final im = img.Image(width: 30, height: 10, numChannels: 3);
-    img.fill(im, color: img.ColorRgb8(255, 0, 0));
-    final png = Uint8List.fromList(img.encodePng(im));
+    // A small red PNG.
+    final png = base64Decode('iVBORw0KGgoAAAANSUhEUgAAAAYAAAACCAIAAAD0PzoJAAAAEUlEQVR4nGP4z8CAhtD5QAQA7zYL9bpHqfQAAAAASUVORK5CYII=');
     await tester.pumpWidget(MaterialApp(
       home: MyShowScreen(leds: leds, openEngine: () => null, pickPhoto: () async => png),
     ));
@@ -113,7 +111,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
       await tester.tap(find.text('Agregar mi imagen'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
     });
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 200));
@@ -147,7 +145,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Mi show (0)'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Agregar mi imagen'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Agregar mi imagen'));
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    });
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Ese archivo no es una imagen.'), findsOneWidget);
     expect(find.text('Mi show (0)'), findsOneWidget);

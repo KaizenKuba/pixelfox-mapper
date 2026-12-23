@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show compute;
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/engine.dart';
@@ -225,9 +226,12 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(tileName(p.name), style: Theme.of(c).textTheme.titleLarge),
                   Text(
-                    widget.wled == null || _boardId(p.name) == null
+                    p.isPhoto ? tr('Mi imagen', 'My picture') : tileName(p.name),
+                    style: Theme.of(c).textTheme.titleLarge,
+                  ),
+                  Text(
+                    widget.wled == null || (p.isPhoto ? _demoSign : _boardId(p.name) == null)
                         ? tr('Se guarda en Mi show.', 'Saved in My show.')
                         : tr(
                             'Lo ves en el letrero mientras lo cambias.',
@@ -274,7 +278,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
         },
       ),
     );
-    if (_photoTimer != null) _stopPhotoLive();
+    if (_pieces.isNotEmpty && i < _pieces.length && _pieces[i].isPhoto) _stopPhotoLive();
   }
 
   /// Motion choice and preview of a photo piece.
@@ -370,6 +374,10 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   }
 
   Future<void> _addPhoto() async {
+    if (_pieces.where((p) => p.isPhoto).length >= maxPhotoPieces) {
+      _snack(tr('Mi show ya tiene $maxPhotoPieces imágenes.', 'My show already has $maxPhotoPieces pictures.'));
+      return;
+    }
     final Uint8List? bytes;
     try {
       bytes = await widget.pickPhoto();
@@ -377,11 +385,16 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
       _snack('${S.of('error')}: $e');
       return;
     }
-    if (bytes == null) return;
-    final Uint8List png;
+    if (bytes == null || !mounted) return;
+    Uint8List? png;
     try {
-      png = shrinkPhoto(bytes);
-    } on FormatException {
+      // Big camera photos take a moment: off the screen's thread.
+      png = await compute(shrinkPhoto, bytes);
+    } on Object {
+      png = null;
+    }
+    if (!mounted) return;
+    if (png == null) {
       _snack(tr('Ese archivo no es una imagen.', 'That file is not a picture.'));
       return;
     }
@@ -393,20 +406,26 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   ShowPiece? _photoLive;
   int _photoStep = 0;
 
+  /// Bumped by every start and stop, so a start still waiting for the
+  /// sign can tell it was called off.
+  int _photoGen = 0;
+
   /// Plays a photo piece live on the sign (DDP) while its settings are
   /// open, so the installer sees the motion there.
   Future<void> _photoOnSign(ShowPiece p) async {
     final w = widget.wled;
     if (w == null || _demoSign) return;
-    final first = _photoTimer == null;
     _photoLive = p;
-    if (!first) return;
+    if (_photoTimer != null) return;
+    final gen = ++_photoGen;
     try {
       await w.prepareLive();
     } on Exception catch (e) {
       _snack('${S.of('error')}: $e');
       return;
     }
+    // Closed (or opened again) while the sign was answering.
+    if (!mounted || gen != _photoGen || _photoTimer != null) return;
     _photoTimer = Timer.periodic(const Duration(milliseconds: 66), (_) {
       final now = _photoLive;
       final f = now == null ? null : _photoFramesOf(now, frames: photoFrameCount);
@@ -426,6 +445,7 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
   }
 
   void _stopPhotoLive() {
+    _photoGen++;
     _photoTimer?.cancel();
     _photoTimer = null;
     _photoLive = null;

@@ -30,7 +30,13 @@ double photoRoundAt(int speed) => photoRoundMs / math.pow(2, (speed.clamp(0, 255
 Uint8List shrinkPhoto(Uint8List bytes) {
   final decoded = img.decodeImage(bytes);
   if (decoded == null) throw const FormatException('not a picture');
-  var p = img.bakeOrientation(decoded).convert(numChannels: 3, format: img.Format.uint8);
+  // Transparent parts of a drawing go black (= LEDs off), not to the
+  // hidden colour behind them.
+  final turned = img.bakeOrientation(decoded);
+  final flat = turned.hasAlpha
+      ? img.compositeImage(img.Image(width: turned.width, height: turned.height, numChannels: 3), turned)
+      : turned;
+  var p = flat.convert(numChannels: 3, format: img.Format.uint8);
   final side = math.max(p.width, p.height);
   if (side > maxPhotoSide) {
     final f = maxPhotoSide / side;

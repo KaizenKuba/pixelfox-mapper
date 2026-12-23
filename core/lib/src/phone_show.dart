@@ -182,6 +182,20 @@ class ShowPiece {
 /// PF effect "zone" slider (Custom 3) in the middle: logo and text.
 const pfZoneAll = 16;
 
+/// Most photo pieces in one show (the board keeps at most 64 pictures).
+const maxPhotoPieces = 20;
+
+/// Board timing of a photo clip of [durMs]: picture runs ([repeat]) and
+/// the clip speed byte, so that one round of the motion lasts
+/// [photoRoundAt] of [speed], as in the app's live preview. The board
+/// plays local / dur * repeat * 2^((speed - 128) / 64) rounds.
+(int, int) photoClipTiming(int durMs, int speed) {
+  final rounds = durMs / photoRoundAt(speed);
+  final repeat = rounds.ceil().clamp(1, 255);
+  final byte = (128 + 64 * math.log(rounds / repeat) / math.ln2).round().clamp(0, 255);
+  return (repeat, byte);
+}
+
 /// Name of a photo piece in the list.
 const photoPieceName = 'Mi imagen';
 
@@ -209,10 +223,14 @@ StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show', List<ma
     final dur = s.seconds.clamp(minPieceSeconds, maxPieceSeconds) * 1000;
     if (s.isPhoto) {
       // A photo needs the LED positions of the real sign.
-      final pic = hasSign ? img.decodeImage(s.photo!) : null;
+      final pic = hasSign && images.length < maxPhotoPieces ? img.decodeImage(s.photo!) : null;
       if (pic == null) continue;
       final id = 'photo$i';
-      images.add(recordingImage(id, s.name, photoFrames(pic, leds!, s.motion), leds.length));
+      // Rows = the LEDs found by the scan, in strip order: the board lays
+      // picture rows over mapped LEDs only.
+      final found = leds!.whereType<math.Point<double>>().toList();
+      images.add(recordingImage(id, s.name, photoFrames(pic, found, s.motion), found.length));
+      final (repeat, speed) = photoClipTiming(dur, s.speed);
       clips.add(
         StudioClip(
           id: 'step$i',
@@ -222,8 +240,8 @@ StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show', List<ma
           kind: ClipKind.image,
           name: s.name,
           imageId: id,
-          // Middle speed, one round of the motion per repeat.
-          repeat: s.motion == PhotoMotion.still ? 1 : math.max(1, (dur / photoRoundAt(s.speed)).round()).clamp(1, 255),
+          repeat: s.motion == PhotoMotion.still ? 1 : repeat,
+          speed: s.motion == PhotoMotion.still ? 128 : speed,
           hue: s.hue,
           bright: s.bright,
           reverse: s.reverse,
