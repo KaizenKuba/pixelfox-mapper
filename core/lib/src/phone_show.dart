@@ -1,5 +1,11 @@
 import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
+import 'package:image/image.dart' as img;
+
+import 'photo_motion.dart';
+import 'screen_record.dart';
 import 'studio.dart';
 
 /// Effect gallery groups on the phone, by PF effect name. Effects tied to
@@ -50,6 +56,11 @@ class ShowPiece {
   final bool mirror;
   final bool reverse;
 
+  /// "Mi imagen": a small PNG from the phone (see [shrinkPhoto]) moving
+  /// over the sign instead of an effect; null for an effect piece.
+  final Uint8List? photo;
+  final PhotoMotion motion;
+
   const ShowPiece(
     this.fx,
     this.name, {
@@ -61,7 +72,23 @@ class ShowPiece {
     this.bright = 255,
     this.mirror = false,
     this.reverse = false,
+    this.photo,
+    this.motion = PhotoMotion.left,
   });
+
+  /// A photo piece ([png] made by [shrinkPhoto]).
+  const ShowPiece.photo(Uint8List png, {this.motion = PhotoMotion.left, this.seconds = 10, this.name = photoPieceName})
+    : photo = png,
+      fx = -1,
+      speed = 128,
+      amount = 128,
+      hue = 0,
+      size = 128,
+      bright = 255,
+      mirror = false,
+      reverse = false;
+
+  bool get isPhoto => photo != null;
 
   ShowPiece copyWith({
     int? seconds,
@@ -72,6 +99,7 @@ class ShowPiece {
     int? bright,
     bool? mirror,
     bool? reverse,
+    PhotoMotion? motion,
   }) => ShowPiece(
     fx,
     name,
@@ -83,6 +111,8 @@ class ShowPiece {
     bright: bright ?? this.bright,
     mirror: mirror ?? this.mirror,
     reverse: reverse ?? this.reverse,
+    photo: photo,
+    motion: motion ?? this.motion,
   );
 
   Map<String, dynamic> toJson() => {
@@ -96,6 +126,8 @@ class ShowPiece {
     'bri': bright,
     'mi': mirror,
     'rev': reverse,
+    if (photo != null) 'photo': base64Encode(photo!),
+    if (photo != null) 'mo': motion.name,
   };
 
   factory ShowPiece.fromJson(Map<String, dynamic> j) {
@@ -111,7 +143,18 @@ class ShowPiece {
       bright: b('bri', 255).clamp(minPieceBright, 255),
       mirror: j['mi'] == true,
       reverse: j['rev'] == true,
+      photo: _photoOf(j['photo']),
+      motion: PhotoMotion.values.firstWhere((m) => m.name == j['mo'], orElse: () => PhotoMotion.left),
     );
+  }
+
+  static Uint8List? _photoOf(Object? v) {
+    if (v is! String || v.isEmpty) return null;
+    try {
+      return base64Decode(v);
+    } on FormatException {
+      return null;
+    }
   }
 
   /// The WLED segment state that shows this piece live on the sign, with
@@ -139,6 +182,23 @@ class ShowPiece {
 /// PF effect "zone" slider (Custom 3) in the middle: logo and text.
 const pfZoneAll = 16;
 
+/// Most photo pieces in one show (the board keeps at most 64 pictures).
+const maxPhotoPieces = 20;
+
+/// Board timing of a photo clip of [durMs]: picture runs ([repeat]) and
+/// the clip speed byte, so that one round of the motion lasts
+/// [photoRoundAt] of [speed], as in the app's live preview. The board
+/// plays local / dur * repeat * 2^((speed - 128) / 64) rounds.
+(int, int) photoClipTiming(int durMs, int speed) {
+  final rounds = durMs / photoRoundAt(speed);
+  final repeat = rounds.ceil().clamp(1, 255);
+  final byte = (128 + 64 * math.log(rounds / repeat) / math.ln2).round().clamp(0, 255);
+  return (repeat, byte);
+}
+
+/// Name of a photo piece in the list.
+const photoPieceName = 'Mi imagen';
+
 /// A piece is never fully dark by mistake.
 const minPieceBright = 10;
 
@@ -152,34 +212,67 @@ const pieceFadeMs = 600;
 /// after the other with a soft change, playing in a loop on the board.
 /// The clip "sound" switch stays off: the music effects already follow
 /// the microphone, and the switch would dim them twice.
-StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show'}) {
+StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show', List<math.Point<double>?>? leds}) {
   final clips = <StudioClip>[];
+  final images = <StudioImage>[];
+  final hasSign = leds != null && leds.any((p) => p != null);
+  final fade = steps.length > 1 ? pieceFadeMs : 0;
   var t = 0;
   for (var i = 0; i < steps.length; i++) {
     final s = steps[i];
     final dur = s.seconds.clamp(minPieceSeconds, maxPieceSeconds) * 1000;
-    clips.add(
-      StudioClip(
-        id: 'step$i',
-        track: 1,
-        startMs: t,
-        durMs: dur,
-        fx: s.fx,
-        name: s.name,
-        speed: s.speed,
-        amount: s.amount,
-        hue: s.hue,
-        size: s.size,
-        bright: s.bright,
-        mirror: s.mirror,
-        reverse: s.reverse,
-        fadeInMs: steps.length > 1 ? pieceFadeMs : 0,
-        fadeOutMs: steps.length > 1 ? pieceFadeMs : 0,
-      ),
-    );
+    if (s.isPhoto) {
+      // A photo needs the LED positions of the real sign.
+      final pic = hasSign && images.length < maxPhotoPieces ? img.decodeImage(s.photo!) : null;
+      if (pic == null) continue;
+      final id = 'photo$i';
+      // Rows = the LEDs found by the scan, in strip order: the board lays
+      // picture rows over mapped LEDs only.
+      final found = leds!.whereType<math.Point<double>>().toList();
+      images.add(recordingImage(id, s.name, photoFrames(pic, found, s.motion), found.length));
+      final (repeat, speed) = photoClipTiming(dur, s.speed);
+      clips.add(
+        StudioClip(
+          id: 'step$i',
+          track: 1,
+          startMs: t,
+          durMs: dur,
+          kind: ClipKind.image,
+          name: s.name,
+          imageId: id,
+          repeat: s.motion == PhotoMotion.still ? 1 : repeat,
+          speed: s.motion == PhotoMotion.still ? 128 : speed,
+          hue: s.hue,
+          bright: s.bright,
+          reverse: s.reverse,
+          fadeInMs: fade,
+          fadeOutMs: fade,
+        ),
+      );
+    } else {
+      clips.add(
+        StudioClip(
+          id: 'step$i',
+          track: 1,
+          startMs: t,
+          durMs: dur,
+          fx: s.fx,
+          name: s.name,
+          speed: s.speed,
+          amount: s.amount,
+          hue: s.hue,
+          size: s.size,
+          bright: s.bright,
+          mirror: s.mirror,
+          reverse: s.reverse,
+          fadeInMs: fade,
+          fadeOutMs: fade,
+        ),
+      );
+    }
     t += dur;
   }
-  return StudioProject(name: name, tracks: StudioProject.startTracks(), clips: clips);
+  return StudioProject(name: name, tracks: StudioProject.startTracks(), clips: clips, images: images);
 }
 
 /// A one-effect show for the gallery tile previews.

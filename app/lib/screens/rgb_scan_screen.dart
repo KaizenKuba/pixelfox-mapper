@@ -45,8 +45,12 @@ class RgbScanScreen extends StatefulWidget {
 
 class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   /// Scan brightness of the LEDs (0..255): bright enough to see, dim
-  /// enough not to burn out on the photo.
-  static const _level = 120;
+  /// enough not to burn out on the photo. Lowered by itself when the
+  /// camera is at its darkest and the dots still come out white.
+  int _level = scanLevelMax;
+
+  /// Looks to skip after the LED light changed (the camera settles).
+  int _settle = 0;
   static const _checkEvery = Duration(milliseconds: 700);
 
   late final RgbScanPlan _plan = RgbScanPlan(widget.ledCount);
@@ -132,12 +136,51 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
     final small = f.width > 600 ? f.downscale(2) : f;
     final c = PreviewCheck.of(small);
     _logExposure(c);
+    await _adjustLevel(c);
     final view = widget.camera == null ? await _toUiImage(small) : null;
     if (mounted) {
       setState(() {
         _check = c;
         if (view != null) _simView = view;
       });
+    }
+  }
+
+  /// Dims the scan LEDs when even the darkest camera setting shows them
+  /// white (see [nextScanLevel]).
+  Future<void> _adjustLevel(PreviewCheck c) async {
+    if (_settle > 0) {
+      _settle--;
+      return;
+    }
+    if (_running || _adjusting != null) return;
+    final atMin = _noExposure || _ev <= _lo + 0.05;
+    final next = nextScanLevel(_level, c, sliderAtMin: atMin);
+    if (next == _level) return;
+    setState(() => _level = next);
+    _settle = 2;
+    final job = _showLevel(_gen);
+    _adjusting = job;
+    try {
+      await job;
+    } finally {
+      if (identical(_adjusting, job)) _adjusting = null;
+    }
+  }
+
+  /// A level change still being sent to the sign (the scan waits for it).
+  Future<void>? _adjusting;
+
+  Future<void> _showLevel(int gen) async {
+    try {
+      await widget.rig.startPreview(_plan.rgb(1, level: _level));
+      if (gen != _gen || _running || _noExposure) return;
+      await widget.rig.setExposure(_ev);
+    } on Exception {
+      // Keep looking: the next preview frame tells again.
+    } finally {
+      // Left the screen meanwhile: the preview frame must not stay on.
+      if (gen != _gen && !mounted) widget.wled?.release();
     }
   }
 
@@ -181,6 +224,10 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       _status = S.of('locking');
     });
     try {
+      // A dimmer LED light still on its way must land before the lock.
+      final pending = _adjusting;
+      if (pending != null) await pending;
+      if (!mounted || gen != _gen) return;
       if (only == null) await widget.rig.lockForScan();
       final photos = <ColorImage>[];
       for (var i = 0; i < plan.photoCount; i++) {
@@ -334,6 +381,19 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       );
     }
     if (c.tooBright) {
+      final atMin = _noExposure || _ev <= _lo + 0.05;
+      if (atMin && _level > scanLevelMin) {
+        return tr(
+          'Los LED salen muy fuertes (blancos): los bajo un poco solo, espera un momento',
+          'The LEDs come out too strong (white): dimming them by itself, wait a moment',
+        );
+      }
+      if (atMin) {
+        return tr(
+          'Los LED siguen muy fuertes: aleja un poco el teléfono o apaga una luz que dé al letrero',
+          'The LEDs are still too strong: move the phone back a little or switch off a light on the sign',
+        );
+      }
       return tr(
         'Los LED salen muy fuertes (blancos): baja un poco más la barrita',
         'The LEDs come out too strong (white): lower the slider a bit more',
