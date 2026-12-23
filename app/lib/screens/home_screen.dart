@@ -22,6 +22,7 @@ import 'client_remote_screen.dart';
 import 'client_setup_screen.dart';
 import 'effects_screen.dart';
 import 'parts_scan_screen.dart';
+import 'rgb_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'signs_screen.dart';
@@ -168,7 +169,9 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               camera: cam,
               wled: _wled,
               planGroups: planGroups)
-          : ScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled),
+          : _colorScan
+              ? RgbScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled)
+              : ScanScreen(ledCount: _leds, rig: rig, camera: cam, wled: _wled),
     ));
     await cam.dispose();
   }
@@ -180,7 +183,9 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => parts
           ? PartsScanScreen(ledCount: pts.length, rig: rig)
-          : ScanScreen(ledCount: pts.length, rig: rig),
+          : _colorScan
+              ? RgbScanScreen(ledCount: pts.length, rig: rig)
+              : ScanScreen(ledCount: pts.length, rig: rig),
     ));
   }
 
@@ -305,8 +310,8 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
               onChanged: _setColorScan,
               title: Text(tr('Escaneo a color (funciona con luz)', 'Colour scan (works with the lights on)')),
               subtitle: Text(tr(
-                  'El letrero se ve verde durante el escaneo. Si falla, apágalo y escanea en oscuro.',
-                  'The sign shows green while scanning. If it fails, turn this off and scan in the dark.')),
+                  'Rojo, verde y azul: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} fotos. Apagado = escaneo blanco antiguo, a oscuras.',
+                  'Red, green and blue: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} photos. Off = old white scan, in the dark.')),
             ),
           const SizedBox(height: 24),
           FilledButton.icon(

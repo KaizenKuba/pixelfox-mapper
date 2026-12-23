@@ -143,7 +143,7 @@ ScanResult mergeParts({
       }
       final i = parts[k].first + p.index;
       if (i >= stripLength) continue;
-      found[i] = LedPoint(i, x, y, pixels: p.pixels, confidence: p.confidence, spots: p.spots);
+      found[i] = LedPoint(i, x, y, pixels: p.pixels, confidence: p.confidence, spots: p.spots, guessed: p.guessed);
     }
   }
   return ScanResult(stripLength, width, height, found, invalid);

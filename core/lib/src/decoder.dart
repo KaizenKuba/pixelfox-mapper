@@ -20,8 +20,19 @@ class LedPoint {
   /// How many separate light spots shared this code (3 for WS2811 pixels).
   final int spots;
 
-  const LedPoint(this.index, this.x, this.y,
-      {required this.pixels, required this.confidence, this.spots = 1});
+  /// true = not seen on the photos: placed between its strip neighbours
+  /// ("completar").
+  final bool guessed;
+
+  const LedPoint(
+    this.index,
+    this.x,
+    this.y, {
+    required this.pixels,
+    required this.confidence,
+    this.spots = 1,
+    this.guessed = false,
+  });
 
   @override
   String toString() =>
@@ -61,13 +72,18 @@ class ScanResult {
   /// Codes that were read but are >= ledCount (noise or a wrong LED count).
   final int invalidCodes;
 
-  ScanResult(this.ledCount, this.imageWidth, this.imageHeight, this.found,
-      this.invalidCodes);
+  ScanResult(
+    this.ledCount,
+    this.imageWidth,
+    this.imageHeight,
+    this.found,
+    this.invalidCodes,
+  );
 
   List<int> get missing => [
-        for (var i = 0; i < ledCount; i++)
-          if (!found.containsKey(i)) i
-      ];
+    for (var i = 0; i < ledCount; i++)
+      if (!found.containsKey(i)) i,
+  ];
 
   double get foundRatio => found.length / ledCount;
 }
@@ -87,7 +103,8 @@ class ScanDecoder {
   ScanResult decode(List<GrayImage> photos) {
     if (photos.length != plan.photoCount) {
       throw ArgumentError(
-          'expected ${plan.photoCount} photos, got ${photos.length}');
+        'expected ${plan.photoCount} photos, got ${photos.length}',
+      );
     }
     final w = photos.first.width, h = photos.first.height;
     for (final p in photos) {
@@ -104,8 +121,9 @@ class ScanDecoder {
       final d = full[i] - dark[i];
       gain[i] = d > 0 ? d : 0;
     }
-    final litThreshold =
-        settings.minLit > 0 ? settings.minLit : math.max(12, _otsu(gain));
+    final litThreshold = settings.minLit > 0
+        ? settings.minLit
+        : math.max(12, otsuThreshold(gain));
 
     // 2. Per-pixel code.
     final code = Int32List(n)..fillRange(0, n, -1);
@@ -133,67 +151,20 @@ class ScanDecoder {
       conf[i] = worst > 1 ? 1 : worst;
     }
 
-    // 3. Group same-code neighbours into spots (8-connected).
-    final spotsByCode = <int, List<_Spot>>{};
-    var invalid = 0;
-    final seen = Uint8List(n);
-    final stack = <int>[];
-    for (var start = 0; start < n; start++) {
-      final c = code[start];
-      if (c < 0 || seen[start] == 1) continue;
-      final spot = _Spot();
-      seen[start] = 1;
-      stack.add(start);
-      while (stack.isNotEmpty) {
-        final p = stack.removeLast();
-        final px = p % w, py = p ~/ w;
-        spot.add(px, py, gain[p].toDouble(), conf[p]);
-        for (var dy = -1; dy <= 1; dy++) {
-          final y = py + dy;
-          if (y < 0 || y >= h) continue;
-          for (var dx = -1; dx <= 1; dx++) {
-            final x = px + dx;
-            if (x < 0 || x >= w || (dx == 0 && dy == 0)) continue;
-            final q = y * w + x;
-            if (seen[q] == 0 && code[q] == c) {
-              seen[q] = 1;
-              stack.add(q);
-            }
-          }
-        }
-      }
-      if (spot.count < settings.minSpotPixels) continue;
-      if (c >= plan.ledCount) {
-        invalid++;
-        continue;
-      }
-      (spotsByCode[c] ??= []).add(spot);
-    }
-
-    // 4. One point per LED. Drop weak reflections, merge the rest
-    //    (WS2811 = 3 LEDs on one code).
-    final found = <int, LedPoint>{};
-    spotsByCode.forEach((c, spots) {
-      final strongest = spots.map((s) => s.weight).reduce(math.max);
-      final keep =
-          spots.where((s) => s.weight >= strongest * settings.reflectionRatio);
-      var sw = 0.0, sx = 0.0, sy = 0.0, px = 0, k = 0;
-      var cf = 1.0;
-      for (final s in keep) {
-        sw += s.weight;
-        sx += s.sx;
-        sy += s.sy;
-        px += s.count;
-        if (s.minConf < cf) cf = s.minConf;
-        k++;
-      }
-      found[c] = LedPoint(c, sx / sw, sy / sw,
-          pixels: px, confidence: cf, spots: k);
-    });
+    final (found, invalid) = ledsFromCodes(
+      code: code,
+      gain: gain,
+      conf: conf,
+      width: w,
+      height: h,
+      codeCount: plan.ledCount,
+      settings: settings,
+    );
     return ScanResult(plan.ledCount, w, h, found, invalid);
   }
 
-  static int _otsu(Int16List v) {
+  /// Brightness gain that best splits lit from dark pixels (Otsu).
+  static int otsuThreshold(Int16List v) {
     final hist = List<int>.filled(256, 0);
     for (final x in v) {
       hist[x > 255 ? 255 : x]++;
@@ -219,6 +190,92 @@ class ScanDecoder {
     }
     return thr + 1;
   }
+}
+
+/// Groups pixels that read the same code into light spots and makes one
+/// point per code (steps shared by every scan kind).
+///
+/// [code] holds each pixel's code (-1 = none), [gain] its full-on
+/// brightness gain and [conf] how clearly it was read. Codes >=
+/// [codeCount] are counted as invalid. [ledOf] turns a code into the LED
+/// number (identity when null).
+(Map<int, LedPoint>, int) ledsFromCodes({
+  required Int32List code,
+  required Int16List gain,
+  required Float32List conf,
+  required int width,
+  required int height,
+  required int codeCount,
+  DecodeSettings settings = const DecodeSettings(),
+  int Function(int code)? ledOf,
+}) {
+  final w = width, h = height, n = w * h;
+  // 3. Group same-code neighbours into spots (8-connected).
+  final spotsByCode = <int, List<_Spot>>{};
+  var invalid = 0;
+  final seen = Uint8List(n);
+  final stack = <int>[];
+  for (var start = 0; start < n; start++) {
+    final c = code[start];
+    if (c < 0 || seen[start] == 1) continue;
+    final spot = _Spot();
+    seen[start] = 1;
+    stack.add(start);
+    while (stack.isNotEmpty) {
+      final p = stack.removeLast();
+      final px = p % w, py = p ~/ w;
+      spot.add(px, py, gain[p].toDouble(), conf[p]);
+      for (var dy = -1; dy <= 1; dy++) {
+        final y = py + dy;
+        if (y < 0 || y >= h) continue;
+        for (var dx = -1; dx <= 1; dx++) {
+          final x = px + dx;
+          if (x < 0 || x >= w || (dx == 0 && dy == 0)) continue;
+          final q = y * w + x;
+          if (seen[q] == 0 && code[q] == c) {
+            seen[q] = 1;
+            stack.add(q);
+          }
+        }
+      }
+    }
+    if (spot.count < settings.minSpotPixels) continue;
+    if (c >= codeCount) {
+      invalid++;
+      continue;
+    }
+    (spotsByCode[c] ??= []).add(spot);
+  }
+
+  // 4. One point per LED. Drop weak reflections, merge the rest
+  //    (WS2811 = 3 LEDs on one code).
+  final found = <int, LedPoint>{};
+  spotsByCode.forEach((c, spots) {
+    final strongest = spots.map((s) => s.weight).reduce(math.max);
+    final keep = spots.where(
+      (s) => s.weight >= strongest * settings.reflectionRatio,
+    );
+    var sw = 0.0, sx = 0.0, sy = 0.0, px = 0, k = 0;
+    var cf = 1.0;
+    for (final s in keep) {
+      sw += s.weight;
+      sx += s.sx;
+      sy += s.sy;
+      px += s.count;
+      if (s.minConf < cf) cf = s.minConf;
+      k++;
+    }
+    final led = ledOf == null ? c : ledOf(c);
+    found[led] = LedPoint(
+      led,
+      sx / sw,
+      sy / sw,
+      pixels: px,
+      confidence: cf,
+      spots: k,
+    );
+  });
+  return (found, invalid);
 }
 
 class _Spot {

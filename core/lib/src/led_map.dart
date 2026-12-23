@@ -190,7 +190,7 @@ Map<int, LedPoint> turnPoints(Map<int, LedPoint> pts, int width, int height,
       _ => (x, y),
     };
     out[i] = LedPoint(i, nx, ny,
-        pixels: p.pixels, confidence: p.confidence, spots: p.spots);
+        pixels: p.pixels, confidence: p.confidence, spots: p.spots, guessed: p.guessed);
   });
   return out;
 }
