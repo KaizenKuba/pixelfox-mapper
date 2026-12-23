@@ -246,7 +246,7 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
       return tr('Los LED salen muy fuertes (blancos): baja un poco más la barrita',
           'The LEDs come out too strong (white): lower the slider a bit more');
     }
-    if (c.spots < widget.ledCount * 0.9) {
+    if (c.spots < widget.ledCount * 0.75) {
       return tr('Faltan puntos: sube un poco la barrita o acerca el teléfono',
           'Dots are missing: raise the slider a little or move the phone closer');
     }
@@ -258,7 +258,7 @@ class _RgbScanScreenState extends State<RgbScanScreen> with LangAware {
   Widget build(BuildContext context) {
     final cam = widget.camera;
     final c = _check;
-    final good = c != null && c.roomDark && !c.tooBright && c.spots >= widget.ledCount * 0.9;
+    final good = c != null && c.roomDark && !c.tooBright && c.spots >= widget.ledCount * 0.75;
     return Scaffold(
       appBar: AppBar(
           title: Text(tr('Escaneo a color · ${_plan.photoCount} fotos',
