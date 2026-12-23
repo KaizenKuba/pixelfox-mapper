@@ -21,6 +21,26 @@ abstract class ScanRig {
   /// use the scan photo.
   GrayImage? backgroundFor(int shot);
   Future<void> finish();
+
+  // Colour-coded scan (RgbScanPlan).
+
+  /// Shows [rgb] on the sign and starts the live view, exposure on auto.
+  Future<void> startPreview(Uint8List rgb);
+
+  /// The latest live frame in colour, null when none arrived yet.
+  ColorImage? previewFrame();
+
+  /// Lowest and highest exposure offset (EV) the camera takes.
+  Future<(double, double)> exposureRange();
+
+  /// Sets the exposure offset (EV); negative = darker photo.
+  Future<void> setExposure(double ev);
+
+  /// Freezes exposure and focus at the current setting for the scan.
+  Future<void> lockForScan();
+
+  /// Shows [rgb] on the sign and takes its colour photo.
+  Future<ColorImage> shootColor(Uint8List rgb, int shot);
 }
 
 /// Phone camera + real WLED sign.
@@ -165,6 +185,96 @@ class CameraRig implements ScanRig {
   }
 
   @override
+  Future<void> startPreview(Uint8List rgb) async {
+    await wled.prepareLive();
+    await wled.show(rgb);
+    await camera.setExposureMode(ExposureMode.auto);
+    await camera.setFocusMode(FocusMode.auto);
+    if (!camera.value.isStreamingImages) {
+      await camera.startImageStream((img) {
+        _latest = img;
+        _frameNo++;
+      });
+    }
+  }
+
+  @override
+  ColorImage? previewFrame() {
+    final img = _latest;
+    return img == null ? null : _toColor(img).rotate(quarterTurns);
+  }
+
+  @override
+  Future<(double, double)> exposureRange() async =>
+      (await camera.getMinExposureOffset(), await camera.getMaxExposureOffset());
+
+  @override
+  Future<void> setExposure(double ev) async {
+    final (lo, hi) = await exposureRange();
+    await camera.setExposureOffset(ev.clamp(lo, hi));
+  }
+
+  @override
+  Future<void> lockForScan() async {
+    // Let the last exposure change settle before freezing it.
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await camera.setExposureMode(ExposureMode.locked);
+    await camera.setFocusMode(FocusMode.locked);
+  }
+
+  @override
+  Future<ColorImage> shootColor(Uint8List rgb, int shot) async {
+    await wled.show(rgb);
+    await Future<void>.delayed(settle);
+    final after = _frameNo + 2;
+    final sw = Stopwatch()..start();
+    while (_frameNo < after) {
+      if (sw.elapsedMilliseconds > 3000) throw TimeoutException('camera stalled');
+      await Future<void>.delayed(const Duration(milliseconds: 15));
+    }
+    return _toColor(_latest!).rotate(quarterTurns);
+  }
+
+  /// The frame in colour, at the size of the brightness photo after
+  /// [downscale] (YUV: the colour planes' size).
+  ColorImage _toColor(CameraImage img) {
+    final w = img.width, h = img.height;
+    final y = img.planes.first;
+    if (img.format.group == ImageFormatGroup.bgra8888) {
+      return ColorImage.fromRgb(w, h, _bgraToRgb(y.bytes, w, h, y.bytesPerRow)).downscale(downscale);
+    }
+    if (img.planes.length == 2) {
+      // iPhone: one plane with U and V interleaved (CbCr).
+      final uv = img.planes[1];
+      return ColorImage.fromYuv420(
+        width: w,
+        height: h,
+        yPlane: y.bytes,
+        yRowStride: y.bytesPerRow,
+        u: uv.bytes,
+        v: Uint8List.sublistView(uv.bytes, 1),
+        uRowStride: uv.bytesPerRow,
+        vRowStride: uv.bytesPerRow,
+        uPixelStride: 2,
+        vPixelStride: 2,
+      ).downscale(downscale ~/ 2);
+    }
+    final u = img.planes[1], v = img.planes[2];
+    return ColorImage.fromYuv420(
+      width: w,
+      height: h,
+      yPlane: y.bytes,
+      yRowStride: y.bytesPerRow,
+      u: u.bytes,
+      v: v.bytes,
+      uRowStride: u.bytesPerRow,
+      vRowStride: v.bytesPerRow,
+      uPixelStride: u.bytesPerPixel ?? 1,
+      vPixelStride: v.bytesPerPixel ?? 1,
+    ).downscale(downscale ~/ 2);
+  }
+
+  @override
   Future<void> finish() async {
     wled.release();
     if (camera.value.isStreamingImages) await camera.stopImageStream();
@@ -177,17 +287,60 @@ class CameraRig implements ScanRig {
 class SimRig implements ScanRig {
   final SimulatedSign sign;
   final Duration delay;
-  SimRig(this.sign, {this.delay = const Duration(milliseconds: 120)});
 
-  factory SimRig.fromPoints(List<math.Point<double>> leds, {bool hard = false}) =>
-      SimRig(SimulatedSign(leds,
+  /// Hard demo = lit workshop and a shaking hand for the colour scan.
+  final bool hard;
+  SimRig(this.sign, {this.delay = const Duration(milliseconds: 120), this.hard = false});
+
+  factory SimRig.fromPoints(List<math.Point<double>> leds, {bool hard = false}) => SimRig(
+      SimulatedSign(leds,
           imageWidth: 960,
           imageHeight: 640,
           ambient: hard ? 90 : 30,
           noise: hard ? 9 : 4,
           peak: hard ? 120 : 190,
           rotationDeg: hard ? 3 : 0,
-          reflection: hard));
+          reflection: hard),
+      hard: hard);
+
+  double _ev = 0;
+  Uint8List _shown = Uint8List(0);
+
+  /// Light of the simulated room and LEDs: at 0 EV a lit workshop burns
+  /// the LEDs out; at -3 EV the room is dark and only the LEDs are left.
+  SimulatedColorSign _colourSign() => SimulatedColorSign(sign.expected,
+      width: sign.imageWidth,
+      height: sign.imageHeight,
+      ambient: 120,
+      ledPeak: 1600,
+      exposure: 0.55 * math.pow(2, _ev).toDouble(),
+      shake: hard ? 2 : 0.5,
+      flicker: 0.1,
+      halo: 0.08,
+      haloSigma: 5);
+
+  @override
+  Future<void> startPreview(Uint8List rgb) async => _shown = rgb;
+
+  @override
+  ColorImage? previewFrame() =>
+      _shown.isEmpty ? null : _colourSign().photo(_shown).downscale(2);
+
+  @override
+  Future<(double, double)> exposureRange() async => (-4.0, 2.0);
+
+  @override
+  Future<void> setExposure(double ev) async => _ev = ev;
+
+  @override
+  Future<void> lockForScan() async {}
+
+  @override
+  Future<ColorImage> shootColor(Uint8List rgb, int shot) async {
+    await Future<void>.delayed(delay);
+    _shown = rgb;
+    return _colourSign().photo(rgb, shot: shot);
+  }
 
   @override
   Future<void> prepare() async {}

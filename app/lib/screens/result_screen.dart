@@ -7,6 +7,7 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 
 import '../main.dart' show fox;
 import '../strings.dart';
+import '../studio/studio_common.dart' show tr;
 import '../wled/wled_client.dart';
 import 'effects_screen.dart';
 import 'show_screen.dart';
@@ -20,7 +21,29 @@ class ResultScreen extends StatefulWidget {
   /// (/pfgroups.json) for the PC studio.
   final List<ScanPart>? parts;
 
-  const ResultScreen({super.key, required this.result, required this.fullPhoto, this.wled, this.parts});
+  /// The same scan with short gaps filled in ("completar"); null = none
+  /// to fill.
+  final ScanResult? completed;
+
+  /// Shows "Escanear sólo los que faltan": the screen then closes with
+  /// [scanMissing] and the scan screen scans only those LEDs.
+  final bool canScanMissing;
+
+  /// Shows "Enviar informe del escaneo" (photos + numbers).
+  final Future<void> Function(BuildContext context, ScanResult shown)? onReport;
+
+  /// What the screen returns for "scan only the missing ones".
+  static const scanMissing = 'missing';
+
+  const ResultScreen(
+      {super.key,
+      required this.result,
+      required this.fullPhoto,
+      this.wled,
+      this.parts,
+      this.completed,
+      this.canScanMissing = false,
+      this.onReport});
 
   @override
   State<ResultScreen> createState() => _ResultScreenState();
@@ -31,8 +54,12 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
   bool _mirror = false;
   bool _sending = false;
   bool _sent = false;
+  bool _complete = true;
 
-  ScanResult get r => widget.result;
+  ScanResult get r {
+    final c = widget.completed;
+    return _complete && c != null ? c : widget.result;
+  }
 
   (Map<int, LedPoint>, int, int) get _points {
     final pts = turnPoints(r.found, r.imageWidth, r.imageHeight,
@@ -112,8 +139,9 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
         ),
         const SizedBox(height: 12),
         Row(children: [
-          Text('${r.found.length} / ${r.ledCount} ${S.of('found')}', style: t.titleLarge),
-          const Spacer(),
+          Expanded(
+            child: Text('${widget.result.found.length} / ${r.ledCount} ${S.of('found')}', style: t.titleLarge),
+          ),
           IconButton(
             tooltip: S.of('rotate'),
             icon: const Icon(Icons.rotate_90_degrees_cw),
@@ -127,6 +155,29 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
         ]),
         Text('${S.of('missing')}: ${missing.isEmpty ? S.of('none') : _ranges(missing)}'),
         Text('${S.of('grid')}: ${map.width} × ${map.height}'),
+        if (widget.completed case final c?)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            value: _complete,
+            onChanged: (v) => setState(() => _complete = v),
+            title: Text(tr('Completar huecos (+${guessedCount(c)} LED)', 'Fill gaps (+${guessedCount(c)} LEDs)')),
+            subtitle: Text(tr(
+                'Un LED que no se vio, entre dos encontrados, se pone en medio (anillo hueco en el dibujo).',
+                'A LED that was not seen, between two found ones, goes in between (hollow ring in the drawing).')),
+          ),
+        if (widget.canScanMissing && widget.result.missing.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.youtube_searched_for),
+            label: Text(tr('Escanear sólo los que faltan (${widget.result.missing.length})',
+                'Scan only the missing ones (${widget.result.missing.length})')),
+            onPressed: () => Navigator.of(context).pop(ResultScreen.scanMissing),
+          ),
+          Text(
+              tr('No muevas el teléfono: los encontrados se quedan donde están.',
+                  "Don't move the phone: the found ones stay where they are."),
+              style: t.bodySmall),
+        ],
         const SizedBox(height: 20),
         if (widget.wled != null)
           FilledButton.icon(
@@ -166,6 +217,12 @@ class _ResultScreenState extends State<ResultScreen> with LangAware {
             }
           },
         ),
+        if (widget.onReport case final report?)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.bug_report_outlined),
+            label: Text(tr('Enviar informe del escaneo', 'Send scan report')),
+            onPressed: () => report(context, r),
+          ),
         TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(S.of('again'))),
       ]),
     );
@@ -199,12 +256,19 @@ class _MapPainter extends CustomPainter {
     final n = pts.length;
     final glow = Paint()..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3);
     final dot = Paint();
+    final ring = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
     final keys = pts.keys.toList()..sort();
     for (var k = 0; k < keys.length; k++) {
       final p = pts[keys[k]]!;
       // Colour runs along the strip so the wiring order is visible.
       final c = HSVColor.fromAHSV(1, (k / n) * 300, 0.75, 1).toColor();
       final o = Offset(p.x * sx, p.y * sy);
+      if (p.guessed) {
+        canvas.drawCircle(o, 2.6, ring..color = c);
+        continue;
+      }
       canvas.drawCircle(o, 3.5, glow..color = c.withValues(alpha: 0.6));
       canvas.drawCircle(o, 1.6, dot..color = k == 0 ? fox : c);
     }
