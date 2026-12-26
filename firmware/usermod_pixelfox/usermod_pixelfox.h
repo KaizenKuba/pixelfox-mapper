@@ -306,7 +306,8 @@ static PF_FX_RET mode_pf_studio() { PF_FX_CALL(runStudio()); }
 PF_MODE(0) PF_MODE(1) PF_MODE(2) PF_MODE(3) PF_MODE(4) PF_MODE(5) PF_MODE(6) PF_MODE(7)
 PF_MODE(8) PF_MODE(9) PF_MODE(10) PF_MODE(11) PF_MODE(12) PF_MODE(13) PF_MODE(14) PF_MODE(15)
 PF_MODE(16) PF_MODE(17) PF_MODE(18) PF_MODE(19) PF_MODE(20) PF_MODE(21) PF_MODE(22) PF_MODE(23)
-PF_MODE(24) PF_MODE(25) PF_MODE(26) PF_MODE(27) PF_MODE(28)
+PF_MODE(24) PF_MODE(25) PF_MODE(26) PF_MODE(27) PF_MODE(28) PF_MODE(29) PF_MODE(30) PF_MODE(31)
+PF_MODE(32)
 #undef PF_MODE
 
 // WLED effect metadata: name@sliders;colours;palette;flags (1 = 1D, 2 = 2D,
@@ -342,6 +343,10 @@ static const char d25[] PROGMEM = "PF Glitch" PF_OPTS("How often") "12";
 static const char d26[] PROGMEM = "PF Chile" PF_OPTS("!") "12";
 static const char d27[] PROGMEM = "PF Neon classic" PF_OPTS("Flicker") "12";
 static const char d28[] PROGMEM = "PF Neon breathe" PF_OPTS("Wave") "12";
+static const char d29[] PROGMEM = "PF Sound pulse" PF_OPTS("Sensitivity") "12v";
+static const char d30[] PROGMEM = "PF Beat flash" PF_OPTS("Sensitivity") "12v";
+static const char d31[] PROGMEM = "PF Sound meter" PF_OPTS("Sensitivity") "12v";
+static const char d32[] PROGMEM = "PF Beat ripples" PF_OPTS("Sensitivity") "12v";
 // The studio show: Speed = play speed (middle = real time).
 static const char dStudio[] PROGMEM = "PF Studio show@Play speed;;;12v";
 #undef PF_OPTS
@@ -356,9 +361,11 @@ class PixelFoxUsermod : public Usermod {
                            mode_pf_6, mode_pf_7, mode_pf_8, mode_pf_9, mode_pf_10, mode_pf_11,
                            mode_pf_12, mode_pf_13, mode_pf_14, mode_pf_15, mode_pf_16, mode_pf_17,
                            mode_pf_18, mode_pf_19, mode_pf_20, mode_pf_21, mode_pf_22, mode_pf_23,
-                           mode_pf_24, mode_pf_25, mode_pf_26, mode_pf_27, mode_pf_28};
+                           mode_pf_24, mode_pf_25, mode_pf_26, mode_pf_27, mode_pf_28, mode_pf_29,
+                           mode_pf_30, mode_pf_31, mode_pf_32};
     const char* data[] = {d0,  d1,  d2,  d3,  d4,  d5,  d6,  d7,  d8,  d9,  d10, d11, d12, d13,
-                          d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28};
+                          d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28,
+                          d29, d30, d31, d32};
     static_assert(sizeof(data) / sizeof(data[0]) == pixelfox::FX_COUNT, "one entry per PF effect");
     static_assert(sizeof(fns) / sizeof(fns[0]) == pixelfox::FX_COUNT, "one mode per PF effect");
     // WLED numbers effects in the order they are added and presets keep

@@ -9,6 +9,9 @@ import 'package:material_ui/material_ui.dart';
 import '../strings.dart';
 import '../studio/studio_common.dart' show tr;
 import '../usb/esptool.dart';
+import '../usb/serial_port.dart';
+import '../wled/wled_client.dart';
+import 'board_setup_card.dart';
 import '../version.dart';
 
 /// Downloads [url] to a file and returns its path.
@@ -32,10 +35,20 @@ class UsbInstallScreen extends StatefulWidget {
   /// Reads the firmware file for the check before erasing.
   final Future<Uint8List> Function(String path) readFile;
 
-  UsbInstallScreen({super.key, FlashTool? tool, Downloader? download, Future<Uint8List> Function(String)? readFile})
-    : tool = tool ?? WindowsFlashTool(),
-      download = download ?? _download,
-      readFile = readFile ?? ((p) => File(p).readAsBytes());
+  /// The USB port for the Wi-Fi step, and the client for the LED step.
+  final SerialOpener serial;
+  final WledClient Function(String host) wledFor;
+
+  UsbInstallScreen({
+    super.key,
+    FlashTool? tool,
+    Downloader? download,
+    Future<Uint8List> Function(String)? readFile,
+    this.serial = openSerial,
+    this.wledFor = WledClient.new,
+  }) : tool = tool ?? WindowsFlashTool(),
+       download = download ?? _download,
+       readFile = readFile ?? ((p) => File(p).readAsBytes());
 
   @override
   State<UsbInstallScreen> createState() => _UsbInstallScreenState();
@@ -52,6 +65,9 @@ class _UsbInstallScreenState extends State<UsbInstallScreen> with LangAware {
   int _percent = 0;
   String _message = '';
   final List<String> _log = [];
+
+  /// "Ya tiene el programa": show the Wi-Fi and LED step without installing.
+  bool _setupOnly = false;
 
   bool get _busy =>
       _stage == _Stage.detecting ||
@@ -388,14 +404,33 @@ class _UsbInstallScreenState extends State<UsbInstallScreen> with LangAware {
                   padding: const EdgeInsets.all(12),
                   child: Text(
                     tr(
-                      '¡Listo! Desenchufa y enchufa la placa. Crea la red Wi-Fi «WLED-AP» (clave wled1234). Conecta el '
-                          'teléfono o el PC a esa red, escribe la dirección 4.3.2.1 en la pantalla de inicio y toca Conectar. '
-                          'Después, en Config > WiFi Setup, pon la red Wi-Fi del local.',
-                      'Done! Unplug and plug the board in again. It makes the Wi-Fi "WLED-AP" (password wled1234). '
-                          'Join it with the phone or PC, type the address 4.3.2.1 on the start screen and tap Connect. '
-                          'Then put the shop Wi-Fi in Config > WiFi Setup.',
+                      '¡Programa instalado! Deja la placa enchufada y sigue abajo con tu Wi‑Fi y tus LED.',
+                      'Program installed! Keep the board plugged in and go on below with your Wi‑Fi and your LEDs.',
                     ),
                   ),
+                ),
+              ),
+            if (_stage == _Stage.done || _setupOnly) ...[
+              const SizedBox(height: 12),
+              BoardSetupCard(
+                port: _port,
+                serial: widget.serial,
+                wledFor: widget.wledFor,
+                onConnect: (host) => Navigator.of(context).pop(host),
+              ),
+            ],
+            if (_stage != _Stage.done && !_setupOnly && !_busy)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.wifi),
+                  label: Text(
+                    tr(
+                      'La placa ya tiene Pixel Fox: solo poner Wi‑Fi y LED',
+                      'The board already has Pixel Fox: only set Wi‑Fi and LEDs',
+                    ),
+                  ),
+                  onPressed: () => setState(() => _setupOnly = true),
                 ),
               ),
             if (_message.isNotEmpty)

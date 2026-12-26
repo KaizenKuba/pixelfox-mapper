@@ -34,8 +34,12 @@ Future<SignMap?> signFromBoard(WledClient w) async {
     final jpg = await w.file('/pfphoto.jpg');
     final spots = await w.file('/pfphoto.json');
     if (jpg != null && spots != null) {
-      photo = jpg;
-      photoLeds = signPhotoLeds(utf8.decode(spots));
+      final leds = signPhotoLeds(utf8.decode(spots));
+      // An empty list = the photo shows another sign (a screen replaced it).
+      if (leds.isNotEmpty) {
+        photo = jpg;
+        photoLeds = leds;
+      }
     }
   } catch (_) {}
   return SignMap(leds, textFrom: textFrom, photo: photo, photoLeds: photoLeds);

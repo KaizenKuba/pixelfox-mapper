@@ -365,6 +365,11 @@ enum Fx : uint8_t {
   // v0.22
   FX_NEONTUBE,
   FX_NEONBREATHE,
+  // v0.37: more effects that dance to the music
+  FX_PULSE,
+  FX_BEATFLASH,
+  FX_METER,
+  FX_BEATRIPPLE,
   FX_COUNT
 };
 
@@ -376,9 +381,13 @@ static const char* const FX_NAMES[FX_COUNT] = {
     "PF Aurora",    "PF Typewriter", "PF Logo & text", "PF Sound shapes",
     "PF Logo wink",  "PF Spell",    "PF Rain",     "PF Snow",
     "PF Fireworks", "PF Lightning", "PF Outline scan", "PF Rainbow parts",
-    "PF Music heart", "PF Glitch", "PF Chile", "PF Neon classic", "PF Neon breathe"};
+    "PF Music heart", "PF Glitch", "PF Chile", "PF Neon classic", "PF Neon breathe",
+    "PF Sound pulse", "PF Beat flash", "PF Sound meter", "PF Beat ripples"};
 
-static inline bool usesSound(uint8_t fx) { return fx == FX_SOUND || fx == FX_MUSICHEART; }
+static inline bool usesSound(uint8_t fx) {
+  return fx == FX_SOUND || fx == FX_MUSICHEART || fx == FX_PULSE || fx == FX_BEATFLASH || fx == FX_METER ||
+         fx == FX_BEATRIPPLE;
+}
 
 // Sound input (from WLED AudioReactive). bands = 16 FFT bands 0..255.
 struct Audio {
@@ -455,6 +464,8 @@ struct Frame {
   // sound
   Audio audio;
   float beatAge = 10;    // seconds since the last beat
+  uint32_t beatNo = 0;   // beats so far (a new number = a new beat)
+  float level = 0;       // how loud now, 0..1 (average of the GEQ-like bars)
 };
 
 static const float RIPPLE_PERIOD = 1.6f;
@@ -472,7 +483,17 @@ static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame&
     f.rAx = L.partX[sa]; f.rAy = L.partY[sa];
     f.rBx = L.partX[sb]; f.rBy = L.partY[sb];
   }
-  if (usesSound(fx) && a.valid) applyAutoGain(f.audio, t, amount, f.beatAge);
+  if (usesSound(fx) && a.valid) {
+    applyAutoGain(f.audio, t, amount, f.beatAge);
+    f.beatNo = autoGain.beats;
+    f.level = clamp01(autoGain.out * 1.6f);
+  } else if (usesSound(fx)) {
+    // No microphone: an own steady beat (120 per minute), like Music heart.
+    const float period = 0.5f;
+    f.beatNo = (uint32_t)floorf(t / period);
+    f.beatAge = t - f.beatNo * period;
+    f.level = clamp01(0.2f + 0.4f * (0.5f + 0.5f * sinf(t * 0.9f)) + 0.35f * expf(-f.beatAge / 0.18f));
+  }
 }
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f);
@@ -990,6 +1011,55 @@ static Rgb fxNeonBreathe(const Layout& L, int i, const Frame& f) {
   return neonColour(L, s, v);
 }
 
+// ---------------------------------------------------------------- v0.37 sound
+
+// Height of LED i: 0 = bottom of the sign, 1 = top.
+static inline float heightOf(const Layout& L, int i) {
+  return L.aspect > 1e-4f ? clamp01(1 - L.y[i] / L.aspect) : 0.5f;
+}
+
+// The whole sign breathes with the music: louder = brighter, the light
+// starts in the centre; every beat moves the colour a step on.
+// Intensity = sensitivity.
+static Rgb fxPulse(const Layout& L, int i, const Frame& f) {
+  float dist = hypotf(L.x[i] - L.cx, L.y[i] - L.cy) / fmaxf(1e-4f, L.radius);
+  float v = clamp01(0.05f + 1.15f * f.level - 0.45f * dist * (1 - f.level));
+  float hue = f.beatNo * 0.09f + f.t * 0.02f + dist * 0.08f;
+  return hsv(hue, 0.95f, v);
+}
+
+// Every beat gives each part a new colour and a bright flash that fades.
+// Intensity = sensitivity.
+static Rgb fxBeatFlash(const Layout& L, int i, const Frame& f) {
+  int s = L.shape[i];
+  float flash = expf(-f.beatAge / 0.28f);
+  float hue = hash2(s * 7 + 3, (int32_t)f.beatNo);
+  return hsv(hue, 0.9f - 0.4f * flash * flash, clamp01(0.12f + 0.88f * flash));
+}
+
+// Volume meter over the whole sign: the light rises from the bottom as
+// high as the music is loud, green -> yellow -> red, with a white line
+// at the top. Intensity = sensitivity.
+static Rgb fxMeter(const Layout& L, int i, const Frame& f) {
+  float h = heightOf(L, i);
+  float lit = smooth((f.level - h) / 0.06f + 0.5f);
+  float top = expf(-powf((h - f.level) / 0.025f, 2)) * (f.level > 0.03f ? 1 : 0);
+  Rgb c = hsv(0.33f - 0.33f * h, 1.0f, 0.06f + 0.94f * lit);
+  return mix(c, Rgb{1, 1, 1}, clamp01(top * 0.8f));
+}
+
+// Each beat throws a ring of colour out from one part of the sign.
+// Intensity = sensitivity.
+static Rgb fxBeatRipple(const Layout& L, int i, const Frame& f) {
+  int n = L.parts > 0 ? L.parts : 1;
+  int from = (int)(hash2((int32_t)f.beatNo, 91) * n) % n;
+  float d = hypotf(L.x[i] - L.partX[from], L.y[i] - L.partY[from]);
+  float r = f.beatAge * 1.1f;
+  float ring = expf(-powf((d - r) / 0.05f, 2)) * expf(-f.beatAge / 0.7f);
+  float hue = hash2((int32_t)f.beatNo, 5);
+  return hsv(hue + d * 0.2f, 0.9f, clamp01(0.06f + 0.25f * f.level + ring));
+}
+
 static const uint8_t SHOW_LIST[] = {FX_SWEEP, FX_NEON, FX_CHASE, FX_PLASMA, FX_FIRE, FX_TRACE,
                                     FX_RIPPLE, FX_AURORA, FX_SHOCK, FX_TYPE, FX_GLITTER, FX_RADAR,
                                     FX_DUO, FX_HEART, FX_WINK, FX_FIREWORKS, FX_OUTLINE, FX_SPELL,
@@ -1029,6 +1099,10 @@ static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f) {
     case FX_CHILE: return fxChile(L, i, t);
     case FX_NEONTUBE: return fxNeonTube(L, i, f);
     case FX_NEONBREATHE: return fxNeonBreathe(L, i, f);
+    case FX_PULSE: return fxPulse(L, i, f);
+    case FX_BEATFLASH: return fxBeatFlash(L, i, f);
+    case FX_METER: return fxMeter(L, i, f);
+    case FX_BEATRIPPLE: return fxBeatRipple(L, i, f);
     case FX_SHOW: {
       const int count = sizeof(SHOW_LIST);
       const float slot = SHOW_HOLD + SHOW_FADE;

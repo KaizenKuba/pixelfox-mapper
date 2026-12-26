@@ -7,6 +7,9 @@ import 'package:pixelfox_core/pixelfox_core.dart';
 import 'studio_common.dart';
 
 /// Settings of the selected clip.
+/// Height of one slider or switch line in the panel.
+const _rowHeight = 32.0;
+
 class ClipPanel extends StatelessWidget {
   final StudioProject project;
   final StudioClip clip;
@@ -48,8 +51,8 @@ class ClipPanel extends StatelessWidget {
 
     Widget slider(String label, int value, int max, void Function(int) set,
         {String Function(int)? show, int min = 0}) {
-      return Padding(
-        padding: const EdgeInsets.only(top: 2),
+      return SizedBox(
+        height: _rowHeight,
         child: Row(children: [
           SizedBox(width: 92, child: Text(label, style: t.bodySmall)),
           Expanded(
@@ -71,16 +74,43 @@ class ClipPanel extends StatelessWidget {
       );
     }
 
-    Widget toggle(String label, bool value, void Function(bool) set, {String? hint}) => SwitchListTile(
+    // One line per switch; the explanation is behind the (i), so the panel
+    // stays short.
+    Widget toggle(String label, bool value, void Function(bool) set, {String? hint}) => SizedBox(
+          height: _rowHeight,
+          child: Row(children: [
+            Expanded(child: Text(label, style: t.bodyMedium, overflow: TextOverflow.ellipsis)),
+            if (hint != null)
+              Tooltip(
+                message: hint,
+                child: Icon(Icons.info_outline, size: 16, color: Theme.of(context).colorScheme.onSurfaceVariant),
+              ),
+            Transform.scale(
+              scale: 0.75,
+              child: Switch(
+                value: value,
+                onChanged: (v) {
+                  set(v);
+                  onCommit();
+                },
+              ),
+            ),
+          ]),
+        );
+
+    // A part of the panel that folds away; it stays folded or open when
+    // another block is picked.
+    Widget section(String key, String name, List<Widget> children, {bool open = true}) => ExpansionTile(
+          key: PageStorageKey<String>('pf-props-$key'),
+          title: Text(name, style: t.titleSmall),
+          initiallyExpanded: open,
           dense: true,
-          contentPadding: EdgeInsets.zero,
-          title: Text(label),
-          subtitle: hint == null ? null : Text(hint, style: t.bodySmall),
-          value: value,
-          onChanged: (v) {
-            set(v);
-            onCommit();
-          },
+          visualDensity: VisualDensity.compact,
+          tilePadding: EdgeInsets.zero,
+          childrenPadding: const EdgeInsets.only(bottom: 4),
+          shape: const Border(),
+          collapsedShape: const Border(),
+          children: children,
         );
 
     Widget colorButton(String label, int value, void Function(int) set) => Expanded(
@@ -104,12 +134,13 @@ class ClipPanel extends StatelessWidget {
 
     Widget choice<T>(String label, T value, List<T> values, String Function(T) name, void Function(T) set) =>
         Padding(
-          padding: const EdgeInsets.only(top: 4),
+          padding: EdgeInsets.zero,
           child: Row(children: [
             SizedBox(width: 92, child: Text(label, style: t.bodySmall)),
             Expanded(
               child: DropdownButton<T>(
                 isExpanded: true,
+                isDense: true,
                 value: value,
                 items: [for (final v in values) DropdownMenuItem(value: v, child: Text(name(v)))],
                 onChanged: (v) {
@@ -200,124 +231,147 @@ class ClipPanel extends StatelessWidget {
       ]);
     }
 
-    return ListView(padding: const EdgeInsets.fromLTRB(14, 10, 14, 20), children: [
-      Text(title, style: t.titleMedium),
+    final header = Row(children: [
+      Expanded(child: Text(title, style: t.titleMedium, overflow: TextOverflow.ellipsis)),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: tr('Duplicar', 'Duplicate'),
+        onPressed: onDuplicate,
+        icon: const Icon(Icons.copy, size: 18),
+      ),
+      IconButton(
+        visualDensity: VisualDensity.compact,
+        tooltip: tr('Borrar', 'Delete'),
+        onPressed: onDelete,
+        icon: const Icon(Icons.delete_outline, size: 18),
+      ),
+    ]);
+
+    final List<Widget> main = switch (c.kind) {
+      ClipKind.design => [
+          if (c.design != null) ..._designer(context, c, c.design!, slider, toggle, choice),
+          ...direction(),
+          if (onSaveDesign != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton.tonalIcon(
+                onPressed: onSaveDesign,
+                icon: const Icon(Icons.bookmark_add_outlined, size: 18),
+                label: Text(tr('Guardar como mi efecto', 'Save as my effect')),
+              ),
+            ),
+        ],
+      ClipKind.effect => [
+          slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v),
+          slider(isSoundEffect(c.name) ? tr('Sensibilidad', 'Sensitivity') : tr('Cantidad', 'Amount'), c.amount,
+              255, (v) => c.amount = v),
+          slider(tr('Tamaño', 'Size'), c.size, 255, (v) => c.size = v),
+          slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
+          toggle(tr('Espejo', 'Mirror'), c.mirror, (v) => c.mirror = v),
+          toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+          toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
+              hint: tr('Pinta el efecto con los colores A y B', 'Paint the effect with colours A and B')),
+          if (c.tint)
+            Row(children: [
+              colorButton('A', c.colorA, (v) => c.colorA = v),
+              const SizedBox(width: 8),
+              colorButton('B', c.colorB, (v) => c.colorB = v),
+            ]),
+        ],
+      ClipKind.color => [
+          Row(children: [
+            colorButton('A', c.colorA, (v) => c.colorA = v),
+            if (c.tint) ...[const SizedBox(width: 8), colorButton('B', c.colorB, (v) => c.colorB = v)],
+          ]),
+          toggle(tr('Degradado A → B', 'Gradient A → B'), c.tint, (v) => c.tint = v,
+              hint: tr('Elige la dirección abajo', 'Pick the direction below')),
+          if (c.tint) ...direction(),
+        ],
+      ClipKind.paint => [
+          Text(
+              tr('Pinta con el ratón directo sobre el letrero (arriba). Herramientas: barra sobre el letrero. '
+                      'Los LEDs sin pintar dejan ver las pistas de abajo. '
+                      'Solo se ven los LEDs de la zona o el grupo de esta pista.',
+                  'Paint with the mouse right on the sign (above). Tools: bar over the sign. '
+                      'LEDs not painted show the tracks below. '
+                      'Only the LEDs of this track\'s zone or group show.'),
+              style: t.bodySmall),
+          const SizedBox(height: 4),
+          Text(
+              '${tr('LEDs pintados', 'Painted LEDs')}: ${(c.paint ?? const <int>[]).where((v) => (v >> 24) & 255 != 0).length}',
+              style: t.bodySmall),
+          slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
+        ],
+      ClipKind.image => [
+          toggle(tr('Imagen sobre el letrero', 'Picture over the sign'), c.overSign, (v) => c.overSign = v,
+              hint: c.overSign
+                  ? tr('La imagen se ve encima del letrero y avanza de izquierda a derecha',
+                      'The picture lies over the sign and scrolls left to right')
+                  : tr('Cada fila = un LED (orden de la cinta), cada columna = un momento',
+                      'Each row = one LED (strip order), each column = a moment')),
+          slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v,
+              show: (v) => '${math.pow(2, (v - 128) / 64).toStringAsFixed(1)}x'),
+          slider(tr('Repetir', 'Repeat'), c.repeat, 20, (v) => c.repeat = v, min: 1, show: (v) => '${v}x'),
+          toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
+          slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
+          toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
+              hint: tr('Pinta la imagen con los colores A y B', 'Paint the picture with colours A and B')),
+          if (c.tint)
+            Row(children: [
+              colorButton('A', c.colorA, (v) => c.colorA = v),
+              const SizedBox(width: 8),
+              colorButton('B', c.colorB, (v) => c.colorB = v),
+            ]),
+          if (!c.overSign) ...direction(),
+        ],
+      ClipKind.output => const [],
+    };
+    final mainName = switch (c.kind) {
+      ClipKind.effect => tr('Efecto', 'Effect'),
+      ClipKind.image => tr('Imagen', 'Picture'),
+      ClipKind.color => tr('Color', 'Colour'),
+      ClipKind.paint => tr('Pintura', 'Painting'),
+      ClipKind.design => tr('Diseño', 'Design'),
+      ClipKind.output => '',
+    };
+
+    return ListView(padding: const EdgeInsets.fromLTRB(14, 6, 14, 16), children: [
+      header,
       Text(
           '${tr('Pista', 'Track')}: ${project.tracks[c.track].name} · '
           '${project.group(project.tracks[c.track].group)?.name ?? zoneLabel(project.tracks[c.track].zone)}',
           style: t.bodySmall),
-      const SizedBox(height: 8),
-      slider(tr('Inicio', 'Start'), c.startMs ~/ 100, 6000, (v) => c.startMs = v * 100,
-          show: (v) => '${seconds(v * 100)} s'),
-      slider(tr('Duración', 'Length'), c.durMs ~/ 100, 1200, (v) => c.durMs = v * 100,
-          min: 2, show: (v) => '${seconds(v * 100)} s'),
-      slider(tr('Aparecer', 'Fade in'), c.fadeInMs, 5000, (v) => c.fadeInMs = (v / 100).round() * 100,
-          show: secs),
-      slider(tr('Desaparecer', 'Fade out'), c.fadeOutMs, 5000, (v) => c.fadeOutMs = (v / 100).round() * 100,
-          show: secs),
-      slider(tr('Brillo', 'Brightness'), c.bright, 255, (v) => c.bright = v, show: pct),
-      toggle(tr('🎤 Reacciona al sonido', '🎤 Reacts to sound'), c.sound, (v) => c.sound = v,
-          hint: tr('Se apaga en silencio y se enciende con la música (micrófono del letrero). '
-              'En la vista previa usa «Simular música».',
-              'Dark in silence, lights up with the music (the sign\'s microphone). '
-              'In the preview use "Simulate music".')),
-      choice<ClipTransition>(tr('Entrada', 'Comes in'), c.transIn, ClipTransition.values, transitionLabel,
-          (v) => c.transIn = v),
-      choice<ClipTransition>(tr('Salida', 'Goes out'), c.transOut, ClipTransition.values, transitionLabel,
-          (v) => c.transOut = v),
-      if (c.kind == ClipKind.design && c.design != null) ..._designer(context, c, c.design!, slider, toggle, choice),
-      if (c.kind == ClipKind.design) ...direction(),
-      if (c.kind == ClipKind.design && onSaveDesign != null)
-        Padding(
-          padding: const EdgeInsets.only(top: 10),
-          child: FilledButton.tonalIcon(
-            onPressed: onSaveDesign,
-            icon: const Icon(Icons.bookmark_add_outlined, size: 18),
-            label: Text(tr('Guardar como mi efecto', 'Save as my effect')),
-          ),
-        ),
-      if (c.kind == ClipKind.effect) ...[
-        const Divider(),
-        slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v),
-        slider(isSoundEffect(c.name) ? tr('Sensibilidad', 'Sensitivity') : tr('Cantidad', 'Amount'),
-            c.amount, 255, (v) => c.amount = v),
-        slider(tr('Tamaño', 'Size'), c.size, 255, (v) => c.size = v),
-        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
-        toggle(tr('Espejo', 'Mirror'), c.mirror, (v) => c.mirror = v),
-        toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
-        toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
-            hint: tr('Pinta el efecto con los colores A y B', 'Paint the effect with colours A and B')),
-        if (c.tint)
-          Row(children: [
-            colorButton('A', c.colorA, (v) => c.colorA = v),
-            const SizedBox(width: 8),
-            colorButton('B', c.colorB, (v) => c.colorB = v),
-          ]),
-      ],
-      if (c.kind == ClipKind.color) ...[
-        const Divider(),
-        Row(children: [
-          colorButton('A', c.colorA, (v) => c.colorA = v),
-          if (c.tint) ...[const SizedBox(width: 8), colorButton('B', c.colorB, (v) => c.colorB = v)],
-        ]),
-        toggle(tr('Degradado A → B', 'Gradient A → B'), c.tint, (v) => c.tint = v,
-            hint: tr('Elige la dirección abajo', 'Pick the direction below')),
-        if (c.tint) ...direction(),
-      ],
-      if (c.kind == ClipKind.paint) ...[
-        const Divider(),
-        Text(
-            tr('Pinta con el ratón directo sobre el letrero (arriba). Herramientas: barra sobre el letrero. '
-                    'Los LEDs sin pintar dejan ver las pistas de abajo. '
-                    'Solo se ven los LEDs de la zona o el grupo de esta pista.',
-                'Paint with the mouse right on the sign (above). Tools: bar over the sign. '
-                    'LEDs not painted show the tracks below. '
-                    'Only the LEDs of this track\'s zone or group show.'),
-            style: t.bodySmall),
-        const SizedBox(height: 4),
-        Text(
-            '${tr('LEDs pintados', 'Painted LEDs')}: ${(c.paint ?? const <int>[]).where((v) => (v >> 24) & 255 != 0).length}',
-            style: t.bodySmall),
-        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
-      ],
-      if (c.kind == ClipKind.image) ...[
-        const Divider(),
-        toggle(tr('Imagen sobre el letrero', 'Picture over the sign'), c.overSign, (v) => c.overSign = v,
-            hint: c.overSign
-                ? tr('La imagen se ve encima del letrero y avanza de izquierda a derecha',
-                    'The picture lies over the sign and scrolls left to right')
-                : tr('Cada fila = un LED (orden de la cinta), cada columna = un momento',
-                    'Each row = one LED (strip order), each column = a moment')),
-        slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v,
-            show: (v) => '${math.pow(2, (v - 128) / 64).toStringAsFixed(1)}x'),
-        slider(tr('Repetir', 'Repeat'), c.repeat, 20, (v) => c.repeat = v, min: 1, show: (v) => '${v}x'),
-        toggle(tr('Al revés', 'Reverse'), c.reverse, (v) => c.reverse = v),
-        slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
-        toggle(tr('Mis colores', 'My colours'), c.tint, (v) => c.tint = v,
-            hint: tr('Pinta la imagen con los colores A y B', 'Paint the picture with colours A and B')),
-        if (c.tint)
-          Row(children: [
-            colorButton('A', c.colorA, (v) => c.colorA = v),
-            const SizedBox(width: 8),
-            colorButton('B', c.colorB, (v) => c.colorB = v),
-          ]),
-        if (!c.overSign) ...direction(),
-      ],
-      const Divider(),
-      toggle(tr('Sumar luz (transparente)', 'Add light (see-through)'), c.add, (v) => c.add = v,
-          hint: tr('Las partes negras dejan ver las pistas de abajo', 'Black parts show the tracks below')),
-      const SizedBox(height: 8),
-      Row(children: [
-        Expanded(
-            child: OutlinedButton.icon(
-                onPressed: onDuplicate, icon: const Icon(Icons.copy, size: 18), label: Text(tr('Duplicar', 'Duplicate')))),
-        const SizedBox(width: 8),
-        Expanded(
-            child: OutlinedButton.icon(
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 18),
-                label: Text(tr('Borrar', 'Delete')))),
+      section('main', mainName, main),
+      section('light', tr('Brillo y sonido', 'Brightness and sound'), [
+        slider(tr('Brillo', 'Brightness'), c.bright, 255, (v) => c.bright = v, show: pct),
+        toggle(tr('🎤 Reacciona al sonido', '🎤 Reacts to sound'), c.sound, (v) => c.sound = v,
+            hint: tr(
+                'Se apaga en silencio y se enciende con la música (micrófono del letrero). '
+                    'En la vista previa usa «Simular música».',
+                'Dark in silence, lights up with the music (the sign\'s microphone). '
+                    'In the preview use "Simulate music".')),
+        toggle(tr('Sumar luz (transparente)', 'Add light (see-through)'), c.add, (v) => c.add = v,
+            hint: tr('Las partes negras dejan ver las pistas de abajo', 'Black parts show the tracks below')),
       ]),
+      section(
+        'time',
+        tr('Tiempo, entrada y salida', 'Time, in and out'),
+        [
+          slider(tr('Inicio', 'Start'), c.startMs ~/ 100, 6000, (v) => c.startMs = v * 100,
+              show: (v) => '${seconds(v * 100)} s'),
+          slider(tr('Duración', 'Length'), c.durMs ~/ 100, 1200, (v) => c.durMs = v * 100,
+              min: 2, show: (v) => '${seconds(v * 100)} s'),
+          slider(tr('Aparecer', 'Fade in'), c.fadeInMs, 5000, (v) => c.fadeInMs = (v / 100).round() * 100,
+              show: secs),
+          slider(tr('Desaparecer', 'Fade out'), c.fadeOutMs, 5000, (v) => c.fadeOutMs = (v / 100).round() * 100,
+              show: secs),
+          choice<ClipTransition>(tr('Entrada', 'Comes in'), c.transIn, ClipTransition.values, transitionLabel,
+              (v) => c.transIn = v),
+          choice<ClipTransition>(tr('Salida', 'Goes out'), c.transOut, ClipTransition.values, transitionLabel,
+              (v) => c.transOut = v),
+        ],
+        open: false,
+      ),
     ]);
   }
 

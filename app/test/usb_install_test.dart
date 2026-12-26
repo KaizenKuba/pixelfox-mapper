@@ -143,7 +143,9 @@ void main() {
       expect(t.calls[0], ['--port', 'COM5', 'flash_id']);
       expect(t.calls[1], eraseArgs('COM5'));
       expect(t.calls[2], writeArgs('COM5', 'esp32', '/tmp/fw.bin'));
-      expect(find.textContaining('WLED-AP'), findsOneWidget);
+      expect(find.textContaining('Programa instalado'), findsOneWidget);
+      // The Wi-Fi and LED step follows right away.
+      expect(find.text('2. Tu Wi‑Fi y tus LED'), findsOneWidget);
     });
 
     testWidgets('an ESP8266 is refused with a clear reason', (tester) async {

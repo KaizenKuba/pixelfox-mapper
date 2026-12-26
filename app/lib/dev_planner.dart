@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:pixelfox_core/pixelfox_core.dart';
@@ -8,11 +10,14 @@ import 'planner/library_screen.dart';
 import 'planner/planner_screen.dart';
 import 'planner/strip_draw_dialog.dart';
 import 'planner/svg_import.dart';
+import 'screens/board_setup_card.dart';
 import 'strings.dart';
+import 'studio/video_record_dialog.dart';
 
 /// Development entry: opens the planner screens directly (screenshots in
 /// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip, PF_SVG = file,
-/// PF_COLOR / PF_WIDTH for strip.
+/// PF_COLOR / PF_WIDTH for strip; PF_SCREEN = video (PF_VIDEO file, PF_MAP
+/// ledmap.json) | board (Wi-Fi and LED step after the USB install).
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final env = Platform.environment;
@@ -42,6 +47,31 @@ void main() {
       group: PlanGroup(name: part.name, componentId: 'led-ws2812b-5v-30', mode: GroupMode.fill, spacingCm: 3, shape: part.simplified(0.3).lines),
       light: lib.byId('led-ws2812b-5v-30')!,
     ));
+  }
+  if (env['PF_SCREEN'] == 'board') {
+    home = Scaffold(
+        body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16), child: BoardSetupCard(port: 'COM5', onConnect: (_) {})));
+  }
+  if (env['PF_SCREEN'] == 'video') {
+    final m = jsonDecode(File(env['PF_MAP']!).readAsStringSync()) as Map<String, dynamic>;
+    final w = (m['width'] as num).toInt();
+    final cells = [for (final v in m['map'] as List) (v as num).toInt()];
+    final count = cells.fold(0, (a, b) => b > a ? b : a) + 1;
+    final leds = List<math.Point<double>?>.filled(count, null);
+    for (var i = 0; i < cells.length; i++) {
+      if (cells[i] >= 0) leds[cells[i]] = math.Point((i % w).toDouble(), (i ~/ w).toDouble());
+    }
+    home = Builder(
+      builder: (c) => Scaffold(
+        body: Center(
+          child: FilledButton(
+            onPressed: () => showVideoRecordDialog(c, SignMap(leds), file: env['PF_VIDEO']),
+            child: const Text('video'),
+          ),
+        ),
+      ),
+    );
   }
   runApp(MaterialApp(debugShowCheckedModeBanner: false, theme: buildTheme(Brightness.light), home: home));
 }

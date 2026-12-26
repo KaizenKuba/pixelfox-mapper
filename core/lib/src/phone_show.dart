@@ -19,7 +19,14 @@ const effectCategories = <String, List<String>>{
   'Fuego y clima': ['PF Fire', 'PF Rain', 'PF Snow', 'PF Lightning', 'PF Aurora', 'PF Plasma'],
   'Brillos y fiesta': ['PF Glitter', 'PF Fireworks', 'PF Rainbow parts', 'PF Glitch', 'PF Chile', 'PF Auto show'],
   'Neón': ['PF Neon on', 'PF Neon classic', 'PF Neon breathe', 'PF Heartbeat'],
-  'Música': ['PF Sound shapes', 'PF Music heart'],
+  'Música': [
+    'PF Sound shapes',
+    'PF Music heart',
+    'PF Sound pulse',
+    'PF Beat flash',
+    'PF Sound meter',
+    'PF Beat ripples',
+  ],
 };
 
 /// English names of the gallery groups.

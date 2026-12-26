@@ -30,6 +30,7 @@ import 'show_screen.dart';
 import 'signs_screen.dart';
 import 'led_setup_screen.dart';
 import 'live_text_screen.dart';
+import 'matrix_screen.dart';
 import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
@@ -276,230 +277,332 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(S.of('sign'), style: t.titleLarge),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _host,
-                  decoration: InputDecoration(labelText: S.of('address'), helperText: S.of('addressHint')),
-                  keyboardType: TextInputType.url,
-                ),
-              ),
-              const SizedBox(width: 12),
-              FilledButton(
-                onPressed: _busy ? null : _connect,
-                child: _busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(S.of('connect')),
-              ),
-            ],
-          ),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton.icon(
-              icon: const Icon(Icons.storefront_outlined),
-              label: Text(tr('Mis letreros', 'My signs')),
-              onPressed: _busy ? null : _openSigns,
+          Text(
+            tr(
+              'Sigue los pasos en orden. Los pasos con ✓ ya están listos.',
+              'Follow the steps in order. Steps with ✓ are done.',
             ),
+            style: t.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
           ),
-          if (_info != null)
-            ListTile(
-              leading: const Icon(Icons.check_circle, color: Colors.green),
-              title: Text('${S.of('connected')}: ${_info!.name}'),
-              subtitle: Text('WLED ${_info!.version} · ${_info!.arch} · ${_info!.ledCount} LEDs'),
-            )
-          else
-            Text(
-              _error ?? S.of('notConnected'),
-              style: t.bodyMedium?.copyWith(color: _error != null ? Theme.of(context).colorScheme.error : null),
+          const SizedBox(height: 12),
+          _step(
+            1,
+            tr('Antes de fabricar: planificar y cotizar', 'Before building: plan and quote'),
+            tr(
+              'Opcional. Materiales, LED, fuente, cotización en PDF y guía de armado.',
+              'Optional. Parts, LEDs, power supply, PDF quote and assembly guide.',
             ),
-          const SizedBox(height: 20),
-          TextField(
-            controller: _count,
-            decoration: InputDecoration(
-              labelText: S.of('ledCount'),
-              helperText: plan == null ? null : '${plan.bits} bits → ${plan.photoCount} ${S.of('photos')}',
-            ),
-            keyboardType: TextInputType.number,
-            onChanged: (_) => setState(() {}),
-          ),
-          if (_cameraPlatform)
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              value: _colorScan,
-              onChanged: _setColorScan,
-              title: Text(tr('Escaneo a color (funciona con luz)', 'Colour scan (works with the lights on)')),
-              subtitle: Text(
-                tr(
-                  'Rojo, verde y azul: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} fotos. Apagado = escaneo blanco antiguo, a oscuras.',
-                  'Red, green and blue: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} photos. Off = old white scan, in the dark.',
-                ),
-              ),
-            ),
-          const SizedBox(height: 24),
-          FilledButton.icon(
-            icon: const Icon(Icons.camera_alt),
-            label: Text(S.of('scan')),
-            onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
-          ),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.grid_view),
-            label: Text(tr('Escanear por grupos (letrero grande)', 'Scan by groups (big sign)')),
-            onPressed: _cameraPlatform && _wled != null && _leds > 0 ? () => _scanCamera(parts: true) : null,
-          ),
-          if (!_cameraPlatform) ...[
-            const SizedBox(height: 10),
-            FilledButton.icon(
-              icon: const Icon(Icons.movie_edit),
-              label: Text(S.of('studio')),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudioScreen(wled: _wled))),
-            ),
-            if (_wled == null)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: Text(S.of('studioDemo'), style: t.bodySmall),
-              ),
-          ],
-          if (_wled != null) ...[
-            // Phone: effects as animated tiles + "Mi show" list (Mamfred,
-            // 23.12: the old timeline editor was too cumbersome on a phone).
-            // On the PC the Studio makes shows.
-            if (_cameraPlatform) ...[
-              const SizedBox(height: 10),
-              FilledButton.icon(
-                icon: const Icon(Icons.view_module),
-                label: Text(tr('Efectos y Mi show', 'Effects and My show')),
-                onPressed: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => MyShowScreen(wled: _wled))),
-              ),
-              TextButton.icon(
-                icon: const Icon(Icons.view_timeline),
-                label: Text(
-                  tr(
-                    'Editor de línea de tiempo (antiguo, shows de temporada)',
-                    'Timeline editor (old, seasonal shows)',
+            [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.calculate_outlined),
+                label: Text(tr('Planificador', 'Planner')),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => PlannerScreen(
+                      wled: _wled,
+                      onScanGroups: _cameraPlatform && _wled != null
+                          ? (groups) => _scanCamera(parts: true, planGroups: groups)
+                          : null,
+                    ),
                   ),
                 ),
-                onPressed: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
               ),
             ],
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.brush),
-              label: Text(S.of('paint')),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaintScreen(wled: _wled!))),
-            ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.auto_awesome),
-              label: Text(S.of('openEffects')),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
-            ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.storefront),
-              label: Text(tr('Modo cliente (PIN)', 'Client mode (PIN)')),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => ClientSetupScreen(wled: _wled!))),
-            ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.text_fields),
-              label: Text(tr('Texto en vivo (letreros de píxeles)', 'Live text (pixel signs)')),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => LiveTextScreen(wled: _wled!))),
-            ),
-            const SizedBox(height: 10),
-            if (ScreenGrabber.supported) ...[
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.screen_share),
-                label: Text(tr('Pantalla al letrero (video en vivo)', 'Screen to sign (live video)')),
-                onPressed: () =>
-                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScreenCaptureScreen(wled: _wled!))),
-              ),
-              const SizedBox(height: 10),
+          ),
+          _step(
+            2,
+            tr('Poner el programa en la placa', 'Put the program on the board'),
+            _isWindows
+                ? tr(
+                    'Solo para una placa ESP32 nueva o borrada: conéctala por USB. El asistente instala, pone tu Wi‑Fi y la cantidad de LED.',
+                    'Only for a new or erased ESP32 board: plug it in by USB. The wizard installs, sets your Wi‑Fi and the LED count.',
+                  )
+                : tr(
+                    'Una placa nueva se instala desde el PC (Pixel Fox para Windows, botón USB).',
+                    'A new board is installed from the PC (Pixel Fox for Windows, USB button).',
+                  ),
+            [
+              if (_isWindows)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.usb),
+                  label: Text(tr('Instalar en una placa nueva (USB)', 'Install on a new board (USB)')),
+                  onPressed: () async {
+                    final host = await Navigator.of(context)
+                        .push<String>(MaterialPageRoute(builder: (_) => UsbInstallScreen()));
+                    if (host == null || !mounted) return;
+                    _host.text = host;
+                    await _connect();
+                  },
+                ),
             ],
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.wb_twilight),
-              label: Text(tr('Horario inteligente', 'Smart schedule')),
-              onPressed: () =>
-                  Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScheduleScreen(wled: _wled!))),
+          ),
+          _step(
+            3,
+            S.of('sign'),
+            tr(
+              'Escribe la dirección del letrero (4.3.2.1 en su propio Wi‑Fi) y conecta.',
+              'Type the sign address (4.3.2.1 on its own Wi‑Fi) and connect.',
             ),
-            const SizedBox(height: 10),
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.build_circle_outlined),
-              label: Text(tr('Instalación y mantenimiento', 'Install and care')),
-              onPressed: _info == null
-                  ? null
-                  : () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => SignCareScreen(wled: _wled!, info: _info!),
-                      ),
+            [
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _host,
+                      decoration: InputDecoration(labelText: S.of('address'), helperText: S.of('addressHint')),
+                      keyboardType: TextInputType.url,
                     ),
-            ),
-            TextButton.icon(
-              icon: const Icon(Icons.linear_scale),
-              label: Text(tr('Tipo de LED (WS2812B, WS2815, WS2811…)', 'LED type (WS2812B, WS2815, WS2811…)')),
-              onPressed: _wled == null
-                  ? null
-                  : () async {
-                      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => LedSetupScreen(wled: _wled!)));
-                      // The LED count may have changed: read the sign again.
-                      if (mounted) await _connect();
-                    },
-            ),
-            const SizedBox(height: 10),
-            TextButton.icon(
-              icon: const Icon(Icons.delete_sweep),
-              label: Text(S.of('wipe')),
-              onPressed: _busy ? null : _wipe,
-            ),
-          ],
-          if (!_cameraPlatform)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child: Text(S.of('noCamera'), style: t.bodySmall),
-            ),
-          const SizedBox(height: 10),
-          FilledButton.tonalIcon(
-            icon: const Icon(Icons.calculate_outlined),
-            label: Text(tr('Planificador: materiales, cotización y armado', 'Planner: parts, quote and assembly')),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => PlannerScreen(
-                  wled: _wled,
-                  onScanGroups: _cameraPlatform && _wled != null
-                      ? (groups) => _scanCamera(parts: true, planGroups: groups)
-                      : null,
+                  ),
+                  const SizedBox(width: 12),
+                  FilledButton(
+                    onPressed: _busy ? null : _connect,
+                    child: _busy
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(S.of('connect')),
+                  ),
+                ],
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: Text(tr('Mis letreros', 'My signs')),
+                  onPressed: _busy ? null : _openSigns,
                 ),
               ),
-            ),
+              if (_info != null)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.check_circle, color: Colors.green),
+                  title: Text('${S.of('connected')}: ${_info!.name}'),
+                  subtitle: Text('WLED ${_info!.version} · ${_info!.arch} · ${_info!.ledCount} LEDs'),
+                )
+              else
+                Text(
+                  _error ?? S.of('notConnected'),
+                  style: t.bodyMedium?.copyWith(color: _error != null ? Theme.of(context).colorScheme.error : null),
+                ),
+            ],
+            done: _info != null,
           ),
-          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) ...[
-            const SizedBox(height: 10),
-            OutlinedButton.icon(
-              icon: const Icon(Icons.usb),
-              label: Text(tr('Instalar en una placa nueva (USB)', 'Install on a new board (USB)')),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => UsbInstallScreen())),
+          _step(
+            4,
+            tr('Tipo de LED', 'LED type'),
+            tr(
+              'Qué cinta tiene cada salida, en qué pin y cuántos LED.',
+              'Which strip is on each output, on which pin and how many LEDs.',
             ),
-          ],
-          const SizedBox(height: 28),
-          const Divider(),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(icon: const Icon(Icons.pets), label: Text(S.of('demo')), onPressed: _scanDemo),
-          TextButton.icon(
-            icon: const Icon(Icons.grid_view),
-            label: Text(tr('Demo: escanear por grupos', 'Demo: scan by groups')),
-            onPressed: () => _scanDemo(parts: true),
+            [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.linear_scale),
+                label: Text(tr('Tipo de LED (WS2812B, WS2815, WS2811…)', 'LED type (WS2812B, WS2815, WS2811…)')),
+                onPressed: _wled == null
+                    ? null
+                    : () async {
+                        await Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => LedSetupScreen(wled: _wled!)));
+                        // The LED count may have changed: read the sign again.
+                        if (mounted) await _connect();
+                      },
+              ),
+            ],
+            needsSign: true,
           ),
-          SwitchListTile(value: _hard, onChanged: (v) => setState(() => _hard = v), title: Text(S.of('demoHard'))),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(icon: const Icon(Icons.auto_awesome), label: Text(S.of('pfDemo')), onPressed: _showDemo),
+          _step(
+            5,
+            tr('Mapa: dónde está cada LED', 'Map: where every LED is'),
+            tr(
+              'Letrero con forma: escanéalo con el teléfono. Pantalla rectangular: escribe su tamaño.',
+              'Shaped sign: scan it with the phone. Rectangular screen: type its size.',
+            ),
+            [
+              TextField(
+                controller: _count,
+                decoration: InputDecoration(
+                  labelText: S.of('ledCount'),
+                  helperText: plan == null ? null : '${plan.bits} bits → ${plan.photoCount} ${S.of('photos')}',
+                ),
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+              ),
+              if (_cameraPlatform)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: _colorScan,
+                  onChanged: _setColorScan,
+                  title: Text(tr('Escaneo a color (funciona con luz)', 'Colour scan (works with the lights on)')),
+                  subtitle: Text(
+                    tr(
+                      'Rojo, verde y azul: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} fotos. Apagado = escaneo blanco antiguo, a oscuras.',
+                      'Red, green and blue: ${RgbScanPlan(_leds > 0 ? _leds : 1).photoCount} photos. Off = old white scan, in the dark.',
+                    ),
+                  ),
+                ),
+              FilledButton.icon(
+                icon: const Icon(Icons.camera_alt),
+                label: Text(S.of('scan')),
+                onPressed: _cameraPlatform && _wled != null && _leds > 0 ? _scanCamera : null,
+              ),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.grid_view),
+                label: Text(tr('Escanear por grupos (letrero grande)', 'Scan by groups (big sign)')),
+                onPressed: _cameraPlatform && _wled != null && _leds > 0 ? () => _scanCamera(parts: true) : null,
+              ),
+              if (!_cameraPlatform) Text(S.of('noCamera'), style: t.bodySmall),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.grid_on),
+                label: Text(tr('Matriz LED (pantalla rectangular)', 'LED matrix (rectangular screen)')),
+                onPressed: _wled == null
+                    ? null
+                    : () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MatrixScreen(wled: _wled!)));
+                        if (mounted) await _connect();
+                      },
+              ),
+              TextButton.icon(
+                icon: const Icon(Icons.delete_sweep),
+                label: Text(S.of('wipe')),
+                onPressed: _busy || _wled == null ? null : _wipe,
+              ),
+            ],
+            done: _info?.is2D ?? false,
+          ),
+          _step(
+            6,
+            tr('Luces y show', 'Lights and show'),
+            _cameraPlatform
+                ? tr(
+                    'Elige efectos, arma tu show y píntalo con el dedo.',
+                    'Pick effects, build your show and paint with your finger.',
+                  )
+                : tr(
+                    'El Estudio arma el show completo: efectos, imágenes, grabaciones, música y relés.',
+                    'The Studio builds the whole show: effects, pictures, recordings, music and relays.',
+                  ),
+            [
+              if (!_cameraPlatform) ...[
+                FilledButton.icon(
+                  icon: const Icon(Icons.movie_edit),
+                  label: Text(S.of('studio')),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute(builder: (_) => StudioScreen(wled: _wled))),
+                ),
+                if (_wled == null) Text(S.of('studioDemo'), style: t.bodySmall),
+              ],
+              if (_cameraPlatform) ...[
+                // Phone: effects as animated tiles + "Mi show" list (Mamfred,
+                // 23.12: the old timeline editor was too cumbersome on a phone).
+                FilledButton.icon(
+                  icon: const Icon(Icons.view_module),
+                  label: Text(tr('Efectos y Mi show', 'Effects and My show')),
+                  onPressed: _wled == null
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => MyShowScreen(wled: _wled))),
+                ),
+              ],
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.brush),
+                label: Text(S.of('paint')),
+                onPressed: _wled == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PaintScreen(wled: _wled!))),
+              ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(S.of('openEffects')),
+                onPressed: _wled == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EffectsScreen(wled: _wled!))),
+              ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.text_fields),
+                label: Text(tr('Texto en vivo (letreros de píxeles)', 'Live text (pixel signs)')),
+                onPressed: _wled == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => LiveTextScreen(wled: _wled!))),
+              ),
+              if (ScreenGrabber.supported)
+                FilledButton.tonalIcon(
+                  icon: const Icon(Icons.screen_share),
+                  label: Text(tr('Pantalla al letrero (video en vivo)', 'Screen to sign (live video)')),
+                  onPressed: _wled == null
+                      ? null
+                      : () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => ScreenCaptureScreen(wled: _wled!))),
+                ),
+              if (_cameraPlatform)
+                TextButton.icon(
+                  icon: const Icon(Icons.view_timeline),
+                  label: Text(
+                    tr(
+                      'Editor de línea de tiempo (antiguo, shows de temporada)',
+                      'Timeline editor (old, seasonal shows)',
+                    ),
+                  ),
+                  onPressed: _wled == null
+                      ? null
+                      : () =>
+                            Navigator.of(context).push(MaterialPageRoute(builder: (_) => TimelineScreen(wled: _wled!))),
+                ),
+            ],
+          ),
+          _step(
+            7,
+            tr('Entregar al cliente', 'Hand over to the client'),
+            tr(
+              'Horario de encendido, prueba de instalación con acta, etiqueta QR y control con PIN.',
+              'On/off schedule, install test with report, QR label and PIN control.',
+            ),
+            [
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.wb_twilight),
+                label: Text(tr('Horario inteligente', 'Smart schedule')),
+                onPressed: _wled == null
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ScheduleScreen(wled: _wled!))),
+              ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.build_circle_outlined),
+                label: Text(tr('Instalación y mantenimiento', 'Install and care')),
+                onPressed: _wled == null || _info == null
+                    ? null
+                    : () => Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => SignCareScreen(wled: _wled!, info: _info!),
+                        ),
+                      ),
+              ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.storefront),
+                label: Text(tr('Modo cliente (PIN)', 'Client mode (PIN)')),
+                onPressed: _wled == null
+                    ? null
+                    : () =>
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => ClientSetupScreen(wled: _wled!))),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(tr('Probar sin letrero (demo)', 'Try without a sign (demo)')),
+            children: [
+              OutlinedButton.icon(icon: const Icon(Icons.pets), label: Text(S.of('demo')), onPressed: _scanDemo),
+              TextButton.icon(
+                icon: const Icon(Icons.grid_view),
+                label: Text(tr('Demo: escanear por grupos', 'Demo: scan by groups')),
+                onPressed: () => _scanDemo(parts: true),
+              ),
+              SwitchListTile(value: _hard, onChanged: (v) => setState(() => _hard = v), title: Text(S.of('demoHard'))),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(S.of('pfDemo')),
+                onPressed: _showDemo,
+              ),
+            ],
+          ),
           const SizedBox(height: 24),
           Center(
             child: Text(
@@ -508,6 +611,48 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+
+  /// One numbered step of the start screen: number (✓ when [done]),
+  /// title, one line on what it is for, and its buttons. Steps that need a
+  /// connected sign say so until there is one.
+  Widget _step(int n, String title, String hint, List<Widget> children, {bool done = false, bool needsSign = false}) {
+    final t = Theme.of(context).textTheme;
+    final cs = Theme.of(context).colorScheme;
+    final waiting = needsSign && _wled == null;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 14,
+                  backgroundColor: done ? Colors.green : cs.primaryContainer,
+                  child: done
+                      ? const Icon(Icons.check, size: 16, color: Colors.white)
+                      : Text('$n', style: t.labelLarge?.copyWith(color: cs.onPrimaryContainer)),
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(title, style: t.titleMedium)),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              waiting ? tr('Primero conecta el letrero (paso 3).', 'Connect the sign first (step 3).') : hint,
+              style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
+            if (children.isNotEmpty) const SizedBox(height: 10),
+            for (final c in children) Padding(padding: const EdgeInsets.only(bottom: 8), child: c),
+          ],
+        ),
       ),
     );
   }
