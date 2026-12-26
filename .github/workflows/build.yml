@@ -46,6 +46,21 @@ jobs:
           Expand-Archive esptool.zip -DestinationPath esptool
           $exe = Get-ChildItem esptool -Recurse -Filter esptool.exe | Select-Object -First 1
           Copy-Item $exe.FullName app/build/windows/x64/runner/Release/esptool.exe
+      # ffmpeg (LGPL build) in Release/ffmpeg: Estudio "Abrir video" turns a video file into a clip.
+      - name: Add ffmpeg
+        shell: pwsh
+        run: |
+          $base = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest"
+          try { Invoke-WebRequest "$base/ffmpeg-n8.1-latest-win64-lgpl-shared-8.1.zip" -OutFile ffmpeg.zip }
+          catch { Invoke-WebRequest "$base/ffmpeg-master-latest-win64-lgpl-shared.zip" -OutFile ffmpeg.zip }
+          Expand-Archive ffmpeg.zip -DestinationPath ffmpegzip
+          $bin = Get-ChildItem ffmpegzip -Recurse -Directory -Filter bin | Select-Object -First 1
+          $dst = "app/build/windows/x64/runner/Release/ffmpeg"
+          New-Item -ItemType Directory -Force $dst | Out-Null
+          Get-ChildItem $bin.FullName -Include ffmpeg.exe,*.dll -File -Recurse | Copy-Item -Destination $dst
+          $lic = Get-ChildItem ffmpegzip -Recurse -File -Filter LICENSE.txt | Select-Object -First 1
+          if ($lic) { Copy-Item $lic.FullName "$dst/LICENSE.txt" }
+          if (-not (Test-Path "$dst/ffmpeg.exe")) { throw "ffmpeg.exe missing" }
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-windows, path: app/build/windows/x64/runner/Release }
   firmware:

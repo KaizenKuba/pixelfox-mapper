@@ -1,6 +1,18 @@
-# Manual de Pixel Fox (versión 0.36)
+# Manual de Pixel Fox (versión 0.37)
 
 ¿Primera vez o te perdiste con tantas novedades? Empieza por el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.37 (tu informe del Estudio):**
+- **Pantalla principal en 7 pasos numerados**: planificar, poner el programa en la placa, conectar el letrero, tipo de LED, mapa, luces y show, entregar al cliente. Se sigue de arriba hacia abajo; los pasos listos llevan ✓ (§3).
+- **Instalar por USB, todo en un lugar**: después de grabar la placa, en la misma pantalla escribes **tu Wi‑Fi**, el **tipo de LED**, la **cantidad** y el **pin**, y la app se conecta sola al letrero. Ya no hay que entrar a WLED (§2b).
+- **Matriz LED (pantalla rectangular)**: escribes ancho × alto, la esquina donde empieza, filas o columnas, zigzag y el pin. Sola o **junto al letrero escaneado**, con su propia pista «Pantalla» en el Estudio (§19).
+- **Estudio:**
+  - **Mis imágenes**: la **x** ahora sí borra imágenes y grabaciones (Ctrl+Z las devuelve) (§7b, punto 8).
+  - **Grabar pantalla con marco**: aparece un **marco que queda siempre encima**. Lo mueves y estiras sobre YouTube o tu reproductor; lo de adentro es lo que se graba. **Detener y guardar** corta antes (§7b, punto 9d).
+  - **Abrir video**: eliges un archivo de video del PC, el inicio y los segundos, y se convierte en un clip sobre el mapa del letrero (§7b, punto 9e).
+  - Carpeta **Música y sonido** en la biblioteca, con **4 efectos nuevos** que bailan con la música: *PF Sound pulse*, *PF Beat flash*, *PF Sound meter* y *PF Beat ripples* (§7b, punto 9f). Necesitan el firmware 0.37.
+  - **Panel de la derecha más chico**: secciones que se abren y cierran (Efecto, Brillo y sonido, Tiempo), sin tanto desplazar.
+- **Sobre «25 × 42 = 1050» en WLED**: es normal. WLED cuenta las casillas de la cuadrícula del mapa; los LED reales siguen siendo 190 y la app usa ese número.
 
 **Lo nuevo en 0.36:**
 - **Mi imagen**: en Mi show, **Agregar mi imagen** pone una foto o un dibujo del teléfono sobre el letrero y lo mueve (izquierda, derecha, arriba, abajo, acercar, girar o quieta), con velocidad y brillo. Se ve en el letrero mientras lo ajustas (§7).
@@ -82,7 +94,13 @@ Para una ESP32 **vacía** (recién comprada) o que ya no arranca. Si el letrero 
 2. En la app del PC: **Instalar en una placa nueva (USB)**. Elige el puerto (COM…). Si no aparece ninguno, instala el driver CH340 o CP2102 (el chip USB de tu placa).
 3. **Detectar placa**: dice si es ESP32 clásica o ESP32-S3 y cuánta memoria tiene. Una ESP8266 no sirve (no tiene memoria para el mapa, el sonido y los shows).
 4. **Borrar e instalar**: la app descarga el firmware de esta versión, borra la placa y la graba (1–2 minutos).
-5. Desenchufa y enchufa. La placa crea el Wi-Fi **WLED-AP** (clave `wled1234`). Conéctate y escribe `4.3.2.1` en la app.
+5. **Desde 0.37, sigue en la misma pantalla: «2. Tu Wi‑Fi y tus LED».** Escribe el nombre y la clave de la Wi‑Fi del local (2,4 GHz), el nombre del letrero, el **tipo de LED**, la **cantidad de LED** y el **pin**, y toca **Guardar en la placa**. La Wi‑Fi va por el mismo cable USB; la placa contesta con su dirección y la app guarda los LED.
+6. Cuando sale **¡Listo! El letrero está en 192.168.…**, toca **Conectar a este letrero**: la app vuelve a la pantalla principal ya conectada.
+
+- **La placa ya tiene Pixel Fox** (solo quieres cambiarle la Wi‑Fi): toca **La placa ya tiene Pixel Fox: solo poner Wi‑Fi y LED**. Ahí «Poner también los LED» viene apagado, así los LED de la placa (y una matriz) se quedan como están.
+- **Ya tiene Wi‑Fi: buscar su dirección**: pregunta la dirección por USB, sin cambiar nada.
+- Si dice que no pudo entrar a la Wi‑Fi: revisa nombre y clave (las mayúsculas cuentan) y que sea de 2,4 GHz.
+- Sin Wi‑Fi en el local: la placa crea su propio Wi‑Fi **WLED-AP** (clave `wled1234`). Conéctate y escribe `4.3.2.1` en la app.
 
 Si dice que la placa no respondió: mantén apretado el botón **BOOT** de la placa, toca de nuevo **Borrar e instalar** y suéltalo cuando empiece a escribir.
 
@@ -101,7 +119,9 @@ En la app, pantalla principal > **Tipo de LED**. Para cada salida de la placa el
 2. Conecta el teléfono al Wi-Fi `WLED-AP`.
 3. Abre la app, elige **ES**, toca **Conectar**.
 
-La pantalla principal tiene:
+**Desde 0.37 la pantalla principal va en 7 pasos numerados**, de arriba hacia abajo (los listos llevan ✓): 1 **Antes de fabricar** (Planificador), 2 **Poner el programa en la placa** (USB, en el PC), 3 **Letrero** (dirección y Conectar), 4 **Tipo de LED**, 5 **Mapa** (escanear o **Matriz LED**), 6 **Luces y show** (Estudio, Pintar, Efectos, Texto en vivo, Pantalla al letrero), 7 **Entregar al cliente** (instalación, horario, modo cliente).
+
+En esos pasos encuentras:
 - **Escanear letrero**: crea el mapa con la cámara (también **por grupos**, para letreros grandes).
 - **Efectos y Mi show**: solo en el teléfono (§7). En el PC se usa el **Estudio Pixel Fox** (§7b).
 - **Pintar el letrero (LED por LED)**.
@@ -228,13 +248,15 @@ Sigue en el teléfono, más abajo, para los **shows de temporada** (Fiestas Patr
 4. **Izquierda**: efectos (cada uno dibujado como una tira de colores), colores y **Mis imágenes** (botón *Importar imagen*: PNG, BMP, JPG o GIF).
 5. **Arrastra** un efecto, color o imagen a una **pista**. Un show nuevo empieza con dos pistas: **Salidas** arriba (relés: humo, luces...) y **Todos los LED**. Tú agregas las pistas que necesites, cada una con el **grupo de LED** que debe iluminar (una letra, una figura, el borde...). Las pistas de arriba se ven encima de las de abajo. Toca el nombre de una pista para renombrarla, elegir su grupo o agregar / borrar pistas. El ojo oculta una pista.
 6. **Mueve** un bloque con el ratón (también a otra pista) y **estira sus bordes** para cambiar la duración. Se pega a los bordes de otros bloques.
-7. Haz **clic** en un bloque: a la derecha cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
-8. **Mis imágenes** (desde 0.9.2): cada imagen importada se guarda en el PC (`%APPDATA%\PixelFox\Biblioteca`) y aparece siempre, también al abrir el Estudio de nuevo o en otro show. La **x** la quita de la lista. En un bloque de imagen tienes **Velocidad**, **Repetir**, **Al revés**, **Cambiar color**, **Mis colores** (A y B), **Dirección**, **Ángulo**, **Tamaño**, **Posición**, **Espejo** y **Mover**.
+7. Haz **clic** en un bloque: a la derecha (desde 0.37 en secciones que se abren y cierran: *Efecto / Imagen / Color*, *Brillo y sonido* y *Tiempo, entrada y salida*) cambias inicio, duración, aparecer / desaparecer, brillo, velocidad, cantidad, tamaño, cambiar color, espejo, al revés, **Mis colores** (A → B) y **Sumar luz** (las partes negras dejan ver las pistas de abajo).
+8. **Mis imágenes** (desde 0.9.2): cada imagen importada se guarda en el PC (`%APPDATA%\PixelFox\Biblioteca`) y aparece siempre, también al abrir el Estudio de nuevo o en otro show. La **x** la borra (imágenes y grabaciones; desde 0.37 se borra de verdad, también del PC). **Ctrl+Z** la devuelve. En un bloque de imagen tienes **Velocidad**, **Repetir**, **Al revés**, **Cambiar color**, **Mis colores** (A y B), **Dirección**, **Ángulo**, **Tamaño**, **Posición**, **Espejo** y **Mover**.
 8b. **Imágenes**: cada fila = un LED en el orden de la cinta, cada columna = un momento; el programa ajusta el tamaño. Con *Imagen sobre el letrero* la imagen se ve encima del letrero y avanza de izquierda a derecha (ideal para un banner ancho).
 9. **Espacio** = reproducir / pausa, **Supr** = borrar bloque, **Ctrl+Z / Ctrl+Y** = deshacer / rehacer, **Ctrl+D** = duplicar, **Ctrl+S** = guardar. *Simular música* hace como si sonara música, solo en la vista previa, para ver los clips con sonido. *Ver en el letrero en vivo* muestra el show en el letrero mientras editas.
 9b. **Dirección** (desde 0.9.1): en un bloque de imagen (filas = LEDs) o de color con *Degradado A → B* eliges cómo se reparte sobre el letrero: *Secuencial* (orden de la cinta), *Horizontal X*, *Vertical Y*, *Circular* (desde el centro hacia afuera) o *Angular* (gira como un reloj). *Posición* lo corre, y *Mover* lo anima: *Avanzar* (diente de sierra), *Ida y vuelta*, *Ola* o *Temblor* (wiggle), con *Ritmo* = vueltas por segundo. En Horizontal / Vertical, *Ángulo* inclina la dirección; *Tamaño* estira o repite la imagen; *Espejo* la refleja desde el centro.
 9c. **🎤 Reacciona al sonido** (desde 0.33): en el panel de cualquier clip (efecto, imagen, color, pintura o diseño), activa este interruptor. El clip se **apaga en silencio y se enciende con la música** del micrófono del letrero, con los mismos números que el GEQ de WLED. En la línea de tiempo el clip lleva un 🎤. Sin micrófono el clip se ve normal. **Necesita el firmware 0.33** en el letrero: con uno anterior el clip se mueve raro.
-9d. **Grabar pantalla** (desde 0.33, carpeta *Mis imágenes*): pon en la pantalla del PC un video, un GIF o una animación. Elige **Toda la pantalla** o una parte (X, Y, ancho, alto), los **segundos** (2 a 40) y un nombre, y pulsa **Grabar**. Tienes 5 segundos para dejar listo el video; después graba solo. Queda como imagen en *Mis imágenes* y como clip en la línea de tiempo (en una pista de todo el letrero). Se repite como cualquier clip, va en el show y se guarda en el letrero con **Enviar al letrero**: funciona sin el PC.
+9d. **Grabar pantalla** (desde 0.33, carpeta *Mis imágenes*; **marco desde 0.37**): pon en la pantalla del PC un video, un GIF o una animación. Apaga **Toda la pantalla**: aparece un **marco que queda siempre encima** de todo. Muévelo por su barra de arriba y estíralo por los bordes sobre el video; por dentro se ve el video y puedes darle play. Elige los **segundos** (2 a 40) y un nombre, y pulsa **Grabar**. **Detener y guardar** termina antes. Si cierras el marco, **Mostrar el marco** lo trae de nuevo. Tienes 5 segundos para dejar listo el video; después graba solo. Queda como imagen en *Mis imágenes* y como clip en la línea de tiempo (en una pista de todo el letrero). Se repite como cualquier clip, va en el show y se guarda en el letrero con **Enviar al letrero**: funciona sin el PC.
+9e. **Abrir video** (desde 0.37, carpeta *Mis imágenes*): elige un archivo de video del PC (MP4, MOV, AVI, MKV, WEBM…). Mueve **Inicio** y **Segundos** (hasta 40) y mira cómo se ve sobre tus LED. **Llenar el letrero** recorta el video para usar todo el letrero; **Video entero** lo muestra completo con bordes negros. **Guardar en Mis imágenes** lo deja como clip en la línea de tiempo. Funciona igual que una grabación: va en el show y el letrero lo repite solo.
+9f. **Música y sonido** (desde 0.37): carpeta de la biblioteca con los efectos que bailan con el micrófono del letrero. Nuevos: **PF Sound pulse** (todo el letrero respira con la música), **PF Beat flash** (cada golpe da otro color a cada parte), **PF Sound meter** (la luz sube desde abajo, verde-amarillo-rojo) y **PF Beat ripples** (cada golpe lanza un anillo de color). *Cantidad* = sensibilidad. Sin micrófono llevan un ritmo propio de 120 por minuto. Además, cualquier bloque puede reaccionar con **🎤 Reacciona al sonido**.
 10. **Guardar**: el proyecto queda en un archivo `.pfstudio` (con imágenes y mapa), para abrirlo después o en otro PC.
 11. **Enviar al letrero**: el ESP32 guarda el show (`/pfstudio.bin`), lo pone como inicio al encender y lo repite solo, también después de un corte de luz. El PC ya no hace falta.
 
@@ -505,6 +527,17 @@ Muestra **en vivo en el letrero** lo que se ve en una parte de la pantalla del P
 La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y cada LED toma el color que tiene debajo. Abajo ves una vista de los LED con los colores enviados. Funciona solo mientras esta pantalla está abierta; al pulsar **Detener**, el letrero vuelve solo a su show en unos segundos. Mejor con el PC conectado al mismo Wi-Fi que el letrero.
 
 ¿Quieres que quede en el letrero **sin el PC**? Usa **Grabar pantalla** en el Estudio (§7b, punto 9d): graba unos segundos y queda como clip del show.
+
+## 19. Matriz LED: pantalla rectangular (desde 0.37)
+
+Para pantallas de píxeles en filas (por ejemplo 25 × 30) o un árbol hecho con tubos iguales. No hace falta escanear: el orden de los LED se sabe.
+1. Pantalla principal, paso 5 (**Mapa**): **Matriz LED (pantalla rectangular)**.
+2. Escribe **ancho** y **alto** (en LED), la **esquina donde empieza** la cinta, si va por **filas** o **columnas**, y si es **zigzag** (cada fila vuelve en sentido contrario, lo normal) o todas en el mismo sentido. La vista previa muestra el recorrido con números.
+3. Elige el **pin** de la pantalla.
+4. **Añadir junto al letrero escaneado** (si la placa ya tiene un letrero): la pantalla va como otra salida, en otro pin, y el letrero sigue igual. En el Estudio aparece la pista **Pantalla** con sus propios efectos. Si la apagas, la pantalla reemplaza al letrero (la app pregunta antes).
+5. **Enviar al letrero**: la placa reinicia y queda lista para efectos, el Estudio y las grabaciones.
+
+Puedes volver y cambiar el tamaño cuando quieras: se reemplaza la pantalla anterior, no se agrega otra.
 
 ## 11. Problemas frecuentes
 

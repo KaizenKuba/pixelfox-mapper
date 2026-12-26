@@ -23,6 +23,7 @@ import 'screen_record_dialog.dart';
 import 'studio_common.dart';
 import 'timeline.dart';
 import 'video_export_dialog.dart';
+import 'video_record_dialog.dart';
 
 /// Estudio Pixel Fox: show designer for the PC.
 ///
@@ -136,7 +137,14 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     return Directory(base);
   }
 
-  static String _safeName(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9 _\-áéíóúñÁÉÍÓÚÑ]'), '_');
+  /// File-name part of a picture's name: safe characters only, and short,
+  /// so a downloaded video's long title does not break the Windows path.
+  static String _safeName(String s) {
+    final safe = s.replaceAll(RegExp(r'[^A-Za-z0-9 _\-áéíóúñÁÉÍÓÚÑ]'), '_');
+    return safe.length > _maxFileName ? safe.substring(0, _maxFileName) : safe;
+  }
+
+  static const _maxFileName = 60;
 
   Future<void> _loadLibrary() async {
     try {
@@ -145,7 +153,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       final files = dir.listSync().whereType<File>().where((f) => f.path.toLowerCase().endsWith('.png')).toList()
         ..sort((a, b) => a.path.compareTo(b.path));
       for (final f in files) {
-        final file = f.uri.pathSegments.last.replaceAll('.png', '');
+        final file = f.path.split(RegExp(r'[\\/]')).last.replaceAll(RegExp(r'\.png$', caseSensitive: false), '');
         final cut = file.indexOf('__');
         if (cut < 0) continue;
         final im = StudioImage.decode(file.substring(0, cut), file.substring(cut + 2), await f.readAsBytes());
@@ -168,33 +176,69 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
   }
 
+  /// Pictures taken out of the palette, kept so that Ctrl+Z can bring back
+  /// the clips that used them.
+  final Map<String, StudioImage> _removedImages = {};
+
+  /// "Quitar" on a picture or recording: off the disk (My pictures) and out
+  /// of this show. Clips that use it go too, after asking (Ctrl+Z undoes).
   Future<void> _removeFromLibrary(StudioImage im) async {
+    final used = _p.clips.where((c) => c.kind == ClipKind.image && c.imageId == im.id).length;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(tr('¿Quitar de Mis imágenes?', 'Remove from My pictures?')),
-        content: Text(tr('Los shows que ya la usan la conservan.', 'Shows that already use it keep it.')),
+        title: Text(tr('¿Borrar "${im.name}"?', 'Delete "${im.name}"?')),
+        content: Text(
+          used == 0
+              ? tr('Se borra de Mis imágenes.', 'It is deleted from My pictures.')
+              : tr(
+                  'Se borra de Mis imágenes y se quitan los $used bloques del show que la usan '
+                      '(Ctrl+Z los devuelve).',
+                  'It is deleted from My pictures and the $used blocks of the show that use it are removed '
+                      '(Ctrl+Z brings them back).',
+                ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Quitar', 'Remove'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Borrar', 'Delete'))),
         ],
       ),
     );
-    if (ok != true) return;
+    if (ok != true || !mounted) return;
+    final failed = _deleteLibraryFiles(im.id);
+    _removedImages[im.id] = im;
+    setState(() {
+      _library.removeWhere((l) => l.id == im.id);
+      _p.images.removeWhere((l) => l.id == im.id);
+      _p.clips.removeWhere((c) => c.kind == ClipKind.image && c.imageId == im.id);
+      if (_p.clips.every((c) => c.id != _sel)) _sel = null;
+    });
+    _commit();
+    if (failed != null) _snack('${S.of('error')}: $failed');
+  }
+
+  /// Deletes every file of picture [id] in My pictures; the error text, or
+  /// null when all went well.
+  String? _deleteLibraryFiles(String id) {
     try {
-      for (final f in _libraryDir.listSync().whereType<File>()) {
-        if (f.uri.pathSegments.last.startsWith('${im.id}__')) f.deleteSync();
+      final dir = _libraryDir;
+      if (!dir.existsSync()) return null;
+      for (final f in dir.listSync().whereType<File>()) {
+        final name = f.path.split(RegExp(r'[\\/]')).last;
+        if (name.startsWith('${id}__')) f.deleteSync();
       }
-    } catch (_) {}
-    setState(() => _library.removeWhere((l) => l.id == im.id));
+      return null;
+    } catch (e) {
+      return '$e';
+    }
   }
 
   /// Pictures shown in the palette: this show's own plus the library.
   List<StudioImage> get _allImages => [
-        ..._p.images,
-        for (final l in _library)
-          if (_p.image(l.id) == null) l,
-      ];
+    ..._p.images,
+    for (final l in _library)
+      if (_p.image(l.id) == null) l,
+  ];
 
   // ------------------------------------------------------------ my designs
 
@@ -208,7 +252,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       final list = jsonDecode(await f.readAsString()) as List;
       myDesigns.value = [
         for (final j in list)
-          if (j is Map) DesignPreset.fromJson(j.cast<String, dynamic>())
+          if (j is Map) DesignPreset.fromJson(j.cast<String, dynamic>()),
       ];
     } catch (_) {}
   }
@@ -287,7 +331,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ),
     );
     if (ok != true) return;
-    myDesigns.value = [for (final x in myDesigns.value) if (x.id != d.id) x];
+    myDesigns.value = [
+      for (final x in myDesigns.value)
+        if (x.id != d.id) x,
+    ];
     await _writeMyDesigns();
     setState(() {});
   }
@@ -305,8 +352,25 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final all = p.tracks.indexWhere((t) => !t.outputs && t.zone == Zone.all && t.group == null);
     if (all < 0 || _fxNames.isEmpty) return;
     p.clips.addAll([
-      StudioClip(id: 'e1', track: all, startMs: 0, durMs: 10000, fx: fx('PF Neon on'), name: 'PF Neon on', fadeOutMs: 800),
-      StudioClip(id: 'e2', track: all, startMs: 10000, durMs: 10000, fx: fx('PF Fire'), name: 'PF Fire', fadeInMs: 800, fadeOutMs: 800),
+      StudioClip(
+        id: 'e1',
+        track: all,
+        startMs: 0,
+        durMs: 10000,
+        fx: fx('PF Neon on'),
+        name: 'PF Neon on',
+        fadeOutMs: 800,
+      ),
+      StudioClip(
+        id: 'e2',
+        track: all,
+        startMs: 10000,
+        durMs: 10000,
+        fx: fx('PF Fire'),
+        name: 'PF Fire',
+        fadeInMs: 800,
+        fadeOutMs: 800,
+      ),
     ]);
   }
 
@@ -324,8 +388,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         if (g.isNotEmpty) {
           _p.groups.addAll(g);
           _state = _stateText();
-          _snack(tr('${g.length} grupos del escaneo por grupos: úsalos en las pistas.',
-              '${g.length} groups from the scan by parts: use them on the tracks.'));
+          _snack(
+            tr(
+              '${g.length} grupos del escaneo por grupos: úsalos en las pistas.',
+              '${g.length} groups from the scan by parts: use them on the tracks.',
+            ),
+          );
         }
       }
       await _applyMap();
@@ -341,17 +409,19 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<SignMap?> _signFromBoard(WledClient w) async {
     final map = await signFromBoard(w);
     if (map == null) {
-      _snack(tr('El letrero no tiene mapa: escanéalo con el teléfono primero.',
-          'The sign has no map: scan it with the phone first.'));
+      _snack(
+        tr(
+          'El letrero no tiene mapa: escanéalo con el teléfono primero.',
+          'The sign has no map: scan it with the phone first.',
+        ),
+      );
     }
     return map;
   }
 
   Future<SignMap> _demoSign() async {
     final j = jsonDecode(await rootBundle.loadString('assets/fox_map.json')) as Map<String, dynamic>;
-    final leds = [
-      for (final p in j['leds'] as List) math.Point((p[0] as num).toDouble(), (p[1] as num).toDouble())
-    ];
+    final leds = [for (final p in j['leds'] as List) math.Point((p[0] as num).toDouble(), (p[1] as num).toDouble())];
     var textFrom = 0;
     for (final c in j['chains'] as List? ?? const []) {
       if (c['name'] == 'text') textFrom = (c['start'] as num).toInt();
@@ -384,7 +454,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   List<int> _stripRows() {
     final e = _eng!;
     final zones = e.zones();
-    final lit = [for (var i = 0; i < e.ledCount; i++) if (zones[i] != 255) i];
+    final lit = [
+      for (var i = 0; i < e.ledCount; i++)
+        if (zones[i] != 255) i,
+    ];
     if (lit.isEmpty) return const [];
     const rows = 24;
     return [for (var r = 0; r < rows; r++) lit[(r * lit.length) ~/ rows]];
@@ -496,7 +569,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       final bass = (230 * math.exp(-beat * 5)).round();
       final bands = [
         for (var b = 0; b < 16; b++)
-          b < 4 ? bass : (90 + 80 * math.sin(_pos / (180.0 + b * 37) + b)).round().clamp(0, 255)
+          b < 4 ? bass : (90 + 80 * math.sin(_pos / (180.0 + b * 37) + b)).round().clamp(0, 255),
       ];
       e.audio(on: true, volume: 0.35 + 0.4 * math.exp(-beat * 4), bands: bands, peak: beat < 0.06);
     } else {
@@ -589,12 +662,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   // ------------------------------------------------------------ editing
 
   String _stateText() => jsonEncode({
-        'tracks': [for (final t in _p.tracks) t.toJson()],
-        'clips': [for (final c in _p.clips) c.toJson()],
-        'groups': [for (final g in _p.groups) g.toJson()],
-        'tail': _p.tailMs,
-        'bpm': _p.bpm,
-      });
+    'tracks': [for (final t in _p.tracks) t.toJson()],
+    'clips': [for (final c in _p.clips) c.toJson()],
+    'groups': [for (final g in _p.groups) g.toJson()],
+    'tail': _p.tailMs,
+    'bpm': _p.bpm,
+  });
 
   void _applyState(String s) {
     final j = jsonDecode(s) as Map<String, dynamic>;
@@ -611,6 +684,20 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _p.bpm = (j['bpm'] as num?)?.toInt() ?? 120;
     if (_p.clips.every((c) => c.id != _sel)) _sel = null;
     if (_p.group(_selGroup) == null) _selGroup = null;
+    _restoreRemovedImages();
+  }
+
+  /// After Ctrl+Z: a clip whose picture was deleted gets the picture back
+  /// (also into My pictures).
+  void _restoreRemovedImages() {
+    for (final c in _p.clips) {
+      final id = c.imageId;
+      if (c.kind != ClipKind.image || id == null || _p.image(id) != null) continue;
+      final im = _removedImages.remove(id);
+      if (im == null) continue;
+      _p.images.add(im);
+      unawaited(_saveToLibrary(im));
+    }
   }
 
   /// One undo step after a finished change.
@@ -735,8 +822,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final c = _selected;
     if (c == null) return;
     _clipboard = c.copy();
-    _snack(tr('Bloque copiado: Ctrl+V lo pega en la posición del cursor.',
-        'Block copied: Ctrl+V pastes it at the playhead.'));
+    _snack(
+      tr(
+        'Bloque copiado: Ctrl+V lo pega en la posición del cursor.',
+        'Block copied: Ctrl+V pastes it at the playhead.',
+      ),
+    );
   }
 
   void _paste() {
@@ -756,10 +847,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   }
 
   int get _snapMs => switch (_snap) {
-        '1' => 1000,
-        'beat' => (60000 / _p.bpm).round(),
-        _ => 100,
-      };
+    '1' => 1000,
+    'beat' => (60000 / _p.bpm).round(),
+    _ => 100,
+  };
 
   /// Second line of a track header: what it lights and how many LEDs.
   String _trackInfo(int t) {
@@ -794,46 +885,67 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
           title: Text(tr('Pista', 'Track')),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: name, decoration: InputDecoration(labelText: tr('Nombre', 'Name'))),
-            const SizedBox(height: 12),
-            if (tr0.outputs)
-              Text(tr('Pista de relés: sus bloques encienden salidas en cualquier momento del show.',
-                  'Relay track: its blocks switch outputs at any moment of the show.'))
-            else
-              DropdownButtonFormField<String>(
-                initialValue: target,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: tr('Ilumina', 'Lights')),
-                items: [
-                  for (final z in Zone.values)
-                    if (z == Zone.all || z == tr0.zone && tr0.group == null)
-                      DropdownMenuItem(value: z.name, child: Text(zoneLabel(z))),
-                  for (final g in _p.groups)
-                    DropdownMenuItem(
-                      value: g.id,
-                      child: Row(children: [
-                        CircleAvatar(radius: 5, backgroundColor: Color(g.color)),
-                        const SizedBox(width: 8),
-                        Flexible(child: Text('${g.name} (${_p.groupCount(g)} LEDs)', overflow: TextOverflow.ellipsis)),
-                      ]),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: name,
+                decoration: InputDecoration(labelText: tr('Nombre', 'Name')),
+              ),
+              const SizedBox(height: 12),
+              if (tr0.outputs)
+                Text(
+                  tr(
+                    'Pista de relés: sus bloques encienden salidas en cualquier momento del show.',
+                    'Relay track: its blocks switch outputs at any moment of the show.',
+                  ),
+                )
+              else
+                DropdownButtonFormField<String>(
+                  initialValue: target,
+                  isExpanded: true,
+                  decoration: InputDecoration(labelText: tr('Ilumina', 'Lights')),
+                  items: [
+                    for (final z in Zone.values)
+                      if (z == Zone.all || z == tr0.zone && tr0.group == null)
+                        DropdownMenuItem(value: z.name, child: Text(zoneLabel(z))),
+                    for (final g in _p.groups)
+                      DropdownMenuItem(
+                        value: g.id,
+                        child: Row(
+                          children: [
+                            CircleAvatar(radius: 5, backgroundColor: Color(g.color)),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text('${g.name} (${_p.groupCount(g)} LEDs)', overflow: TextOverflow.ellipsis),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => set(() => target = v ?? target),
+                ),
+              if (!tr0.outputs && _p.groups.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    tr(
+                      'Crea grupos de LED (cada letra, una figura, un borde...) con el botón "Grupos" arriba o con el escaneo por grupos.',
+                      'Make LED groups (each letter, a shape, an outline...) with the "Groups" button at the top or with the scan by groups.',
                     ),
-                ],
-                onChanged: (v) => set(() => target = v ?? target),
+                    style: Theme.of(c).textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                tr(
+                  'Las pistas de arriba se ven encima de las de abajo.',
+                  'Upper tracks are drawn over the lower ones.',
+                ),
+                style: Theme.of(c).textTheme.bodySmall,
               ),
-            if (!tr0.outputs && _p.groups.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 6),
-                child: Text(tr('Crea grupos de LED (cada letra, una figura, un borde...) con el botón "Grupos" arriba o con el escaneo por grupos.',
-                    'Make LED groups (each letter, a shape, an outline...) with the "Groups" button at the top or with the scan by groups.'),
-                    style: Theme.of(c).textTheme.bodySmall),
-              ),
-            const SizedBox(height: 8),
-            Text(
-                tr('Las pistas de arriba se ven encima de las de abajo.',
-                    'Upper tracks are drawn over the lower ones.'),
-                style: Theme.of(c).textTheme.bodySmall),
-          ]),
+            ],
+          ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, 'add'), child: Text(tr('Nueva pista', 'New track'))),
             if (_p.tracks.where((x) => !x.outputs).length > 1 || tr0.outputs)
@@ -860,7 +972,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       }
     } else if (r == 'add') {
       if (tr0.outputs) t = _p.firstLightTrack;
-      _p.tracks.insert(t, StudioTrack('${tr('Pista', 'Track')} ${_p.tracks.where((x) => !x.outputs).length + 1}', Zone.all));
+      _p.tracks.insert(
+        t,
+        StudioTrack('${tr('Pista', 'Track')} ${_p.tracks.where((x) => !x.outputs).length + 1}', Zone.all),
+      );
       for (final c in _p.clips) {
         if (c.track >= t) c.track++;
       }
@@ -949,8 +1064,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _save({bool as = false}) async {
     var path = _path;
     if (path == null || as) {
-      final loc = await getSaveLocation(
-          suggestedName: '${_p.name}.pfstudio', acceptedTypeGroups: [_projectType]);
+      final loc = await getSaveLocation(suggestedName: '${_p.name}.pfstudio', acceptedTypeGroups: [_projectType]);
       if (loc == null) return;
       path = loc.path.endsWith('.pfstudio') ? loc.path : '${loc.path}.pfstudio';
       _p.name = path.split(RegExp(r'[\\/]')).last.replaceAll('.pfstudio', '');
@@ -964,9 +1078,11 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   }
 
   Future<void> _importImage() async {
-    final f = await openFile(acceptedTypeGroups: [
-      const XTypeGroup(label: 'PNG / BMP / JPG / GIF', extensions: ['png', 'bmp', 'jpg', 'jpeg', 'gif']),
-    ]);
+    final f = await openFile(
+      acceptedTypeGroups: [
+        const XTypeGroup(label: 'PNG / BMP / JPG / GIF', extensions: ['png', 'bmp', 'jpg', 'jpeg', 'gif']),
+      ],
+    );
     if (f == null) return;
     final bytes = await f.readAsBytes();
     final im = StudioImage.decode('i${DateTime.now().microsecondsSinceEpoch}', f.name.split('.').first, bytes);
@@ -977,19 +1093,28 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     await _saveToLibrary(im);
     await _imageThumb(im);
     setState(() {});
-    _snack(tr('Imagen guardada en Mis imágenes: arrástrala a una pista.',
-        'Picture saved in My pictures: drag it onto a track.'));
+    _snack(
+      tr(
+        'Imagen guardada en Mis imágenes: arrástrala a una pista.',
+        'Picture saved in My pictures: drag it onto a track.',
+      ),
+    );
   }
 
   /// "Grabar pantalla": records a part of the screen as a picture clip
   /// (rows = LEDs) and puts it on the timeline with the recorded length.
-  Future<void> _recordScreen() async {
+  Future<void> _recordScreen() => _addRecording(showScreenRecordDialog);
+
+  /// "Abrir video": a part of a video file becomes a picture clip.
+  Future<void> _openVideo() => _addRecording(showVideoRecordDialog);
+
+  Future<void> _addRecording(Future<(StudioImage, int)?> Function(BuildContext, SignMap) record) async {
     final map = _p.map;
     if (map == null || map.length == 0) {
       _snack(tr('Primero carga el letrero (su mapa) en el Estudio.', 'Load the sign (its map) in the Studio first.'));
       return;
     }
-    final rec = await showScreenRecordDialog(context, map);
+    final rec = await record(context, map);
     if (rec == null || !mounted) return;
     final (im, ms) = rec;
     await _saveToLibrary(im);
@@ -1000,9 +1125,18 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     if (track < 0) track = _p.tracks.indexWhere((t) => !t.outputs);
     if (track < 0) return;
     final end = _p.clips.where((c) => c.track == track).fold(0, (m, c) => math.max(m, c.endMs));
-    _add(PaletteItem(ClipKind.image, name: im.name, imageId: im.id), track, end, durMs: ms);
-    _snack(tr('Grabación guardada en Mis imágenes y puesta en la línea de tiempo.',
-        'Recording saved in My pictures and put on the timeline.'));
+    _add(
+      PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
+      track,
+      end,
+      durMs: ms,
+    );
+    _snack(
+      tr(
+        'Grabación guardada en Mis imágenes y puesta en la línea de tiempo.',
+        'Recording saved in My pictures and put on the timeline.',
+      ),
+    );
   }
 
   Future<void> _signSettings() async {
@@ -1012,9 +1146,11 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       context: context,
       builder: (c) => AlertDialog(
         title: Text(tr('Letrero', 'Sign')),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${map.length} LEDs · ${_p.groups.length} ${tr('grupos', 'groups')}'),
-        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [Text('${map.length} LEDs · ${_p.groups.length} ${tr('grupos', 'groups')}')],
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('OK')),
@@ -1034,8 +1170,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     if (_p.clips.isEmpty) return;
     final bin = _p.encode(zoneLeds: _zoneCounts);
     if (bin.length > 700 * 1024) {
-      _snack(tr('El show es muy grande (${bin.length ~/ 1024} KB, máx. 700 KB): usa imágenes más pequeñas.',
-          'The show is too big (${bin.length ~/ 1024} KB, max 700 KB): use smaller pictures.'));
+      _snack(
+        tr(
+          'El show es muy grande (${bin.length ~/ 1024} KB, máx. 700 KB): usa imágenes más pequeñas.',
+          'The show is too big (${bin.length ~/ 1024} KB, max 700 KB): use smaller pictures.',
+        ),
+      );
       return;
     }
     setState(() => _busy = tr('Enviando al letrero...', 'Sending to the sign...'));
@@ -1053,8 +1193,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         }
       }
       await w.sendStudio(bin, fx);
-      _snack(tr('¡Listo! El letrero reproduce el show solo (${bin.length ~/ 1024} KB).',
-          'Done! The sign plays the show on its own (${bin.length ~/ 1024} KB).'));
+      _snack(
+        tr(
+          '¡Listo! El letrero reproduce el show solo (${bin.length ~/ 1024} KB).',
+          'Done! The sign plays the show on its own (${bin.length ~/ 1024} KB).',
+        ),
+      );
     } catch (e) {
       _snack('${S.of('error')}: $e');
     } finally {
@@ -1078,8 +1222,9 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-                '${tr('El estudio funciona en la versión para PC (Windows).', 'The studio runs in the PC (Windows) version.')}\n\n$_engError',
-                textAlign: TextAlign.center),
+              '${tr('El estudio funciona en la versión para PC (Windows).', 'The studio runs in the PC (Windows) version.')}\n\n$_engError',
+              textAlign: TextAlign.center,
+            ),
           ),
         ),
       );
@@ -1107,15 +1252,19 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           appBar: AppBar(
             toolbarHeight: 52,
             titleSpacing: 16,
-            title: Row(children: [
-              Text('$appName Estudio', style: const TextStyle(fontWeight: FontWeight.w700)),
-              const SizedBox(width: 10),
-              Flexible(
-                child: Text('${_p.name}.pfstudio${_dirty ? ' •' : ''}',
+            title: Row(
+              children: [
+                Text('$appName Estudio', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    '${_p.name}.pfstudio${_dirty ? ' •' : ''}',
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400)),
-              ),
-            ]),
+                    style: TextStyle(fontSize: 13, color: cs.onSurfaceVariant, fontWeight: FontWeight.w400),
+                  ),
+                ),
+              ],
+            ),
             actions: [
               PopupMenuButton<String>(
                 tooltip: tr('Archivo', 'File'),
@@ -1133,14 +1282,21 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                   PopupMenuItem(value: 'save', child: Text(tr('Guardar  (Ctrl+S)', 'Save  (Ctrl+S)'))),
                   PopupMenuItem(value: 'saveas', child: Text(tr('Guardar como...', 'Save as...'))),
                   const PopupMenuDivider(),
-                  PopupMenuItem(value: 'video', child: Text(tr('Exportar video (GIF / MP4)...', 'Export video (GIF / MP4)...'))),
+                  PopupMenuItem(
+                    value: 'video',
+                    child: Text(tr('Exportar video (GIF / MP4)...', 'Export video (GIF / MP4)...')),
+                  ),
                 ],
               ),
               tool(tr('Deshacer (Ctrl+Z)', 'Undo (Ctrl+Z)'), Icons.undo, _undo.isEmpty ? null : _undoStep),
               tool(tr('Rehacer (Ctrl+Y)', 'Redo (Ctrl+Y)'), Icons.redo, _redo.isEmpty ? null : _redoStep),
               const SizedBox(width: 8),
               FilterChip(
-                avatar: Icon(Icons.workspaces_outline, size: 16, color: _groupMode ? Colors.white : cs.onSurfaceVariant),
+                avatar: Icon(
+                  Icons.workspaces_outline,
+                  size: 16,
+                  color: _groupMode ? Colors.white : cs.onSurfaceVariant,
+                ),
                 label: Text('${tr('Grupos', 'Groups')}${_p.groups.isEmpty ? '' : ' · ${_p.groups.length}'}'),
                 selected: _groupMode,
                 showCheckmark: false,
@@ -1157,14 +1313,19 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                   message: tr('Ajustes del letrero', 'Sign settings'),
                   child: ActionChip(
                     avatar: Icon(Icons.circle, size: 10, color: _wled != null ? const Color(0xFF34C759) : cs.outline),
-                    label: Text(_wled != null
-                        ? '${tr('Letrero', 'Sign')} · ${map.length} LEDs'
-                        : '${tr('Demo', 'Demo')} · ${map.length} LEDs'),
+                    label: Text(
+                      _wled != null
+                          ? '${tr('Letrero', 'Sign')} · ${map.length} LEDs'
+                          : '${tr('Demo', 'Demo')} · ${map.length} LEDs',
+                    ),
                     onPressed: _signSettings,
                   ),
                 ),
-              tool(dark ? tr('Modo claro', 'Light mode') : tr('Modo oscuro', 'Dark mode'),
-                  dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined, () => setDark(!dark)),
+              tool(
+                dark ? tr('Modo claro', 'Light mode') : tr('Modo oscuro', 'Dark mode'),
+                dark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+                () => setDark(!dark),
+              ),
               TextButton(
                 onPressed: () => S.lang.value = S.lang.value == 'es' ? 'en' : 'es',
                 child: Text(S.lang.value.toUpperCase()),
@@ -1178,29 +1339,38 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
               const SizedBox(width: 12),
             ],
           ),
-          body: Column(children: [
-            if (_busy != null) const LinearProgressIndicator(minHeight: 2),
-            Expanded(
-              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Container(
-                  width: 300,
-                  decoration: BoxDecoration(
-                      color: cs.surfaceContainerLow, border: Border(right: BorderSide(color: cs.outlineVariant))),
-                  child: _palette(),
-                ),
-                Expanded(
-                  child: Column(children: [
-                    Expanded(child: _previewArea()),
-                    _transport(),
-                  ]),
-                ),
-                Container(
-                  width: 320,
-                  decoration:
-                      BoxDecoration(color: cs.surface, border: Border(left: BorderSide(color: cs.outlineVariant))),
-                  child: _groupMode
-                      ? _groupPanel()
-                      : sel == null
+          body: Column(
+            children: [
+              if (_busy != null) const LinearProgressIndicator(minHeight: 2),
+              Expanded(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      width: 300,
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerLow,
+                        border: Border(right: BorderSide(color: cs.outlineVariant)),
+                      ),
+                      child: _palette(),
+                    ),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          Expanded(child: _previewArea()),
+                          _transport(),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      width: 320,
+                      decoration: BoxDecoration(
+                        color: cs.surface,
+                        border: Border(left: BorderSide(color: cs.outlineVariant)),
+                      ),
+                      child: _groupMode
+                          ? _groupPanel()
+                          : sel == null
                           ? _help()
                           : ClipPanel(
                               key: ValueKey(sel.id),
@@ -1212,38 +1382,40 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                               onDuplicate: _duplicate,
                               onSaveDesign: () => _saveDesign(sel),
                             ),
-                ),
-              ]),
-            ),
-            Container(height: 1, color: cs.outlineVariant),
-            // Many tracks scroll, so the library and the preview keep room.
-            ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)),
-              child: SingleChildScrollView(
-                child: Timeline(
-              project: _p,
-              posMs: _pos,
-              pxPerSec: _pps,
-              selectedId: _sel,
-              fxThumbs: _fxThumbs,
-              imageThumbs: _imgThumbs,
-              designThumbs: _designThumbs,
-              onSelect: (id) => setState(() {
-                _sel = id;
-                if (id != null) _groupMode = false;
-              }),
-              onSeek: _seek,
-              onChanged: _reload,
-              onCommit: _commit,
-              onDrop: _add,
-              onTrackMenu: _trackMenu,
-              snapMs: _snapMs,
-              trackInfo: _trackInfo,
-              trackColor: _trackColor,
+                    ),
+                  ],
                 ),
               ),
-            ),
-          ]),
+              Container(height: 1, color: cs.outlineVariant),
+              // Many tracks scroll, so the library and the preview keep room.
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)),
+                child: SingleChildScrollView(
+                  child: Timeline(
+                    project: _p,
+                    posMs: _pos,
+                    pxPerSec: _pps,
+                    selectedId: _sel,
+                    fxThumbs: _fxThumbs,
+                    imageThumbs: _imgThumbs,
+                    designThumbs: _designThumbs,
+                    onSelect: (id) => setState(() {
+                      _sel = id;
+                      if (id != null) _groupMode = false;
+                    }),
+                    onSeek: _seek,
+                    onChanged: _reload,
+                    onCommit: _commit,
+                    onDrop: _add,
+                    onTrackMenu: _trackMenu,
+                    snapMs: _snapMs,
+                    trackInfo: _trackInfo,
+                    trackColor: _trackColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -1251,27 +1423,47 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   Widget _help() {
     final t = Theme.of(context).textTheme;
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Text(tr('Cómo se usa', 'How to use it'), style: t.titleMedium),
-      const SizedBox(height: 8),
-      for (final line in [
-        tr('1. Arrastra un efecto, un color o una imagen desde la izquierda a una pista.',
-            '1. Drag an effect, a colour or a picture from the left onto a track.'),
-        tr('2. Mueve el bloque con el ratón; estira sus bordes para cambiar la duración.',
-            '2. Move the block with the mouse; drag its edges to change the length.'),
-        tr('3. Haz clic en un bloque para cambiar velocidad, colores, aparecer / desaparecer...',
-            '3. Click a block to change speed, colours, fade in / out...'),
-        tr('4. Cada pista ilumina un grupo de LED que tú eliges (clic en el nombre de la pista). Las pistas de arriba se ven encima.',
-            '4. Each track lights an LED group you choose (click the track name). Upper tracks are drawn on top.'),
-        tr('5. Espacio = reproducir / pausa. Supr = borrar. Ctrl+Z = deshacer.',
-            '5. Space = play / pause. Delete = delete. Ctrl+Z = undo.'),
-        tr('6. "Enviar al letrero": el ESP32 guarda el show y lo repite solo, también después de un corte de luz.',
-            '6. "Send to sign": the ESP32 stores the show and loops it on its own, also after a power cut.'),
-        tr('Imágenes PNG/BMP: cada fila = un LED en el orden de la cinta, cada columna = un momento. El programa ajusta el tamaño.',
-            'PNG/BMP pictures: each row = one LED in strip order, each column = a moment. The size is adjusted for you.'),
-      ])
-        Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(line, style: t.bodyMedium)),
-    ]);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(tr('Cómo se usa', 'How to use it'), style: t.titleMedium),
+        const SizedBox(height: 8),
+        for (final line in [
+          tr(
+            '1. Arrastra un efecto, un color o una imagen desde la izquierda a una pista.',
+            '1. Drag an effect, a colour or a picture from the left onto a track.',
+          ),
+          tr(
+            '2. Mueve el bloque con el ratón; estira sus bordes para cambiar la duración.',
+            '2. Move the block with the mouse; drag its edges to change the length.',
+          ),
+          tr(
+            '3. Haz clic en un bloque para cambiar velocidad, colores, aparecer / desaparecer...',
+            '3. Click a block to change speed, colours, fade in / out...',
+          ),
+          tr(
+            '4. Cada pista ilumina un grupo de LED que tú eliges (clic en el nombre de la pista). Las pistas de arriba se ven encima.',
+            '4. Each track lights an LED group you choose (click the track name). Upper tracks are drawn on top.',
+          ),
+          tr(
+            '5. Espacio = reproducir / pausa. Supr = borrar. Ctrl+Z = deshacer.',
+            '5. Space = play / pause. Delete = delete. Ctrl+Z = undo.',
+          ),
+          tr(
+            '6. "Enviar al letrero": el ESP32 guarda el show y lo repite solo, también después de un corte de luz.',
+            '6. "Send to sign": the ESP32 stores the show and loops it on its own, also after a power cut.',
+          ),
+          tr(
+            'Imágenes PNG/BMP: cada fila = un LED en el orden de la cinta, cada columna = un momento. El programa ajusta el tamaño.',
+            'PNG/BMP pictures: each row = one LED in strip order, each column = a moment. The size is adjusted for you.',
+          ),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(line, style: t.bodyMedium),
+          ),
+      ],
+    );
   }
 
   Widget _palette() {
@@ -1286,38 +1478,51 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           border: Border.all(color: cs.outlineVariant),
         ),
         clipBehavior: Clip.antiAlias,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(child: strip),
-          SizedBox(
-            height: 24,
-            child: Row(children: [
-              const SizedBox(width: 7),
-              Expanded(
-                child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: t.bodySmall?.copyWith(fontSize: 11.5)),
-              ),
-              if (fav != null)
-                InkWell(
-                  onTap: () => _toggleFav(fav),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Icon(starred ? Icons.star_rounded : Icons.star_outline_rounded,
-                        size: 16, color: starred ? const Color(0xFFFFB800) : cs.outline),
-                  ),
-                ),
-              if (onRemove != null)
-                Tooltip(
-                  message: removeTip ?? '',
-                  child: InkWell(
-                    onTap: onRemove,
-                    child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Icon(Icons.close, size: 14, color: cs.outline),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(child: strip),
+            SizedBox(
+              height: 24,
+              child: Row(
+                children: [
+                  const SizedBox(width: 7),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.bodySmall?.copyWith(fontSize: 11.5),
                     ),
                   ),
-                ),
-            ]),
-          ),
-        ]),
+                  if (fav != null)
+                    InkWell(
+                      onTap: () => _toggleFav(fav),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Icon(
+                          starred ? Icons.star_rounded : Icons.star_outline_rounded,
+                          size: 16,
+                          color: starred ? const Color(0xFFFFB800) : cs.outline,
+                        ),
+                      ),
+                    ),
+                  if (onRemove != null)
+                    Tooltip(
+                      message: removeTip ?? '',
+                      child: InkWell(
+                        onTap: onRemove,
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: Icon(Icons.close, size: 14, color: cs.outline),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       );
       return Draggable<PaletteItem>(
         data: it,
@@ -1333,41 +1538,55 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final es = S.lang.value == 'es';
     final q = _search.trim().toLowerCase();
     bool match(String name) => q.isEmpty || name.toLowerCase().contains(q);
-    Widget strip(ui.Image? im) => im == null ? const ColoredBox(color: Colors.black) : RawImage(image: im, fit: BoxFit.fill);
+    Widget strip(ui.Image? im) =>
+        im == null ? const ColoredBox(color: Colors.black) : RawImage(image: im, fit: BoxFit.fill);
 
     Widget fxTile(int fx) => item(
-          PaletteItem(ClipKind.effect, fx: fx, name: _fxNames[fx]),
-          strip(_fxThumbs[fx]),
-          '${effectLabel(_fxNames[fx])}${isSoundEffect(_fxNames[fx]) ? ' ♪' : ''}',
-          fav: 'fx:${_fxNames[fx]}',
-        );
+      PaletteItem(ClipKind.effect, fx: fx, name: _fxNames[fx]),
+      strip(_fxThumbs[fx]),
+      '${effectLabel(_fxNames[fx])}${isSoundEffect(_fxNames[fx]) ? ' ♪' : ''}',
+      fav: 'fx:${_fxNames[fx]}',
+    );
     Widget presetTile(DesignPreset d, {bool mine = false}) => item(
-          PaletteItem(ClipKind.design, name: d.id, preset: d),
-          strip(_presetThumbs[d.id]),
-          d.name(es),
-          fav: 'preset:${d.id}',
-          onRemove: mine ? () => _removeDesign(d) : null,
-          removeTip: tr('Quitar de Mis efectos', 'Remove from My effects'),
-        );
+      PaletteItem(ClipKind.design, name: d.id, preset: d),
+      strip(_presetThumbs[d.id]),
+      d.name(es),
+      fav: 'preset:${d.id}',
+      onRemove: mine ? () => _removeDesign(d) : null,
+      removeTip: tr('Quitar de Mis efectos', 'Remove from My effects'),
+    );
     Widget imageTile(StudioImage im) => item(
-          PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
-          strip(_imgThumbs[im.id]),
-          im.name,
-          fav: 'img:${im.id}',
-          onRemove: _library.any((l) => l.id == im.id) ? () => _removeFromLibrary(im) : null,
-          removeTip: tr('Quitar de Mis imágenes', 'Remove from My pictures'),
-        );
+      PaletteItem(ClipKind.image, name: im.name, imageId: im.id),
+      strip(_imgThumbs[im.id]),
+      im.name,
+      fav: 'img:${im.id}',
+      onRemove: () => _removeFromLibrary(im),
+      removeTip: tr('Borrar de Mis imágenes', 'Delete from My pictures'),
+    );
     final allPresets = [...designPresets, ...myDesigns.value];
 
     final folders = <(String, String, IconData, int)>[
       ('fav', tr('Favoritos', 'Favourites'), Icons.star_outline_rounded, _favs.length),
       ('pf', tr('Efectos Pixel Fox', 'Pixel Fox effects'), Icons.auto_awesome_outlined, _fxNames.length),
-      ('colores', presetFolderName('colores', es), Icons.palette_outlined,
-          designPresets.where((d) => d.folder == 'colores').length + 1),
-      ('efectos', presetFolderName('efectos', es), Icons.waves_outlined,
-          designPresets.where((d) => d.folder == 'efectos').length),
-      ('ocasiones', presetFolderName('ocasiones', es), Icons.celebration_outlined,
-          designPresets.where((d) => d.folder == 'ocasiones').length),
+      ('sonido', tr('Música y sonido', 'Music and sound'), Icons.graphic_eq, _fxNames.where(isSoundEffect).length),
+      (
+        'colores',
+        presetFolderName('colores', es),
+        Icons.palette_outlined,
+        designPresets.where((d) => d.folder == 'colores').length + 1,
+      ),
+      (
+        'efectos',
+        presetFolderName('efectos', es),
+        Icons.waves_outlined,
+        designPresets.where((d) => d.folder == 'efectos').length,
+      ),
+      (
+        'ocasiones',
+        presetFolderName('ocasiones', es),
+        Icons.celebration_outlined,
+        designPresets.where((d) => d.folder == 'ocasiones').length,
+      ),
       ('mis', presetFolderName('mis', es), Icons.bookmark_outline, myDesigns.value.length),
       ('imagenes', tr('Mis imágenes', 'My pictures'), Icons.image_outlined, _allImages.length),
       ('mas', tr('Pintura y relés', 'Painting and relays'), Icons.power_outlined, 1 + studioOutputs),
@@ -1385,12 +1604,16 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       if (_folder == 'pf')
         for (var fx = 0; fx < _fxNames.length; fx++)
           if (match(effectLabel(_fxNames[fx]))) fxTile(fx),
+      if (_folder == 'sonido')
+        for (var fx = 0; fx < _fxNames.length; fx++)
+          if (isSoundEffect(_fxNames[fx]) && match(effectLabel(_fxNames[fx]))) fxTile(fx),
       if (_folder == 'colores') ...[
         if (match(tr('Color fijo / degradado', 'Plain colour / gradient')))
           item(
             const PaletteItem(ClipKind.color, name: 'Color'),
             const DecoratedBox(
-                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)]))),
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)])),
+            ),
             tr('Color fijo / degradado', 'Plain colour / gradient'),
           ),
         for (final d in designPresets.where((d) => d.folder == 'colores'))
@@ -1409,17 +1632,21 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         item(
           const PaletteItem(ClipKind.paint, name: 'Paint'),
           const DecoratedBox(
-              decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: [
-            Color(0xFFFF2020), Color(0xFF000000), Color(0xFF20FF40), Color(0xFF000000), Color(0xFF2060FF)
-          ], stops: [0.2, 0.3, 0.5, 0.7, 0.8]))),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [Color(0xFFFF2020), Color(0xFF000000), Color(0xFF20FF40), Color(0xFF000000), Color(0xFF2060FF)],
+                stops: [0.2, 0.3, 0.5, 0.7, 0.8],
+              ),
+            ),
+          ),
           tr('Pintura a mano', 'Hand painting'),
         ),
         for (var k = 0; k < studioOutputs; k++)
           item(
             PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
             const DecoratedBox(
-                decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)]))),
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)])),
+            ),
             '${tr('Relé', 'Relay')} ${k + 1}',
           ),
       ],
@@ -1427,115 +1654,148 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
     final hint = switch (_folder) {
       'fav' => tr('Marca con ★ los efectos que más usas.', 'Star ★ the effects you use most.'),
-      'mis' => tr('Arrastra "Nuevo diseño" a una pista, ajústalo y pulsa "Guardar como mi efecto".',
-          'Drag "New design" to a track, set it up and press "Save as my effect".'),
-      'mas' => tr('Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...).',
-          'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...).'),
+      'sonido' => tr(
+        'Estos efectos bailan con la música (micrófono del letrero). Además, cualquier bloque '
+            'puede reaccionar: selecciónalo y activa «🎤 Reacciona al sonido» a la derecha.',
+        'These effects dance to the music (the sign\'s microphone). Any block can react too: select it '
+            'and switch on "🎤 Reacts to sound" on the right.',
+      ),
+      'mis' => tr(
+        'Arrastra "Nuevo diseño" a una pista, ajústalo y pulsa "Guardar como mi efecto".',
+        'Drag "New design" to a track, set it up and press "Save as my effect".',
+      ),
+      'mas' => tr(
+        'Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...).',
+        'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...).',
+      ),
       _ => null,
     };
 
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-        child: TextField(
-          decoration: InputDecoration(
-            prefixIcon: const Icon(Icons.search, size: 18),
-            hintText: tr('Buscar efectos', 'Search effects'),
-          ),
-          onChanged: (v) => setState(() => _search = v),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 6, 12, 2),
-        child: Text(tr('Biblioteca', 'Library'), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-      ),
-      for (final (id, name, icon, count) in folders)
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8),
-          child: Material(
-            color: _folder == id ? fox.withValues(alpha: 0.12) : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            child: InkWell(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          child: TextField(
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search, size: 18),
+              hintText: tr('Buscar efectos', 'Search effects'),
+            ),
+            onChanged: (v) => setState(() => _search = v),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 12, 2),
+          child: Text(tr('Biblioteca', 'Library'), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
+        ),
+        for (final (id, name, icon, count) in folders)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Material(
+              color: _folder == id ? fox.withValues(alpha: 0.12) : Colors.transparent,
               borderRadius: BorderRadius.circular(7),
-              onTap: () => setState(() => _folder = id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                child: Row(children: [
-                  Icon(icon, size: 17, color: _folder == id ? fox : cs.onSurfaceVariant),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(name,
-                        style: t.bodyMedium?.copyWith(
-                            color: _folder == id ? fox : null, fontWeight: _folder == id ? FontWeight.w600 : null)),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(7),
+                onTap: () => setState(() => _folder = id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 17, color: _folder == id ? fox : cs.onSurfaceVariant),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          name,
+                          style: t.bodyMedium?.copyWith(
+                            color: _folder == id ? fox : null,
+                            fontWeight: _folder == id ? FontWeight.w600 : null,
+                          ),
+                        ),
+                      ),
+                      Text('$count', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    ],
                   ),
-                  Text('$count', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                ]),
+                ),
               ),
             ),
           ),
-        ),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-        child: Row(children: [
-          if (_folder != 'pf' && _folder != 'imagenes' && _folder != 'mas')
-            Expanded(
-              child: Draggable<PaletteItem>(
-                data: const PaletteItem(ClipKind.design, name: 'design'),
-                dragAnchorStrategy: pointerDragAnchorStrategy,
-                feedback: Material(
-                  color: Colors.transparent,
-                  child: Chip(
-                      avatar: const Icon(Icons.auto_awesome, size: 16), label: Text(tr('Nuevo diseño', 'New design'))),
-                ),
-                child: OutlinedButton.icon(
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(tr('Nuevo diseño', 'New design')),
-                  onPressed: () => _addAtEnd(const PaletteItem(ClipKind.design, name: 'design')),
-                ),
-              ),
-            ),
-          if (_folder == 'imagenes')
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                label: Text(tr('Importar imagen', 'Import picture')),
-                onPressed: _importImage,
-              ),
-            ),
-          if (_folder == 'imagenes' && ScreenGrabber.supported) ...[
-            const SizedBox(width: 6),
-            Expanded(
-              child: OutlinedButton.icon(
-                icon: const Icon(Icons.fiber_manual_record, size: 18, color: Colors.red),
-                label: Text(tr('Grabar pantalla', 'Record screen')),
-                onPressed: _recordScreen,
-              ),
-            ),
-          ],
-        ]),
-      ),
-      if (hint != null)
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-          child: Text(hint, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          child: Row(
+            children: [
+              if (_folder != 'pf' && _folder != 'sonido' && _folder != 'imagenes' && _folder != 'mas')
+                Expanded(
+                  child: Draggable<PaletteItem>(
+                    data: const PaletteItem(ClipKind.design, name: 'design'),
+                    dragAnchorStrategy: pointerDragAnchorStrategy,
+                    feedback: Material(
+                      color: Colors.transparent,
+                      child: Chip(
+                        avatar: const Icon(Icons.auto_awesome, size: 16),
+                        label: Text(tr('Nuevo diseño', 'New design')),
+                      ),
+                    ),
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.add, size: 18),
+                      label: Text(tr('Nuevo diseño', 'New design')),
+                      onPressed: () => _addAtEnd(const PaletteItem(ClipKind.design, name: 'design')),
+                    ),
+                  ),
+                ),
+              // Three ways to add a picture: they wrap onto two lines in the
+              // narrow side panel instead of squeezing the words.
+              if (_folder == 'imagenes')
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
+                        label: Text(tr('Importar imagen', 'Import picture')),
+                        onPressed: _importImage,
+                      ),
+                      if (ScreenGrabber.supported)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.fiber_manual_record, size: 18, color: Colors.red),
+                          label: Text(tr('Grabar pantalla', 'Record screen')),
+                          onPressed: _recordScreen,
+                        ),
+                      if (Platform.isWindows || Platform.isLinux)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.movie_outlined, size: 18),
+                          label: Text(tr('Abrir video', 'Open video')),
+                          onPressed: _openVideo,
+                        ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
         ),
-      Divider(height: 1, color: cs.outlineVariant),
-      Expanded(
-        child: tiles.isEmpty
-            ? Padding(
-                padding: const EdgeInsets.all(16),
-                child: Text(tr('Nada aquí todavía.', 'Nothing here yet.'), style: t.bodySmall),
-              )
-            : GridView.count(
-                padding: const EdgeInsets.all(10),
-                crossAxisCount: 2,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 2.05,
-                children: tiles,
-              ),
-      ),
-    ]);
+        if (hint != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+            child: Text(hint, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          ),
+        Divider(height: 1, color: cs.outlineVariant),
+        Expanded(
+          child: tiles.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(tr('Nada aquí todavía.', 'Nothing here yet.'), style: t.bodySmall),
+                )
+              : GridView.count(
+                  padding: const EdgeInsets.all(10),
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 2.05,
+                  children: tiles,
+                ),
+        ),
+      ],
+    );
   }
 
   Widget _previewArea() {
@@ -1554,93 +1814,114 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         clipBehavior: Clip.antiAlias,
         child: map == null
             ? const Center(child: CircularProgressIndicator())
-            : LayoutBuilder(builder: (context, box) {
-                final size = Size(box.maxWidth, box.maxHeight);
-                final view = CustomPaint(
-                  painter: _SignPainter(map, _rgb, _photo,
+            : LayoutBuilder(
+                builder: (context, box) {
+                  final size = Size(box.maxWidth, box.maxHeight);
+                  final view = CustomPaint(
+                    painter: _SignPainter(
+                      map,
+                      _rgb,
+                      _photo,
                       brush: painting && _tool == _PaintTool.brush || painting && _tool == _PaintTool.eraser
                           ? _hover
                           : null,
                       brushRadius: _brushSize,
                       groups: _groupMode ? _p.groups : null,
                       selGroup: group,
-                      lasso: _lasso),
-                  child: const SizedBox.expand(),
-                );
-                Widget label(String text) => Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                      decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(20)),
-                      child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                      lasso: _lasso,
+                    ),
+                    child: const SizedBox.expand(),
+                  );
+                  Widget label(String text) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(20)),
+                    child: Text(text, style: const TextStyle(color: Colors.white, fontSize: 12)),
+                  );
+                  final caption = Positioned(
+                    left: 12,
+                    top: 12,
+                    child: label(
+                      _groupMode
+                          ? (group == null
+                                ? tr('Grupos: crea uno a la derecha', 'Groups: make one on the right')
+                                : '${tr('Grupo', 'Group')} · ${group.name} · ${_p.groupCount(group)} LEDs')
+                          : '${tr('Vista previa', 'Preview')}${c != null ? ' · ${_clipName(c)}' : ''}',
+                    ),
+                  );
+                  if (_groupMode) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: MouseRegion(
+                            cursor: group == null ? MouseCursor.defer : SystemMouseCursors.precise,
+                            child: GestureDetector(
+                              onTapUp: group == null ? null : (d) => _groupTap(d.localPosition, size),
+                              onPanStart: group == null || _gtool == _GroupTool.part
+                                  ? null
+                                  : (d) => setState(
+                                      () => _lasso
+                                        ..clear()
+                                        ..add(d.localPosition),
+                                    ),
+                              onPanUpdate: group == null || _gtool == _GroupTool.part
+                                  ? null
+                                  : (d) => setState(() => _lasso.add(d.localPosition)),
+                              onPanEnd: group == null || _gtool == _GroupTool.part ? null : (_) => _groupLasso(size),
+                              child: view,
+                            ),
+                          ),
+                        ),
+                        caption,
+                      ],
                     );
-                final caption = Positioned(
-                  left: 12,
-                  top: 12,
-                  child: label(_groupMode
-                      ? (group == null
-                          ? tr('Grupos: crea uno a la derecha', 'Groups: make one on the right')
-                          : '${tr('Grupo', 'Group')} · ${group.name} · ${_p.groupCount(group)} LEDs')
-                      : '${tr('Vista previa', 'Preview')}${c != null ? ' · ${_clipName(c)}' : ''}'),
-                );
-                if (_groupMode) {
-                  return Stack(children: [
-                    Positioned.fill(
-                      child: MouseRegion(
-                        cursor: group == null ? MouseCursor.defer : SystemMouseCursors.precise,
-                        child: GestureDetector(
-                          onTapUp: group == null ? null : (d) => _groupTap(d.localPosition, size),
-                          onPanStart: group == null || _gtool == _GroupTool.part
-                              ? null
-                              : (d) => setState(() => _lasso
-                                ..clear()
-                                ..add(d.localPosition)),
-                          onPanUpdate: group == null || _gtool == _GroupTool.part
-                              ? null
-                              : (d) => setState(() => _lasso.add(d.localPosition)),
-                          onPanEnd: group == null || _gtool == _GroupTool.part ? null : (_) => _groupLasso(size),
-                          child: view,
+                  }
+                  if (!painting) {
+                    return Stack(
+                      children: [
+                        Positioned.fill(child: view),
+                        caption,
+                      ],
+                    );
+                  }
+                  return Stack(
+                    children: [
+                      Positioned.fill(
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.precise,
+                          onHover: (e) => setState(() => _hover = e.localPosition),
+                          onExit: (_) => setState(() => _hover = null),
+                          child: GestureDetector(
+                            onPanStart: (d) => _paintAt(d.localPosition, size),
+                            onPanUpdate: (d) {
+                              _hover = d.localPosition;
+                              _paintAt(d.localPosition, size);
+                            },
+                            onPanEnd: (_) => _commit(),
+                            onTapUp: (d) {
+                              _paintAt(d.localPosition, size);
+                              _commit();
+                            },
+                            child: view,
+                          ),
                         ),
                       ),
-                    ),
-                    caption,
-                  ]);
-                }
-                if (!painting) return Stack(children: [Positioned.fill(child: view), caption]);
-                return Stack(children: [
-                  Positioned.fill(
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.precise,
-                      onHover: (e) => setState(() => _hover = e.localPosition),
-                      onExit: (_) => setState(() => _hover = null),
-                      child: GestureDetector(
-                        onPanStart: (d) => _paintAt(d.localPosition, size),
-                        onPanUpdate: (d) {
-                          _hover = d.localPosition;
-                          _paintAt(d.localPosition, size);
-                        },
-                        onPanEnd: (_) => _commit(),
-                        onTapUp: (d) {
-                          _paintAt(d.localPosition, size);
-                          _commit();
-                        },
-                        child: view,
-                      ),
-                    ),
-                  ),
-                  Positioned(left: 8, right: 8, top: 8, child: Center(child: _paintBar(c))),
-                ]);
-              }),
+                      Positioned(left: 8, right: 8, top: 8, child: Center(child: _paintBar(c))),
+                    ],
+                  );
+                },
+              ),
       ),
     );
   }
 
   String _clipName(StudioClip c) => switch (c.kind) {
-        ClipKind.effect => effectLabel(c.name),
-        ClipKind.image => _p.image(c.imageId)?.name ?? '?',
-        ClipKind.color => tr('Color', 'Colour'),
-        ClipKind.paint => tr('Pintura', 'Painting'),
-        ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1}',
-        ClipKind.design => designLabel(c),
-      };
+    ClipKind.effect => effectLabel(c.name),
+    ClipKind.image => _p.image(c.imageId)?.name ?? '?',
+    ClipKind.color => tr('Color', 'Colour'),
+    ClipKind.paint => tr('Pintura', 'Painting'),
+    ClipKind.output => '${tr('Relé', 'Relay')} ${c.fx + 1}',
+    ClipKind.design => designLabel(c),
+  };
 
   // ------------------------------------------------------------ LED groups
 
@@ -1665,8 +1946,12 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       _snack(tr('Máximo $studioMaxGroups grupos.', 'At most $studioMaxGroups groups.'));
       return;
     }
-    final g = StudioGroup('g${DateTime.now().microsecondsSinceEpoch}', '${tr('Grupo', 'Group')} ${k + 1}', const [],
-        color: groupColors[k % groupColors.length]);
+    final g = StudioGroup(
+      'g${DateTime.now().microsecondsSinceEpoch}',
+      '${tr('Grupo', 'Group')} ${k + 1}',
+      const [],
+      color: groupColors[k % groupColors.length],
+    );
     _p.groups.add(g);
     _selGroup = g.id;
     _commit();
@@ -1699,7 +1984,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final List<int> pick;
     if (_gtool == _GroupTool.part && best < _ledParts.length && _ledParts[best] >= 0) {
       final part = _ledParts[best];
-      pick = [for (var i = 0; i < _ledParts.length; i++) if (_ledParts[i] == part) i];
+      pick = [
+        for (var i = 0; i < _ledParts.length; i++)
+          if (_ledParts[i] == part) i,
+      ];
     } else {
       pick = [best];
     }
@@ -1724,7 +2012,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final path = Path()..addPolygon(pts, true);
     final inside = [
       for (var i = 0; i < view.pts.length; i++)
-        if (view.pts[i] != null && i < _ledZones.length && _ledZones[i] != 255 && path.contains(view.at(i))) i
+        if (view.pts[i] != null && i < _ledZones.length && _ledZones[i] != 255 && path.contains(view.at(i))) i,
     ];
     final set = g.leds.toSet();
     if (_gtool == _GroupTool.erase) {
@@ -1740,159 +2028,203 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final cs = Theme.of(context).colorScheme;
     final g = _p.group(_selGroup);
     Widget toolBtn(_GroupTool tool, IconData icon, String label) => Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 2),
-            child: ChoiceChip(
-              showCheckmark: false,
-              avatar: Icon(icon, size: 16, color: _gtool == tool ? Colors.white : cs.onSurfaceVariant),
-              label: Text(label, overflow: TextOverflow.ellipsis),
-              labelStyle: TextStyle(fontSize: 12, color: _gtool == tool ? Colors.white : null),
-              selectedColor: fox,
-              selected: _gtool == tool,
-              onSelected: (_) => setState(() => _gtool = tool),
-            ),
-          ),
-        );
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Row(children: [
-        Expanded(child: Text(tr('Grupos de LEDs', 'LED groups'), style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600))),
-        IconButton(
-          tooltip: tr('Cerrar', 'Close'),
-          icon: const Icon(Icons.close, size: 20),
-          onPressed: () => setState(() => _groupMode = false),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: ChoiceChip(
+          showCheckmark: false,
+          avatar: Icon(icon, size: 16, color: _gtool == tool ? Colors.white : cs.onSurfaceVariant),
+          label: Text(label, overflow: TextOverflow.ellipsis),
+          labelStyle: TextStyle(fontSize: 12, color: _gtool == tool ? Colors.white : null),
+          selectedColor: fox,
+          selected: _gtool == tool,
+          onSelected: (_) => setState(() => _gtool = tool),
         ),
-      ]),
-      Text(
-          tr('Un grupo es una parte del letrero (ojos, orejas, una letra...). Cada pista puede iluminar un grupo con su propio efecto.',
-              'A group is a part of the sign (eyes, ears, a letter...). Each track can light one group with its own effect.'),
-          style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-      const SizedBox(height: 12),
-      for (final x in _p.groups)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Material(
-            color: x.id == _selGroup ? fox.withValues(alpha: 0.10) : cs.surfaceContainer,
-            borderRadius: BorderRadius.circular(9),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(9),
-              onTap: () => setState(() => _selGroup = x.id),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                child: Row(children: [
-                  CircleAvatar(radius: 6, backgroundColor: Color(x.color)),
-                  const SizedBox(width: 10),
-                  Expanded(child: Text(x.name, style: const TextStyle(fontWeight: FontWeight.w500))),
-                  Text('${_p.groupCount(x)} LEDs', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-                ]),
+      ),
+    );
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                tr('Grupos de LEDs', 'LED groups'),
+                style: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
               ),
             ),
-          ),
+            IconButton(
+              tooltip: tr('Cerrar', 'Close'),
+              icon: const Icon(Icons.close, size: 20),
+              onPressed: () => setState(() => _groupMode = false),
+            ),
+          ],
         ),
-      const SizedBox(height: 4),
-      OutlinedButton.icon(icon: const Icon(Icons.add, size: 18), label: Text(tr('Nuevo grupo', 'New group')), onPressed: _newGroup),
-      if (g != null) ...[
-        const SizedBox(height: 18),
-        Divider(color: cs.outlineVariant),
-        const SizedBox(height: 10),
-        TextFormField(
-          key: ValueKey('name-${g.id}'),
-          initialValue: g.name,
-          decoration: InputDecoration(labelText: tr('Nombre', 'Name')),
-          onFieldSubmitted: (v) {
-            if (v.trim().isEmpty) return;
-            g.name = v.trim();
-            _commit();
-          },
-          onTapOutside: (_) {},
-          onChanged: (v) {
-            if (v.trim().isNotEmpty) g.name = v.trim();
-          },
-        ),
-        const SizedBox(height: 12),
-        Text(tr('Elegir LEDs sobre el letrero', 'Pick LEDs on the sign'), style: t.labelLarge),
-        const SizedBox(height: 6),
-        Row(children: [
-          toolBtn(_GroupTool.part, Icons.touch_app_outlined, tr('Pieza', 'Part')),
-          toolBtn(_GroupTool.lasso, Icons.gesture, tr('Lazo', 'Lasso')),
-          toolBtn(_GroupTool.erase, Icons.remove_circle_outline, tr('Quitar', 'Remove')),
-        ]),
-        const SizedBox(height: 6),
         Text(
-            switch (_gtool) {
-              _GroupTool.part => tr('Clic en una letra o forma: entra entera al grupo (otro clic la quita).',
-                  'Click a letter or shape: it joins the group whole (click again to take it out).'),
-              _GroupTool.lasso => tr('Dibuja un lazo con el ratón alrededor de los LEDs.', 'Draw a lasso around the LEDs with the mouse.'),
-              _GroupTool.erase => tr('Clic o lazo: quita esos LEDs del grupo.', 'Click or lasso: takes those LEDs out of the group.'),
-            },
-            style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-        const SizedBox(height: 12),
-        TextFormField(
-          key: ValueKey('leds-${g.id}-${g.leds.length}-${g.leds.isEmpty ? 0 : g.leds.first}'),
-          initialValue: StudioGroup.rangesText(g.leds),
-          minLines: 1,
-          maxLines: 3,
-          decoration: InputDecoration(
-            labelText: tr('Números de LED', 'LED numbers'),
-            helperText: tr('Ej.: 0-115, 200, 230-240 (Enter para aplicar)', 'E.g. 0-115, 200, 230-240 (Enter to apply)'),
+          tr(
+            'Un grupo es una parte del letrero (ojos, orejas, una letra...). Cada pista puede iluminar un grupo con su propio efecto.',
+            'A group is a part of the sign (eyes, ears, a letter...). Each track can light one group with its own effect.',
           ),
-          onFieldSubmitted: (v) => _setGroupLeds(g, StudioGroup.parseRanges(v, max: _p.map?.length)),
+          style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
         ),
         const SizedBox(height: 12),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          for (final c in groupColors)
-            InkWell(
-              onTap: () {
-                g.color = c;
-                _commit();
-              },
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(
-                  color: Color(c),
-                  shape: BoxShape.circle,
-                  border: Border.all(color: g.color == c ? cs.onSurface : Colors.transparent, width: 2),
+        for (final x in _p.groups)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Material(
+              color: x.id == _selGroup ? fox.withValues(alpha: 0.10) : cs.surfaceContainer,
+              borderRadius: BorderRadius.circular(9),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(9),
+                onTap: () => setState(() => _selGroup = x.id),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  child: Row(
+                    children: [
+                      CircleAvatar(radius: 6, backgroundColor: Color(x.color)),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(x.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+                      ),
+                      Text('${_p.groupCount(x)} LEDs', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                    ],
+                  ),
                 ),
               ),
             ),
-        ]),
-        const SizedBox(height: 16),
-        Row(children: [
-          Expanded(
-            child: FilledButton.tonalIcon(
-              icon: const Icon(Icons.view_timeline_outlined, size: 18),
-              label: Text(tr('Pista para este grupo', 'Track for this group')),
-              onPressed: () => _trackForGroup(g),
-            ),
           ),
-        ]),
-        const SizedBox(height: 6),
-        Row(children: [
-          TextButton(onPressed: () => _setGroupLeds(g, const []), child: Text(tr('Vaciar', 'Clear'))),
-          const Spacer(),
-          TextButton.icon(
-            icon: Icon(Icons.delete_outline, size: 18, color: cs.error),
-            label: Text(tr('Borrar grupo', 'Delete group'), style: TextStyle(color: cs.error)),
-            onPressed: () {
-              for (final tk in _p.tracks) {
-                if (tk.group == g.id) tk.group = null;
-              }
-              _p.groups.remove(g);
-              _selGroup = _p.groups.isEmpty ? null : _p.groups.first.id;
+        const SizedBox(height: 4),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(tr('Nuevo grupo', 'New group')),
+          onPressed: _newGroup,
+        ),
+        if (g != null) ...[
+          const SizedBox(height: 18),
+          Divider(color: cs.outlineVariant),
+          const SizedBox(height: 10),
+          TextFormField(
+            key: ValueKey('name-${g.id}'),
+            initialValue: g.name,
+            decoration: InputDecoration(labelText: tr('Nombre', 'Name')),
+            onFieldSubmitted: (v) {
+              if (v.trim().isEmpty) return;
+              g.name = v.trim();
               _commit();
             },
+            onTapOutside: (_) {},
+            onChanged: (v) {
+              if (v.trim().isNotEmpty) g.name = v.trim();
+            },
           ),
-        ]),
+          const SizedBox(height: 12),
+          Text(tr('Elegir LEDs sobre el letrero', 'Pick LEDs on the sign'), style: t.labelLarge),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              toolBtn(_GroupTool.part, Icons.touch_app_outlined, tr('Pieza', 'Part')),
+              toolBtn(_GroupTool.lasso, Icons.gesture, tr('Lazo', 'Lasso')),
+              toolBtn(_GroupTool.erase, Icons.remove_circle_outline, tr('Quitar', 'Remove')),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(switch (_gtool) {
+            _GroupTool.part => tr(
+              'Clic en una letra o forma: entra entera al grupo (otro clic la quita).',
+              'Click a letter or shape: it joins the group whole (click again to take it out).',
+            ),
+            _GroupTool.lasso => tr(
+              'Dibuja un lazo con el ratón alrededor de los LEDs.',
+              'Draw a lasso around the LEDs with the mouse.',
+            ),
+            _GroupTool.erase => tr(
+              'Clic o lazo: quita esos LEDs del grupo.',
+              'Click or lasso: takes those LEDs out of the group.',
+            ),
+          }, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: ValueKey('leds-${g.id}-${g.leds.length}-${g.leds.isEmpty ? 0 : g.leds.first}'),
+            initialValue: StudioGroup.rangesText(g.leds),
+            minLines: 1,
+            maxLines: 3,
+            decoration: InputDecoration(
+              labelText: tr('Números de LED', 'LED numbers'),
+              helperText: tr(
+                'Ej.: 0-115, 200, 230-240 (Enter para aplicar)',
+                'E.g. 0-115, 200, 230-240 (Enter to apply)',
+              ),
+            ),
+            onFieldSubmitted: (v) => _setGroupLeds(g, StudioGroup.parseRanges(v, max: _p.map?.length)),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final c in groupColors)
+                InkWell(
+                  onTap: () {
+                    g.color = c;
+                    _commit();
+                  },
+                  child: Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: Color(c),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: g.color == c ? cs.onSurface : Colors.transparent, width: 2),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.view_timeline_outlined, size: 18),
+                  label: Text(tr('Pista para este grupo', 'Track for this group')),
+                  onPressed: () => _trackForGroup(g),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              TextButton(onPressed: () => _setGroupLeds(g, const []), child: Text(tr('Vaciar', 'Clear'))),
+              const Spacer(),
+              TextButton.icon(
+                icon: Icon(Icons.delete_outline, size: 18, color: cs.error),
+                label: Text(tr('Borrar grupo', 'Delete group'), style: TextStyle(color: cs.error)),
+                onPressed: () {
+                  for (final tk in _p.tracks) {
+                    if (tk.group == g.id) tk.group = null;
+                  }
+                  _p.groups.remove(g);
+                  _selGroup = _p.groups.isEmpty ? null : _p.groups.first.id;
+                  _commit();
+                },
+              ),
+            ],
+          ),
+        ],
       ],
-    ]);
+    );
   }
 
   /// Adds a track on top that lights only [g].
   void _trackForGroup(StudioGroup g) {
     final existing = _p.tracks.indexWhere((t) => t.group == g.id);
     if (existing >= 0) {
-      _snack(tr('Ya hay una pista "${_p.tracks[existing].name}" para este grupo.',
-          'There is already a track "${_p.tracks[existing].name}" for this group.'));
+      _snack(
+        tr(
+          'Ya hay una pista "${_p.tracks[existing].name}" para este grupo.',
+          'There is already a track "${_p.tracks[existing].name}" for this group.',
+        ),
+      );
       return;
     }
     final at = _p.firstLightTrack;
@@ -1914,60 +2246,67 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Uint8List _ledZones = Uint8List(0);
 
   Widget _paintBar(StudioClip c) {
-    Widget tool(_PaintTool t, IconData icon, String tip) => IconButton(
-          tooltip: tip,
-          isSelected: _tool == t,
-          icon: Icon(icon),
-          onPressed: () => setState(() => _tool = t),
-        );
+    Widget tool(_PaintTool t, IconData icon, String tip) =>
+        IconButton(tooltip: tip, isSelected: _tool == t, icon: Icon(icon), onPressed: () => setState(() => _tool = t));
     return Material(
       color: const Color(0xEE231E1A),
       borderRadius: BorderRadius.circular(10),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 2, children: [
-          tool(_PaintTool.brush, Icons.brush, tr('Pincel', 'Brush')),
-          tool(_PaintTool.part, Icons.format_color_fill,
-              tr('Rellenar una parte (letra / forma)', 'Fill one part (letter / shape)')),
-          tool(_PaintTool.eraser, Icons.cleaning_services_outlined,
-              tr('Borrador (deja ver las pistas de abajo)', 'Eraser (shows the tracks below)')),
-          const SizedBox(width: 6),
-          Tooltip(
-            message: tr('Color del pincel', 'Brush colour'),
-            child: InkWell(
-              onTap: () async {
-                final v = await pickColor(context, _brushColor);
-                if (v != null) setState(() => _brushColor = v);
-              },
-              child: Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 2,
+          children: [
+            tool(_PaintTool.brush, Icons.brush, tr('Pincel', 'Brush')),
+            tool(
+              _PaintTool.part,
+              Icons.format_color_fill,
+              tr('Rellenar una parte (letra / forma)', 'Fill one part (letter / shape)'),
+            ),
+            tool(
+              _PaintTool.eraser,
+              Icons.cleaning_services_outlined,
+              tr('Borrador (deja ver las pistas de abajo)', 'Eraser (shows the tracks below)'),
+            ),
+            const SizedBox(width: 6),
+            Tooltip(
+              message: tr('Color del pincel', 'Brush colour'),
+              child: InkWell(
+                onTap: () async {
+                  final v = await pickColor(context, _brushColor);
+                  if (v != null) setState(() => _brushColor = v);
+                },
+                child: Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
                     color: Color(_brushColor),
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white54)),
+                    border: Border.all(color: Colors.white54),
+                  ),
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 6),
-          const Icon(Icons.circle, size: 10),
-          SizedBox(
-            width: 110,
-            child: Slider(value: _brushSize, min: 4, max: 60, onChanged: (v) => setState(() => _brushSize = v)),
-          ),
-          const Icon(Icons.circle, size: 20),
-          const SizedBox(width: 6),
-          TextButton.icon(
-            icon: const Icon(Icons.format_paint, size: 18),
-            label: Text(tr('Pintar todo', 'Fill all')),
-            onPressed: () => _fillAll(c, _brushColor),
-          ),
-          TextButton.icon(
-            icon: const Icon(Icons.layers_clear, size: 18),
-            label: Text(tr('Borrar pintura', 'Clear')),
-            onPressed: () => _fillAll(c, 0),
-          ),
-        ]),
+            const SizedBox(width: 6),
+            const Icon(Icons.circle, size: 10),
+            SizedBox(
+              width: 110,
+              child: Slider(value: _brushSize, min: 4, max: 60, onChanged: (v) => setState(() => _brushSize = v)),
+            ),
+            const Icon(Icons.circle, size: 20),
+            const SizedBox(width: 6),
+            TextButton.icon(
+              icon: const Icon(Icons.format_paint, size: 18),
+              label: Text(tr('Pintar todo', 'Fill all')),
+              onPressed: () => _fillAll(c, _brushColor),
+            ),
+            TextButton.icon(
+              icon: const Icon(Icons.layers_clear, size: 18),
+              label: Text(tr('Borrar pintura', 'Clear')),
+              onPressed: () => _fillAll(c, 0),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2059,103 +2398,127 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-      child: Row(children: [
-        IconButton.outlined(
-          tooltip: tr('Al inicio', 'To start'),
-          icon: const Icon(Icons.skip_previous, size: 18),
-          onPressed: () => _seek(0),
-        ),
-        const SizedBox(width: 6),
-        IconButton.filled(
-          style: IconButton.styleFrom(backgroundColor: cs.onSurface, foregroundColor: cs.surface),
-          tooltip: tr('Reproducir / pausa (Espacio)', 'Play / pause (Space)'),
-          icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
-          onPressed: _play,
-        ),
-        const SizedBox(width: 12),
-        Text.rich(
-          TextSpan(children: [
-            TextSpan(text: clock(_pos), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
-            TextSpan(text: ' / ${clock(_length)}', style: TextStyle(color: cs.onSurfaceVariant)),
-          ]),
-          style: const TextStyle(fontFeatures: [ui.FontFeature.tabularFigures()]),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(children: [
-              FilterChip(
-                avatar: const Icon(Icons.music_note, size: 16),
-                tooltip: tr(
-                    'Solo para la vista previa en el PC: mueve los efectos con sonido '
-                        '(PF Sound shapes, PF Music heart) como si sonara música a 120 BPM. '
-                        'No reproduce audio y no cambia otros efectos. '
-                        'En el letrero, esos efectos usan el micrófono.',
-                    'Preview on the PC only: moves the sound effects (PF Sound shapes, '
-                        'PF Music heart) as if music played at 120 BPM. It plays no audio '
-                        'and does not change other effects. On the sign these effects use the microphone.'),
-                label: Text(tr('Simular música', 'Simulate music')),
-                selected: _music,
-                onSelected: (v) => setState(() {
-                  _music = v;
-                  _render();
-                }),
-              ),
-              const SizedBox(width: 8),
-              if (_wled != null)
-                FilterChip(
-                  avatar: const Icon(Icons.cast, size: 16),
-                  label: Text(tr('En vivo en el letrero', 'Live on the sign')),
-                  selected: _live,
-                  onSelected: (_) => _toggleLive(),
+      child: Row(
+        children: [
+          IconButton.outlined(
+            tooltip: tr('Al inicio', 'To start'),
+            icon: const Icon(Icons.skip_previous, size: 18),
+            onPressed: () => _seek(0),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filled(
+            style: IconButton.styleFrom(backgroundColor: cs.onSurface, foregroundColor: cs.surface),
+            tooltip: tr('Reproducir / pausa (Espacio)', 'Play / pause (Space)'),
+            icon: Icon(_playing ? Icons.pause : Icons.play_arrow),
+            onPressed: _play,
+          ),
+          const SizedBox(width: 12),
+          Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: clock(_pos),
+                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
                 ),
-              const SizedBox(width: 8),
-              // Snap: where blocks stop when moved.
-              Tooltip(
-                message: tr('Imán: los bloques se pegan a la cuadrícula al moverlos',
-                    'Snap: blocks stick to the grid when moved'),
-                child: DropdownButton<String>(
-                  value: _snap,
-                  underline: const SizedBox.shrink(),
-                  borderRadius: BorderRadius.circular(9),
-                  items: [
-                    DropdownMenuItem(value: '0.1', child: Text(tr('Imán 0,1 s', 'Snap 0.1 s'))),
-                    DropdownMenuItem(value: '1', child: Text(tr('Imán 1 s', 'Snap 1 s'))),
-                    DropdownMenuItem(value: 'beat', child: Text(tr('Imán al ritmo · ${_p.bpm} BPM', 'Snap to beat · ${_p.bpm} BPM'))),
-                  ],
-                  onChanged: (v) async {
-                    if (v == null) return;
-                    setState(() => _snap = v);
-                    if (v == 'beat') await _askBpm();
-                  },
+                TextSpan(
+                  text: ' / ${clock(_length)}',
+                  style: TextStyle(color: cs.onSurfaceVariant),
                 ),
-              ),
-              const SizedBox(width: 8),
-              // Relays used in the show: lit while they are on.
-              for (final k in {for (final c in _p.clips) if (c.kind == ClipKind.output) c.fx}.toList()..sort())
-                Padding(
-                  padding: const EdgeInsets.only(right: 4),
-                  child: Tooltip(
-                    message: '${tr('Relé', 'Relay')} ${k + 1}',
-                    child: Chip(
-                      visualDensity: VisualDensity.compact,
-                      avatar: Icon(Icons.power_settings_new,
-                          size: 16, color: (_outputs >> k) & 1 == 1 ? const Color(0xFFFF9500) : cs.outline),
-                      label: Text('R${k + 1}'),
+              ],
+            ),
+            style: const TextStyle(fontFeatures: [ui.FontFeature.tabularFigures()]),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  FilterChip(
+                    avatar: const Icon(Icons.music_note, size: 16),
+                    tooltip: tr(
+                      'Solo para la vista previa en el PC: mueve los efectos con sonido '
+                          '(carpeta «Música y sonido») como si sonara música a 120 BPM. '
+                          'No reproduce audio y no cambia otros efectos. '
+                          'En el letrero, esos efectos usan el micrófono.',
+                      'Preview on the PC only: moves the sound effects '
+                          '(folder "Music and sound") as if music played at 120 BPM. It plays no audio '
+                          'and does not change other effects. On the sign these effects use the microphone.',
+                    ),
+                    label: Text(tr('Simular música', 'Simulate music')),
+                    selected: _music,
+                    onSelected: (v) => setState(() {
+                      _music = v;
+                      _render();
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  if (_wled != null)
+                    FilterChip(
+                      avatar: const Icon(Icons.cast, size: 16),
+                      label: Text(tr('En vivo en el letrero', 'Live on the sign')),
+                      selected: _live,
+                      onSelected: (_) => _toggleLive(),
+                    ),
+                  const SizedBox(width: 8),
+                  // Snap: where blocks stop when moved.
+                  Tooltip(
+                    message: tr(
+                      'Imán: los bloques se pegan a la cuadrícula al moverlos',
+                      'Snap: blocks stick to the grid when moved',
+                    ),
+                    child: DropdownButton<String>(
+                      value: _snap,
+                      underline: const SizedBox.shrink(),
+                      borderRadius: BorderRadius.circular(9),
+                      items: [
+                        DropdownMenuItem(value: '0.1', child: Text(tr('Imán 0,1 s', 'Snap 0.1 s'))),
+                        DropdownMenuItem(value: '1', child: Text(tr('Imán 1 s', 'Snap 1 s'))),
+                        DropdownMenuItem(
+                          value: 'beat',
+                          child: Text(tr('Imán al ritmo · ${_p.bpm} BPM', 'Snap to beat · ${_p.bpm} BPM')),
+                        ),
+                      ],
+                      onChanged: (v) async {
+                        if (v == null) return;
+                        setState(() => _snap = v);
+                        if (v == 'beat') await _askBpm();
+                      },
                     ),
                   ),
-                ),
-            ]),
+                  const SizedBox(width: 8),
+                  // Relays used in the show: lit while they are on.
+                  for (final k in {
+                    for (final c in _p.clips)
+                      if (c.kind == ClipKind.output) c.fx,
+                  }.toList()..sort())
+                    Padding(
+                      padding: const EdgeInsets.only(right: 4),
+                      child: Tooltip(
+                        message: '${tr('Relé', 'Relay')} ${k + 1}',
+                        child: Chip(
+                          visualDensity: VisualDensity.compact,
+                          avatar: Icon(
+                            Icons.power_settings_new,
+                            size: 16,
+                            color: (_outputs >> k) & 1 == 1 ? const Color(0xFFFF9500) : cs.outline,
+                          ),
+                          label: Text('R${k + 1}'),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ),
-        ),
-        Icon(Icons.zoom_out, size: 18, color: cs.onSurfaceVariant),
-        SizedBox(
-          width: 140,
-          child: Slider(value: _pps, min: 6, max: 120, onChanged: (v) => setState(() => _pps = v)),
-        ),
-        Icon(Icons.zoom_in, size: 18, color: cs.onSurfaceVariant),
-      ]),
+          Icon(Icons.zoom_out, size: 18, color: cs.onSurfaceVariant),
+          SizedBox(
+            width: 140,
+            child: Slider(value: _pps, min: 6, max: 120, onChanged: (v) => setState(() => _pps = v)),
+          ),
+          Icon(Icons.zoom_in, size: 18, color: cs.onSurfaceVariant),
+        ],
+      ),
     );
   }
 
@@ -2169,7 +2532,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           controller: ctl,
           autofocus: true,
           keyboardType: TextInputType.number,
-          decoration: InputDecoration(labelText: 'BPM', helperText: tr('Golpes por minuto (30–300)', 'Beats per minute (30–300)')),
+          decoration: InputDecoration(
+            labelText: 'BPM',
+            helperText: tr('Golpes por minuto (30–300)', 'Beats per minute (30–300)'),
+          ),
           onSubmitted: (s) => Navigator.pop(c, int.tryParse(s.trim())),
         ),
         actions: [
@@ -2252,8 +2618,16 @@ class _SignPainter extends CustomPainter {
   final List<StudioGroup>? groups;
   final StudioGroup? selGroup;
   final List<Offset> lasso;
-  _SignPainter(this.map, this.rgb, this.photo,
-      {this.brush, this.brushRadius = 0, this.groups, this.selGroup, this.lasso = const []});
+  _SignPainter(
+    this.map,
+    this.rgb,
+    this.photo, {
+    this.brush,
+    this.brushRadius = 0,
+    this.groups,
+    this.selGroup,
+    this.lasso = const [],
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2297,11 +2671,12 @@ class _SignPainter extends CustomPainter {
       if (lasso.length > 1) {
         final path = Path()..addPolygon(lasso, false);
         canvas.drawPath(
-            path,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 1.5
-              ..color = Colors.white);
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = Colors.white,
+        );
         canvas.drawPath(Path()..addPolygon(lasso, true), Paint()..color = const Color(0x22FFFFFF));
       }
       return;
@@ -2324,12 +2699,13 @@ class _SignPainter extends CustomPainter {
     }
     if (brush != null) {
       canvas.drawCircle(
-          brush!,
-          math.max(brushRadius, r * 1.2),
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = Colors.white70);
+        brush!,
+        math.max(brushRadius, r * 1.2),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = Colors.white70,
+      );
     }
   }
 

@@ -52,6 +52,10 @@ String effectLabel(String name) {
     'Chile': 'Chile',
     'Neon classic': 'Neón clásico',
     'Neon breathe': 'Neón que respira',
+    'Sound pulse': 'Pulso con la música',
+    'Beat flash': 'Destellos al ritmo',
+    'Sound meter': 'Medidor de volumen',
+    'Beat ripples': 'Ondas al ritmo',
   };
   return es[n] ?? n;
 }
