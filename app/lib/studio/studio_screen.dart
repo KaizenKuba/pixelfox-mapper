@@ -669,6 +669,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     try {
       _boardEffects ??= await w.effects();
+      if (!mounted) return;
       if (_live) {
         w.release();
         _live = false;
@@ -676,6 +677,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       setState(() => _tryingId = c.id);
       await _sendTry();
     } catch (e) {
+      if (!mounted) return;
       setState(() => _tryingId = null);
       _snack('${S.of('error')}: $e');
     }
@@ -683,7 +685,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   Future<void> _stopTry() async {
     _tryTimer?.cancel();
-    setState(() => _tryingId = null);
+    if (mounted) setState(() => _tryingId = null);
     try {
       await _wled?.playStudioShow();
     } catch (e) {
@@ -700,9 +702,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _sendTry() async {
     final w = _wled;
     final c = _p.clips.where((x) => x.id == _tryingId).firstOrNull;
-    if (w == null || c == null) return;
+    if (w == null) return;
+    if (c == null) {
+      // The block was deleted (or undone away) while it played on the sign.
+      await _stopTry();
+      return;
+    }
     final fx = _boardEffects?.where((e) => e.name == c.name).firstOrNull;
     if (fx == null) {
+      if (!mounted) return;
       setState(() => _tryingId = null);
       _snack(
         tr(
@@ -1253,7 +1261,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     if (_p.clips.isEmpty) return;
     final bin = _p.encode(zoneLeds: _zoneCounts);
-    if (bin.length > 700 * 1024) {
+    if (bin.length > studioMaxShowBytes) {
       _snack(
         tr(
           'El show es muy grande (${bin.length ~/ 1024} KB, máx. 700 KB): usa imágenes más pequeñas.',

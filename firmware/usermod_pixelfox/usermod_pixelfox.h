@@ -195,6 +195,7 @@ static void unloadStudio() {
   player.clips = nullptr; player.clipCount = 0;
   player.images = sImages; player.imageCount = 0;
   player.length = 0;
+  sOutputs = 0;  // no relay stays on from a show that is gone
   sLoaded = false;
 }
 
@@ -237,6 +238,14 @@ static bool loadStudio() {
     if (sFile.read(buf, pixelfox::SHOW_IMAGE) != (size_t)pixelfox::SHOW_IMAGE) { unloadStudio(); return false; }
     pixelfox::showImage(buf, sImages[i]);
     if (sImages[i].h > tallest) tallest = sImages[i].h;
+  }
+  // A file cut short (upload stopped half way) is not played: every
+  // picture must be there in full.
+  for (int i = 0; i < images; i++) {
+    if ((uint64_t)sImages[i].offset + (uint64_t)sImages[i].w * sImages[i].h * 3 > sFile.size()) {
+      unloadStudio();
+      return false;
+    }
   }
   // Keep small pictures in RAM (pictures over the sign need many columns
   // per frame), the rest is read from the file when needed.

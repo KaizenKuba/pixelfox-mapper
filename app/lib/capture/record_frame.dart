@@ -100,6 +100,8 @@ typedef _CursorN = IntPtr Function(IntPtr, IntPtr);
 typedef _CursorD = int Function(int, int);
 typedef _BrushN = IntPtr Function(Uint32);
 typedef _BrushD = int Function(int);
+typedef _SendN = IntPtr Function(IntPtr, Uint32, IntPtr, IntPtr);
+typedef _SendD = int Function(int, int, int, int);
 typedef _MoveN = Int32 Function(IntPtr, Int32, Int32, Int32, Int32, Int32);
 typedef _MoveD = int Function(int, int, int, int, int, int);
 
@@ -107,7 +109,11 @@ class _Win32Frame implements RecordFrame {
   static const _wsPopup = 0x80000000, _wsCaption = 0x00C00000, _wsThickFrame = 0x00040000;
   static const _wsSysMenu = 0x00080000, _wsVisible = 0x10000000, _wsChild = 0x40000000;
   static const _wsExLayered = 0x00080000, _wsExTopmost = 0x8, _wsExToolWindow = 0x80;
-  static const _lwaColorKey = 0x1, _pmRemove = 1, _idcArrow = 32512, _wmLButtonUp = 0x0202;
+  static const _lwaColorKey = 0x1, _pmRemove = 1, _idcArrow = 32512;
+  // Buttons that stay pressed until read: whoever runs the window's
+  // messages (the app's own loop on Flutter's merged thread, or this
+  // pump), a click flips their state and the timer reads it.
+  static const _bsAutoCheckbox = 0x3, _bsPushLike = 0x1000, _bmGetCheck = 0xF0, _bmSetCheck = 0xF1;
   // The inside is painted in this colour, which Windows then makes see-
   // through and click-through (COLORREF 0x00BBGGRR; nobody draws it).
   static const _keyColour = 0x00030201;
@@ -140,6 +146,7 @@ class _Win32Frame implements RecordFrame {
   late final _translate = _user.lookupFunction<_MsgN, _MsgD>('TranslateMessage');
   late final _dispatch = _user.lookupFunction<_MsgN, _MsgD>('DispatchMessageW');
   late final _move = _user.lookupFunction<_MoveN, _MoveD>('MoveWindow');
+  late final _send = _user.lookupFunction<_SendN, _SendD>('SendMessageW');
 
   _Win32Frame._(this._user, this._hwnd, this._inside, this._buttons, this._onClosed, this._onButton) {
     // The Dart thread may not run a Windows message loop: keep the frame
@@ -217,7 +224,14 @@ class _Win32Frame implements RecordFrame {
       final inside = make(0, _insideClass, '', _wsChild | _wsVisible, hwnd, 1);
       final buttons = <FrameButton, int>{
         for (final b in FrameButton.values)
-          b: make(0, 'BUTTON', labels[b] ?? b.name, _wsChild | _wsVisible, hwnd, 10 + b.index),
+          b: make(
+            0,
+            'BUTTON',
+            labels[b] ?? b.name,
+            _wsChild | _wsVisible | _bsAutoCheckbox | _bsPushLike,
+            hwnd,
+            10 + b.index,
+          ),
       };
       setLayered(hwnd, _keyColour, 255, _lwaColorKey);
       return _Win32Frame._(user, hwnd, inside, buttons, onClosed, onButton);
@@ -248,23 +262,19 @@ class _Win32Frame implements RecordFrame {
       _onClosed?.call();
       return;
     }
-    // Only this thread's windows (the frame and its children) are here.
-    final pressed = <FrameButton>[];
-    while (_peek(_msg, 0, 0, 0, _pmRemove) != 0) {
-      final view = ByteData.sublistView(_msg.asTypedList(_msgBytes));
-      final target = view.getInt64(0, Endian.little), message = view.getUint32(8, Endian.little);
-      if (message == _wmLButtonUp) {
-        for (final e in _buttons.entries) {
-          if (e.value == target) pressed.add(e.key);
-        }
-      }
+    // The frame's own messages (a window filter includes its children);
+    // never the app's.
+    while (_peek(_msg, _hwnd, 0, 0, _pmRemove) != 0) {
       _translate(_msg);
       _dispatch(_msg);
     }
-    if (_closed) return;
+    if (_closed || _isWindow(_hwnd) == 0) return;
     _layout();
-    for (final b in pressed) {
-      _onButton?.call(b);
+    for (final e in _buttons.entries) {
+      if (_send(e.value, _bmGetCheck, 0, 0) != 0) {
+        _send(e.value, _bmSetCheck, 0, 0);
+        _onButton?.call(e.key);
+      }
     }
   }
 

@@ -355,7 +355,16 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           ),
         );
       }
-      await w.sendStudio(phoneShow(_pieces, leds: _leds).encode(zoneLeds: counts), fx);
+      final bin = phoneShow(_pieces, leds: _leds).encode(zoneLeds: counts);
+      if (bin.length > studioMaxShowBytes) {
+        throw Exception(
+          tr(
+            'Mi show es muy grande (${bin.length ~/ 1024} KB, máx. ${studioMaxShowBytes ~/ 1024} KB): quita alguna imagen.',
+            'My show is too big (${bin.length ~/ 1024} KB, max ${studioMaxShowBytes ~/ 1024} KB): remove a picture.',
+          ),
+        );
+      }
+      await w.sendStudio(bin, fx);
       _snack(
         tr(
           '¡Listo! El letrero repite Mi show solo, también después de un corte de luz.',

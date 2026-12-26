@@ -158,10 +158,12 @@ class _RecordDialogState extends State<_RecordDialog> {
       );
       return;
     }
+    // Busy at once, so a second click (frame or dialog) starts nothing.
     setState(() {
       _error = null;
       _stop = false;
       _paused = false;
+      _progress = countdown > 0 ? -1 : 0;
     });
     for (var k = countdown; k > 0; k--) {
       if (_cancelled || !mounted) return;

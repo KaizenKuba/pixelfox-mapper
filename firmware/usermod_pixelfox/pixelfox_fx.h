@@ -422,7 +422,8 @@ struct AutoGain {
   float avg[3] = {0, 0, 0}, top[3] = {0, 0, 0};
   float lastBeat = -10;
   // Loudest recent level of the bars: quiet mics still light the sign fully
-  // ("the brightness is very weak"). Rises at once, falls over ~6 s.
+  // ("the brightness is very weak"). Rises at once, falls 0.1 a second, so a
+  // loud song is remembered for about 8 s.
   float peak = 0;
   // For the Info page: average light of the bars (0..1) and beats so far.
   float out = 0;
@@ -431,7 +432,7 @@ struct AutoGain {
 static AutoGain autoGain;
 // How fast the remembered loudest level falls (per second) and its floor,
 // so near-silence is not blown up to full light.
-static const float SOUND_PEAK_FALL = 0.04f, SOUND_PEAK_MIN = 0.12f;
+static const float SOUND_PEAK_FALL = 0.1f, SOUND_PEAK_MIN = 0.12f;
 
 // Updates the shared levels and beats once per real frame ([now] seconds).
 static void updateSound(const Audio& a, float now) {

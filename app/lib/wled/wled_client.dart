@@ -370,15 +370,31 @@ class WledClient {
     release();
     // Stop the show first: the board closes /pfstudio.bin when the show stops
     // (firmware 0.38), so the upload doesn't rewrite a file it is reading.
+    // No fade ('tt': 0): during a transition WLED keeps running the old
+    // effect, so the show would stay open through the upload. Dark while
+    // the file goes up.
     await _state({
       'on': true,
+      'tt': 0,
       'seg': [
-        {'id': 0, 'fx': 0},
+        {
+          'id': 0,
+          'fx': 0,
+          'col': [
+            [0, 0, 0],
+          ],
+        },
       ],
     });
     await Future<void>.delayed(_showStopWait);
     onStep?.call('upload');
-    await uploadFile(show, '/pfstudio.bin');
+    try {
+      await uploadFile(show, '/pfstudio.bin');
+    } on Object {
+      // Upload failed: the old show (still on the board) plays again.
+      await playStudioShow().catchError((Object _) {});
+      rethrow;
+    }
     onStep?.call('preset');
     await _state({
       'psave': studioPreset,

@@ -564,6 +564,9 @@ class SignMap {
 /// drives.
 const int studioMaxRows = 2048;
 
+/// Biggest /pfstudio.bin the board takes.
+const int studioMaxShowBytes = 700 * 1024;
+
 /// Most bytes of one picture in /pfstudio.bin (columns are cut to fit).
 const int studioPictureBytes = 240 * 1024;
 
