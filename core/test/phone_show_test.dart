@@ -17,8 +17,15 @@ void main() {
     setUpAll(() async {
       final so = '${Directory.systemTemp.path}/libpf_engine_phone.so';
       final r = await Process.run('g++', [
-        '-O2', '-shared', '-fPIC', '-std=c++17', '-I', '../firmware/usermod_pixelfox',
-        '../firmware/preview/pf_engine.cpp', '-o', so
+        '-O2',
+        '-shared',
+        '-fPIC',
+        '-std=c++17',
+        '-I',
+        '../firmware/usermod_pixelfox',
+        '../firmware/preview/pf_engine.cpp',
+        '-o',
+        so,
       ]);
       if (r.exitCode != 0) fail('g++ failed: ${r.stderr}');
       e = PfEngine.open(so);
@@ -71,8 +78,13 @@ void main() {
           expect(board[i * 3 + c], closeTo(app[i * 3 + c], 40), reason: 'LED $i channel $c');
         }
       }
-      expect(board[l * 3], greaterThan(150));
-      expect(board[r * 3 + 2], greaterThan(150));
+      // Still = the whole photo: every LED as the app shows it, both halves on.
+      for (var i = 0; i < leds.length; i++) {
+        expect(board[i * 3], closeTo(app[i * 3], 40), reason: 'LED $i');
+        expect(board[i * 3 + 2], closeTo(app[i * 3 + 2], 40), reason: 'LED $i');
+      }
+      expect(Iterable.generate(leds.length).any((i) => board[i * 3] > 150), isTrue);
+      expect(Iterable.generate(leds.length).any((i) => board[i * 3 + 2] > 150), isTrue);
     });
 
     test('Mi show plays the pieces one after the other', () {

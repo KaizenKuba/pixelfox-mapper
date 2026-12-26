@@ -12,10 +12,12 @@ import 'planner/strip_draw_dialog.dart';
 import 'planner/svg_import.dart';
 import 'screens/board_setup_card.dart';
 import 'strings.dart';
+import 'wled/wled_client.dart';
+import 'studio/studio_screen.dart';
 import 'studio/video_record_dialog.dart';
 
 /// Development entry: opens the planner screens directly (screenshots in
-/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip, PF_SVG = file,
+/// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip | studio, PF_SVG = file,
 /// PF_COLOR / PF_WIDTH for strip; PF_SCREEN = video (PF_VIDEO file, PF_MAP
 /// ledmap.json) | board (Wi-Fi and LED step after the USB install).
 void main() {
@@ -30,7 +32,12 @@ void main() {
     final text = File(path).readAsStringSync();
     final d = path.toLowerCase().endsWith('.dxf') ? readDxf(text) : readSvg(text);
     home = Scaffold(
-        body: SvgImportDialog(design: d.withWidth(double.tryParse(env['PF_WIDTH'] ?? '') ?? 2000), library: defaultLibrary(), defaultLight: 'led-ws2811-12v-60'));
+      body: SvgImportDialog(
+        design: d.withWidth(double.tryParse(env['PF_WIDTH'] ?? '') ?? 2000),
+        library: defaultLibrary(),
+        defaultLight: 'led-ws2811-12v-60',
+      ),
+    );
   }
   if (env['PF_SCREEN'] == 'strip') {
     // The biggest part of the drawing, on 30 LED/m strip. PF_COLOR keeps
@@ -43,15 +50,29 @@ void main() {
     final part = d.parts.reduce((a, b) => a.areaMm2 >= b.areaMm2 ? a : b);
     final lib = defaultLibrary();
     home = Scaffold(
-        body: StripDrawDialog(
-      group: PlanGroup(name: part.name, componentId: 'led-ws2812b-5v-30', mode: GroupMode.fill, spacingCm: 3, shape: part.simplified(0.3).lines),
-      light: lib.byId('led-ws2812b-5v-30')!,
-    ));
+      body: StripDrawDialog(
+        group: PlanGroup(
+          name: part.name,
+          componentId: 'led-ws2812b-5v-30',
+          mode: GroupMode.fill,
+          spacingCm: 3,
+          shape: part.simplified(0.3).lines,
+        ),
+        light: lib.byId('led-ws2812b-5v-30')!,
+      ),
+    );
+  }
+  if (env['PF_SCREEN'] == 'studio') {
+    final host = env['PF_WLED'];
+    home = StudioScreen(wled: host == null ? null : WledClient(host));
   }
   if (env['PF_SCREEN'] == 'board') {
     home = Scaffold(
-        body: SingleChildScrollView(
-            padding: const EdgeInsets.all(16), child: BoardSetupCard(port: 'COM5', onConnect: (_) {})));
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: BoardSetupCard(port: 'COM5', onConnect: (_) {}),
+      ),
+    );
   }
   if (env['PF_SCREEN'] == 'video') {
     final m = jsonDecode(File(env['PF_MAP']!).readAsStringSync()) as Map<String, dynamic>;

@@ -358,6 +358,9 @@ class WledClient {
     if (r.statusCode != 200) throw Exception('Settings failed (${r.statusCode})');
   }
 
+  /// Longer than the firmware's 300 ms before it unloads a stopped show.
+  static const _showStopWait = Duration(milliseconds: 600);
+
   /// Studio preset: plays /pfstudio.bin, also after a power cut.
   static const int studioPreset = 199;
 
@@ -365,17 +368,34 @@ class WledClient {
   /// starts it. [fx] = WLED number of "PF Studio show".
   Future<void> sendStudio(Uint8List show, int fx, {void Function(String)? onStep}) async {
     release();
-    onStep?.call('upload');
-    await uploadFile(show, '/pfstudio.bin');
-    onStep?.call('preset');
-    // Another effect first, so the player starts again and reads the new file.
+    // Stop the show first: the board closes /pfstudio.bin when the show stops
+    // (firmware 0.38), so the upload doesn't rewrite a file it is reading.
+    // No fade ('tt': 0): during a transition WLED keeps running the old
+    // effect, so the show would stay open through the upload. Dark while
+    // the file goes up.
     await _state({
       'on': true,
+      'tt': 0,
       'seg': [
-        {'id': 0, 'fx': 0},
+        {
+          'id': 0,
+          'fx': 0,
+          'col': [
+            [0, 0, 0],
+          ],
+        },
       ],
     });
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    await Future<void>.delayed(_showStopWait);
+    onStep?.call('upload');
+    try {
+      await uploadFile(show, '/pfstudio.bin');
+    } on Object {
+      // Upload failed: the old show (still on the board) plays again.
+      await playStudioShow().catchError((Object _) {});
+      rethrow;
+    }
+    onStep?.call('preset');
     await _state({
       'psave': studioPreset,
       'n': 'Pixel Fox Studio',
@@ -390,6 +410,9 @@ class WledClient {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     await _state({'ps': studioPreset});
   }
+
+  /// Plays the saved Studio show again (after "Probar en el letrero").
+  Future<void> playStudioShow() => _state({'ps': studioPreset});
 
   /// Effect number of "PF Studio show" on this board, or null when the
   /// firmware has none (older than 0.10).

@@ -302,6 +302,21 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           ),
       ],
     ),
+    const SizedBox(height: 4),
+    Text(
+      p.motion == PhotoMotion.still
+          ? tr(
+              'Quieta: se ve la imagen entera, ajustada al letrero.',
+              'Still: the whole picture shows, fitted to the sign.',
+            )
+          : tr('En movimiento la imagen llena todo el letrero.', 'Moving, the picture fills the whole sign.'),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    OutlinedButton.icon(
+      onPressed: () => set(p.copyWith(photo: turnPhoto(p.photo!))),
+      icon: const Icon(Icons.rotate_90_degrees_cw_outlined, size: 18),
+      label: Text(tr('Girar 90°', 'Turn 90°')),
+    ),
   ];
 
   void _snack(String text) {
@@ -340,7 +355,16 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           ),
         );
       }
-      await w.sendStudio(phoneShow(_pieces, leds: _leds).encode(zoneLeds: counts), fx);
+      final bin = phoneShow(_pieces, leds: _leds).encode(zoneLeds: counts);
+      if (bin.length > studioMaxShowBytes) {
+        throw Exception(
+          tr(
+            'Mi show es muy grande (${bin.length ~/ 1024} KB, máx. ${studioMaxShowBytes ~/ 1024} KB): quita alguna imagen.',
+            'My show is too big (${bin.length ~/ 1024} KB, max ${studioMaxShowBytes ~/ 1024} KB): remove a picture.',
+          ),
+        );
+      }
+      await w.sendStudio(bin, fx);
       _snack(
         tr(
           '¡Listo! El letrero repite Mi show solo, también después de un corte de luz.',

@@ -39,6 +39,7 @@ export 'src/video_clip.dart';
 export 'src/video_export.dart';
 export 'src/simulator.dart';
 export 'src/studio.dart';
+export 'src/studio_try.dart';
 export 'src/planner/calc.dart';
 export 'src/planner/components.dart';
 export 'src/planner/cut_files.dart';

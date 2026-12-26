@@ -32,6 +32,43 @@ void main() {
       }
     });
 
+    test('a still wide photo on a tall sign is shown whole, not cut', () {
+      // Tall sign 10 wide x 30 high: LEDs at the left and right edge in the
+      // middle row, and one at the top (above the photo: dark).
+      final tall = <math.Point<double>?>[
+        const math.Point(0, 15),
+        const math.Point(10, 15),
+        const math.Point(5, 0),
+        const math.Point(5, 30),
+      ];
+      final f = photoFrames(_halves(), tall, PhotoMotion.still, frames: 1).first;
+      expect(_rgb(f, 0), (255, 0, 0));
+      expect(_rgb(f, 1), (0, 0, 255));
+      expect(_rgb(f, 2), (0, 0, 0));
+    });
+
+    test('a moving photo still covers the whole sign', () {
+      final tall = <math.Point<double>?>[const math.Point(0, 0), const math.Point(10, 30)];
+      final f = photoFrames(_halves(), tall, PhotoMotion.left, frames: 1).first;
+      expect(_rgb(f, 0), isNot((0, 0, 0)));
+    });
+
+    test('turning a photo makes a wide one tall', () {
+      final t = img.decodePng(turnPhoto(Uint8List.fromList(img.encodePng(_halves()))))!;
+      expect((t.width, t.height), (10, 20));
+      // Clockwise: the left (red) half ends on top.
+      expect(t.getPixel(5, 2).r, 255);
+    });
+
+    test('a picture over the sign has one row per found LED', () {
+      final png = Uint8List.fromList(img.encodePng(_halves()));
+      final still = pictureOverSign('a', 'flag', png, _leds, PhotoMotion.still)!;
+      final moving = pictureOverSign('b', 'flag', png, _leds, PhotoMotion.left)!;
+      expect((still.width, still.height), (1, 2));
+      expect((moving.width, moving.height), (photoFrameCount, 2));
+      expect(pictureOverSign('c', 'x', Uint8List(4), _leds, PhotoMotion.still), isNull);
+    });
+
     test('LEDs that were not found stay dark', () {
       final f = photoFrames(_halves(), _leds, PhotoMotion.still, frames: 2).first;
       expect(_rgb(f, 2), (0, 0, 0));

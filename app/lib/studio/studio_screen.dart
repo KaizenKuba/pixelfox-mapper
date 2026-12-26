@@ -16,8 +16,10 @@ import '../capture/screen_grab.dart';
 import '../look.dart';
 import '../main.dart' show fox;
 import '../strings.dart';
+import '../wled/effects.dart';
 import '../wled/sign_loader.dart';
 import '../wled/wled_client.dart';
+import 'picture_import_dialog.dart';
 import 'props.dart';
 import 'screen_record_dialog.dart';
 import 'studio_common.dart';
@@ -86,6 +88,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   String _state = '';
   bool _music = true;
   bool _live = false;
+
+  /// Id of the clip playing on the sign as its own PF effect ("Probar en el
+  /// letrero"), or null.
+  String? _tryingId;
+  Timer? _tryTimer;
+
+  /// The board's effect list (names -> numbers), read once per sign.
+  List<WledEffect>? _boardEffects;
+  static const _tryDelay = Duration(milliseconds: 150);
   int _lastLive = 0;
   String? _busy;
 
@@ -342,7 +353,9 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     _ticker.dispose();
+    _tryTimer?.cancel();
     if (_live) _wled?.release();
+    if (_tryingId != null) _wled?.playStudioShow().ignore();
     super.dispose();
   }
 
@@ -550,6 +563,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   // ------------------------------------------------------------ playback
 
   void _reload() {
+    _queueTry();
     final e = _eng;
     if (e == null || _p.map == null) return;
     e.loadShow(_p.encode(zoneLeds: _zoneCounts));
@@ -643,9 +657,82 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     setState(() {});
   }
 
+  /// "Probar en el letrero": the selected PF effect plays on the sign with
+  /// its own microphone, and every change is sent at once. Stopping plays
+  /// the saved show again.
+  Future<void> _toggleTry(StudioClip c) async {
+    final w = _wled;
+    if (w == null) return;
+    if (_tryingId == c.id) {
+      await _stopTry();
+      return;
+    }
+    try {
+      _boardEffects ??= await w.effects();
+      if (!mounted) return;
+      if (_live) {
+        w.release();
+        _live = false;
+      }
+      setState(() => _tryingId = c.id);
+      await _sendTry();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _tryingId = null);
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  Future<void> _stopTry() async {
+    _tryTimer?.cancel();
+    if (mounted) setState(() => _tryingId = null);
+    try {
+      await _wled?.playStudioShow();
+    } catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  void _queueTry() {
+    if (_tryingId == null) return;
+    _tryTimer?.cancel();
+    _tryTimer = Timer(_tryDelay, _sendTry);
+  }
+
+  Future<void> _sendTry() async {
+    final w = _wled;
+    final c = _p.clips.where((x) => x.id == _tryingId).firstOrNull;
+    if (w == null) return;
+    if (c == null) {
+      // The block was deleted (or undone away) while it played on the sign.
+      await _stopTry();
+      return;
+    }
+    final fx = _boardEffects?.where((e) => e.name == c.name).firstOrNull;
+    if (fx == null) {
+      if (!mounted) return;
+      setState(() => _tryingId = null);
+      _snack(
+        tr(
+          'Este letrero no tiene "${c.name}": actualiza su firmware.',
+          'This sign has no "${c.name}": update its firmware.',
+        ),
+      );
+      return;
+    }
+    final seg = tryOnSignSegment(c, fx.id);
+    if (seg == null) return;
+    try {
+      await w.setSegment(seg);
+    } catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
   Future<void> _toggleLive() async {
     final w = _wled;
     if (w == null) return;
+    if (_tryingId != null) await _stopTry();
     if (_live) {
       w.release();
       setState(() => _live = false);
@@ -1085,8 +1172,13 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     );
     if (f == null) return;
     final bytes = await f.readAsBytes();
-    final im = StudioImage.decode('i${DateTime.now().microsecondsSinceEpoch}', f.name.split('.').first, bytes);
+    if (!mounted) return;
+    final id = 'i${DateTime.now().microsecondsSinceEpoch}';
+    final name = f.name.split('.').first;
+    final isPicture = StudioImage.decode(id, name, bytes) != null;
+    final im = isPicture ? await showPictureImportDialog(context, id, name, bytes, _p.map) : null;
     if (im == null) {
+      if (isPicture) return; // cancelled
       _snack(tr('No se pudo leer la imagen.', 'Could not read the picture.'));
       return;
     }
@@ -1169,7 +1261,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     if (_p.clips.isEmpty) return;
     final bin = _p.encode(zoneLeds: _zoneCounts);
-    if (bin.length > 700 * 1024) {
+    if (bin.length > studioMaxShowBytes) {
       _snack(
         tr(
           'El show es muy grande (${bin.length ~/ 1024} KB, máx. 700 KB): usa imágenes más pequeñas.',
@@ -1184,6 +1276,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         w.release();
         _live = false;
       }
+      _tryTimer?.cancel();
+      _tryingId = null;
       var fx = ((await w.pixelFoxConfig())['studioFx'] as num?)?.toInt() ?? 255;
       if (fx == 255) {
         final list = await w.effects();
@@ -1381,6 +1475,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                               onDelete: _delete,
                               onDuplicate: _duplicate,
                               onSaveDesign: () => _saveDesign(sel),
+                              onTryOnSign: _wled != null && sel.kind == ClipKind.effect && sel.name.startsWith('PF ')
+                                  ? () => _toggleTry(sel)
+                                  : null,
+                              tryingOnSign: _tryingId == sel.id,
                             ),
                     ),
                   ],

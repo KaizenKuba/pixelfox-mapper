@@ -81,20 +81,20 @@ class DesignParams {
   DesignParams copy() => DesignParams.fromJson(toJson());
 
   Map<String, dynamic> toJson() => {
-        'colors': [for (final c in colors) '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'],
-        'colorMode': colorMode.name,
-        if (hard) 'hard': true,
-        if (colorSpeed != 0) 'colorSpeed': colorSpeed,
-        'wave': wave.name,
-        if (repeat != 10) 'repeat': repeat,
-        if (width != 128) 'width': width,
-        if (spacing != 0) 'spacing': spacing,
-        if (random != 0) 'random': random,
-        if (breathe != 0) 'breathe': breathe,
-        if (breatheRate != 10) 'breatheRate': breatheRate,
-        if (background != null) 'background': '#${(background! & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
-        if (flash != 128) 'flash': flash,
-      };
+    'colors': [for (final c in colors) '#${(c & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}'],
+    'colorMode': colorMode.name,
+    if (hard) 'hard': true,
+    if (colorSpeed != 0) 'colorSpeed': colorSpeed,
+    'wave': wave.name,
+    if (repeat != 10) 'repeat': repeat,
+    if (width != 128) 'width': width,
+    if (spacing != 0) 'spacing': spacing,
+    if (random != 0) 'random': random,
+    if (breathe != 0) 'breathe': breathe,
+    if (breatheRate != 10) 'breatheRate': breatheRate,
+    if (background != null) 'background': '#${(background! & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+    if (flash != 128) 'flash': flash,
+  };
 
   static int _color(Object? v) {
     if (v is num) return v.toInt() | 0xFF000000;
@@ -107,7 +107,10 @@ class DesignParams {
     final cols = [for (final c in (j['colors'] as List? ?? const [])) _color(c)];
     return DesignParams(
       colors: cols.isEmpty ? [0xFFFFFFFF] : cols.take(8).toList(),
-      colorMode: DesignColorMode.values.firstWhere((m) => m.name == j['colorMode'], orElse: () => DesignColorMode.location),
+      colorMode: DesignColorMode.values.firstWhere(
+        (m) => m.name == j['colorMode'],
+        orElse: () => DesignColorMode.location,
+      ),
       hard: j['hard'] == true,
       colorSpeed: i('colorSpeed', 0),
       wave: DesignWave.values.firstWhere((w) => w.name == j['wave'], orElse: () => DesignWave.solid),
@@ -271,39 +274,39 @@ class StudioClip {
   StudioClip copy() => StudioClip.fromJson(toJson());
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'track': track,
-        'start': startMs,
-        'dur': durMs,
-        'kind': kind.name,
-        'fx': fx,
-        'name': name,
-        'speed': speed,
-        'amount': amount,
-        'hue': hue,
-        'size': size,
-        'mirror': mirror,
-        'reverse': reverse,
-        'tint': tint,
-        'add': add,
-        'fadeIn': fadeInMs,
-        'fadeOut': fadeOutMs,
-        'bright': bright,
-        'colorA': colorA,
-        'colorB': colorB,
-        'image': ?imageId,
-        'over': overSign,
-        'repeat': repeat,
-        'dir': direction.name,
-        'motion': motion.name,
-        'rate': rate,
-        'pos': position,
-        if (paint != null) 'paint': encodePaint(paint!),
-        if (design != null) 'design': design!.toJson(),
-        if (transIn != ClipTransition.fade) 'transIn': transIn.name,
-        if (transOut != ClipTransition.fade) 'transOut': transOut.name,
-        if (sound) 'sound': true,
-      };
+    'id': id,
+    'track': track,
+    'start': startMs,
+    'dur': durMs,
+    'kind': kind.name,
+    'fx': fx,
+    'name': name,
+    'speed': speed,
+    'amount': amount,
+    'hue': hue,
+    'size': size,
+    'mirror': mirror,
+    'reverse': reverse,
+    'tint': tint,
+    'add': add,
+    'fadeIn': fadeInMs,
+    'fadeOut': fadeOutMs,
+    'bright': bright,
+    'colorA': colorA,
+    'colorB': colorB,
+    'image': ?imageId,
+    'over': overSign,
+    'repeat': repeat,
+    'dir': direction.name,
+    'motion': motion.name,
+    'rate': rate,
+    'pos': position,
+    if (paint != null) 'paint': encodePaint(paint!),
+    if (design != null) 'design': design!.toJson(),
+    if (transIn != ClipTransition.fade) 'transIn': transIn.name,
+    if (transOut != ClipTransition.fade) 'transOut': transOut.name,
+    if (sound) 'sound': true,
+  };
 
   /// Painting as base64 of 4 bytes per LED (A, R, G, B).
   static String encodePaint(List<int> argb) {
@@ -320,9 +323,7 @@ class StudioClip {
 
   static List<int> decodePaint(String s) {
     final b = base64Decode(s);
-    return [
-      for (var i = 0; i + 3 < b.length; i += 4) (b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]
-    ];
+    return [for (var i = 0; i + 3 < b.length; i += 4) (b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]];
   }
 
   factory StudioClip.fromJson(Map<String, dynamic> j) {
@@ -380,20 +381,20 @@ class StudioTrack {
   StudioTrack(this.name, this.zone, {this.visible = true, this.group, this.outputs = false});
 
   Map<String, dynamic> toJson() => {
-        'name': name,
-        'zone': zone.name,
-        'visible': visible,
-        'group': ?group,
-        if (outputs) 'outputs': true,
-      };
+    'name': name,
+    'zone': zone.name,
+    'visible': visible,
+    'group': ?group,
+    if (outputs) 'outputs': true,
+  };
 
   factory StudioTrack.fromJson(Map<String, dynamic> j) => StudioTrack(
-        '${j['name'] ?? ''}',
-        Zone.values.firstWhere((z) => z.name == j['zone'], orElse: () => Zone.all),
-        visible: j['visible'] != false,
-        group: j['group'] as String?,
-        outputs: j['outputs'] == true,
-      );
+    '${j['name'] ?? ''}',
+    Zone.values.firstWhere((z) => z.name == j['zone'], orElse: () => Zone.all),
+    visible: j['visible'] != false,
+    group: j['group'] as String?,
+    outputs: j['outputs'] == true,
+  );
 }
 
 /// A group of LEDs (a letter, the eyes, the ears...) that a track can
@@ -409,17 +410,16 @@ class StudioGroup {
   /// ARGB colour to tell the groups apart on the screen.
   int color;
 
-  StudioGroup(this.id, this.name, List<int> leds, {this.color = 0xFF0A84FF})
-      : leds = (leds.toSet().toList()..sort());
+  StudioGroup(this.id, this.name, List<int> leds, {this.color = 0xFF0A84FF}) : leds = (leds.toSet().toList()..sort());
 
   Map<String, dynamic> toJson() => {'id': id, 'name': name, 'leds': rangesText(leds), 'color': color};
 
   factory StudioGroup.fromJson(Map<String, dynamic> j) => StudioGroup(
-        '${j['id'] ?? 'g${DateTime.now().microsecondsSinceEpoch}'}',
-        '${j['name'] ?? ''}',
-        j['leds'] is List ? [for (final v in j['leds'] as List) (v as num).toInt()] : parseRanges('${j['leds'] ?? ''}'),
-        color: (j['color'] as num?)?.toInt() ?? 0xFF0A84FF,
-      );
+    '${j['id'] ?? 'g${DateTime.now().microsecondsSinceEpoch}'}',
+    '${j['name'] ?? ''}',
+    j['leds'] is List ? [for (final v in j['leds'] as List) (v as num).toInt()] : parseRanges('${j['leds'] ?? ''}'),
+    color: (j['color'] as num?)?.toInt() ?? 0xFF0A84FF,
+  );
 
   /// "0-115, 200, 230-240" for the LED numbers.
   static String rangesText(List<int> leds) {
@@ -457,8 +457,16 @@ class StudioGroup {
 
 /// Colours given to new groups, one after another.
 const List<int> groupColors = [
-  0xFF0A84FF, 0xFFFF9F0A, 0xFF30D158, 0xFFFF375F, 0xFFBF5AF2, 0xFF64D2FF,
-  0xFFFFD60A, 0xFFFF6482, 0xFF5E5CE6, 0xFFAC8E68,
+  0xFF0A84FF,
+  0xFFFF9F0A,
+  0xFF30D158,
+  0xFFFF375F,
+  0xFFBF5AF2,
+  0xFF64D2FF,
+  0xFFFFD60A,
+  0xFFFF6482,
+  0xFF5E5CE6,
+  0xFFAC8E68,
 ];
 
 /// Most groups a show can use on the board.
@@ -529,25 +537,38 @@ class SignMap {
   int get length => leds.length;
 
   Map<String, dynamic> toJson() => {
-        'leds': [for (final p in leds) p == null ? null : [p.x, p.y]],
-        'textFrom': textFrom,
-        if (photo != null) 'photo': base64Encode(photo!),
-        if (photoLeds != null)
-          'photoLeds': [for (final p in photoLeds!) p == null ? null : [p.x, p.y]],
-      };
+    'leds': [
+      for (final p in leds) p == null ? null : [p.x, p.y],
+    ],
+    'textFrom': textFrom,
+    if (photo != null) 'photo': base64Encode(photo!),
+    if (photoLeds != null)
+      'photoLeds': [
+        for (final p in photoLeds!) p == null ? null : [p.x, p.y],
+      ],
+  };
 
   static List<math.Point<double>?> _points(List l) => [
-        for (final v in l)
-          v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble())
-      ];
+    for (final v in l) v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble()),
+  ];
 
   factory SignMap.fromJson(Map<String, dynamic> j) => SignMap(
-        _points(j['leds'] as List? ?? const []),
-        textFrom: (j['textFrom'] as num?)?.toInt() ?? 0,
-        photo: j['photo'] == null ? null : base64Decode('${j['photo']}'),
-        photoLeds: j['photoLeds'] == null ? null : _points(j['photoLeds'] as List),
-      );
+    _points(j['leds'] as List? ?? const []),
+    textFrom: (j['textFrom'] as num?)?.toInt() ?? 0,
+    photo: j['photo'] == null ? null : base64Decode('${j['photo']}'),
+    photoLeds: j['photoLeds'] == null ? null : _points(j['photoLeds'] as List),
+  );
 }
+
+/// Most rows of a Studio picture (one per LED): as many LEDs as one ESP32
+/// drives.
+const int studioMaxRows = 2048;
+
+/// Biggest /pfstudio.bin the board takes.
+const int studioMaxShowBytes = 700 * 1024;
+
+/// Most bytes of one picture in /pfstudio.bin (columns are cut to fit).
+const int studioPictureBytes = 240 * 1024;
 
 class StudioProject {
   String name;
@@ -572,10 +593,10 @@ class StudioProject {
     this.map,
     this.tailMs = 0,
     this.bpm = 120,
-  })  : tracks = tracks ?? defaultTracks(),
-        clips = clips ?? [],
-        images = images ?? [],
-        groups = groups ?? [];
+  }) : tracks = tracks ?? defaultTracks(),
+       clips = clips ?? [],
+       images = images ?? [],
+       groups = groups ?? [];
 
   StudioGroup? group(String? id) {
     for (final g in groups) {
@@ -620,17 +641,17 @@ class StudioProject {
   /// LEDs. The designer adds a track per LED group as needed; nothing is
   /// tied to one kind of sign (no fixed "logo" or "text").
   static List<StudioTrack> startTracks() => [
-        StudioTrack('Salidas', Zone.all, outputs: true),
-        StudioTrack('Todos los LED', Zone.all),
-      ];
+    StudioTrack('Salidas', Zone.all, outputs: true),
+    StudioTrack('Todos los LED', Zone.all),
+  ];
 
   /// Top track is drawn on top: text, logo, then the whole sign.
   static List<StudioTrack> defaultTracks() => [
-        StudioTrack('Texto', Zone.text),
-        StudioTrack('Logo', Zone.logo),
-        StudioTrack('Todo el letrero', Zone.all),
-        StudioTrack('Relés', Zone.all, outputs: true),
-      ];
+    StudioTrack('Texto', Zone.text),
+    StudioTrack('Logo', Zone.logo),
+    StudioTrack('Todo el letrero', Zone.all),
+    StudioTrack('Relés', Zone.all, outputs: true),
+  ];
 
   int get lengthMs => clips.fold(0, (m, c) => math.max(m, c.endMs)) + tailMs;
 
@@ -642,17 +663,17 @@ class StudioProject {
   }
 
   Map<String, dynamic> toJson() => {
-        'format': 'pixelfox-studio',
-        'version': 1,
-        'name': name,
-        'tail': tailMs,
-        if (bpm != 120) 'bpm': bpm,
-        'tracks': [for (final t in tracks) t.toJson()],
-        'clips': [for (final c in clips) c.toJson()],
-        'images': [for (final i in images) i.toJson()],
-        if (groups.isNotEmpty) 'groups': [for (final g in groups) g.toJson()],
-        if (map != null) 'map': map!.toJson(),
-      };
+    'format': 'pixelfox-studio',
+    'version': 1,
+    'name': name,
+    'tail': tailMs,
+    if (bpm != 120) 'bpm': bpm,
+    'tracks': [for (final t in tracks) t.toJson()],
+    'clips': [for (final c in clips) c.toJson()],
+    'images': [for (final i in images) i.toJson()],
+    if (groups.isNotEmpty) 'groups': [for (final g in groups) g.toJson()],
+    if (map != null) 'map': map!.toJson(),
+  };
 
   String toJsonText() => jsonEncode(toJson());
 
@@ -664,24 +685,30 @@ class StudioProject {
       bpm: ((j['bpm'] as num?)?.toInt() ?? 120).clamp(30, 300),
       tracks: [for (final t in j['tracks'] as List? ?? const []) StudioTrack.fromJson(t as Map<String, dynamic>)],
       clips: [for (final c in j['clips'] as List? ?? const []) StudioClip.fromJson(c as Map<String, dynamic>)],
-      images: [
-        for (final i in j['images'] as List? ?? const [])
-          ?StudioImage.fromJson(i as Map<String, dynamic>)
-      ],
+      images: [for (final i in j['images'] as List? ?? const []) ?StudioImage.fromJson(i as Map<String, dynamic>)],
       groups: [for (final g in j['groups'] as List? ?? const []) StudioGroup.fromJson(g as Map<String, dynamic>)],
       map: j['map'] == null ? null : SignMap.fromJson(j['map'] as Map<String, dynamic>),
     );
   }
 
-  factory StudioProject.fromJsonText(String s) =>
-      StudioProject.fromJson(jsonDecode(s) as Map<String, dynamic>);
+  factory StudioProject.fromJsonText(String s) => StudioProject.fromJson(jsonDecode(s) as Map<String, dynamic>);
 
   StudioProject copy() => StudioProject.fromJson(toJson());
 
   /// The /pfstudio.bin file for the board. [zoneLeds] = LEDs on the map
   /// for the whole sign, the logo and the text (pictures get one row per
-  /// LED, up to [maxRows]). Hidden tracks are left out.
-  Uint8List encode({List<int> zoneLeds = const [300, 300, 300], int maxRows = 300, int maxColumns = 600}) {
+  /// LED, up to [maxRows]; a tall picture keeps fewer columns so it stays
+  /// within [pictureBytes]). Hidden tracks are left out.
+  ///
+  /// Up to 0.37 the rows stopped at 300: on a bigger sign (Mamfred's tree,
+  /// 782 LEDs) two or three LEDs shared one row and recordings and photos
+  /// came out blurred and shifted.
+  Uint8List encode({
+    List<int> zoneLeds = const [300, 300, 300],
+    int maxRows = studioMaxRows,
+    int maxColumns = 600,
+    int pictureBytes = studioPictureBytes,
+  }) {
     final n = tracks.length;
     final out = <StudioClip>[];
     for (final c in clips) {
@@ -706,7 +733,7 @@ class StudioProject {
     // i & 7), in the order of [groups]: group k = the k-th mode-4 picture.
     final used = <int>{
       for (final c in out)
-        if (zoneCode(tracks[c.track]) >= 3) zoneCode(tracks[c.track]) - 3
+        if (zoneCode(tracks[c.track]) >= 3) zoneCode(tracks[c.track]) - 3,
     };
     final lastUsed = used.isEmpty ? -1 : used.reduce(math.max);
     for (var k = 0; k <= lastUsed; k++) {
@@ -723,7 +750,7 @@ class StudioProject {
         },
         4,
         1,
-        h
+        h,
       ));
     }
     int zoneCount(int code) => code >= 3 ? groupCount(groups[code - 3]) : zoneLeds[code];
@@ -736,7 +763,7 @@ class StudioProject {
         int w, h;
         if (mode == 0) {
           h = math.max(1, math.min(maxRows, zoneCount(zone)));
-          w = math.max(1, math.min(maxColumns, im.width));
+          w = math.max(1, math.min(math.min(maxColumns, im.width), pictureBytes ~/ (h * 3)));
         } else {
           // Kept in the ESP32's RAM: at most 32 rows and 128 columns.
           h = math.max(1, math.min(32, im.height));
@@ -766,7 +793,7 @@ class StudioProject {
         },
         2,
         1,
-        n * 2
+        n * 2,
       ));
       return pics.length - 1;
     }
@@ -794,13 +821,14 @@ class StudioProject {
       d.setUint8(14, c.hue.clamp(0, 255));
       d.setUint8(15, c.size.clamp(0, 255));
       d.setUint8(
-          16,
-          (c.mirror ? 1 : 0) |
-              (c.reverse ? 2 : 0) |
-              (c.tint ? 4 : 0) |
-              (c.add ? 8 : 0) |
-              (c.transIn.index << 4) |
-              (c.transOut.index << 6));
+        16,
+        (c.mirror ? 1 : 0) |
+            (c.reverse ? 2 : 0) |
+            (c.tint ? 4 : 0) |
+            (c.add ? 8 : 0) |
+            (c.transIn.index << 4) |
+            (c.transOut.index << 6),
+      );
       d.setUint8(17, (c.fadeInMs / 100).round().clamp(0, 255));
       d.setUint8(18, (c.fadeOutMs / 100).round().clamp(0, 255));
       d.setUint8(19, c.bright.clamp(0, 255));
@@ -808,15 +836,12 @@ class StudioProject {
         d.setUint8(20 + k, (c.colorA >> (16 - 8 * k)) & 255);
         d.setUint8(23 + k, (c.colorB >> (16 - 8 * k)) & 255);
       }
-      d.setUint16(
-          26,
-          switch (c.kind) {
-            ClipKind.image => pictureFor(c, zone),
-            ClipKind.paint => paintFor(c),
-            ClipKind.design => designFor(c),
-            _ => 0,
-          },
-          Endian.little);
+      d.setUint16(26, switch (c.kind) {
+        ClipKind.image => pictureFor(c, zone),
+        ClipKind.paint => paintFor(c),
+        ClipKind.design => designFor(c),
+        _ => 0,
+      }, Endian.little);
       d.setUint8(28, c.repeat.clamp(1, 255));
       d.setUint8(29, c.direction.index | (c.motion.index << 4) | (c.sound ? 0x80 : 0));
       d.setUint8(30, c.rate.clamp(1, 255));
@@ -861,8 +886,16 @@ class StudioProject {
 /// at most [maxSide] pixels, as JPEG, plus the LED spots on it as JSON
 /// ({"w", "h", "leds": [[x, y] | null, ...]}). Stored on the board as
 /// /pfphoto.jpg and /pfphoto.json, so the PC studio finds it.
-(Uint8List, String) signPhoto(int width, int height, Uint8List gray, Map<int, math.Point<num>> spots,
-    int ledCount, {int quarterTurns = 0, bool mirror = false, int maxSide = 900}) {
+(Uint8List, String) signPhoto(
+  int width,
+  int height,
+  Uint8List gray,
+  Map<int, math.Point<num>> spots,
+  int ledCount, {
+  int quarterTurns = 0,
+  bool mirror = false,
+  int maxSide = 900,
+}) {
   final q = quarterTurns % 4;
   final s = math.min(1.0, maxSide / math.max(width, height));
   final sw = math.max(1, (width * s).round()), sh = math.max(1, (height * s).round());
@@ -900,6 +933,6 @@ List<math.Point<double>?> signPhotoLeds(String json) {
   final j = jsonDecode(json) as Map<String, dynamic>;
   return [
     for (final v in j['leds'] as List)
-      v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble())
+      v == null ? null : math.Point((v[0] as num).toDouble(), (v[1] as num).toDouble()),
   ];
 }

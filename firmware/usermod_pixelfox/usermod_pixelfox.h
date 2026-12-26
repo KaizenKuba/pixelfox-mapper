@@ -180,6 +180,11 @@ static bool sLoaded = false;
 // Relays switched by the show (bit k = output k) and when the show last ran.
 static uint8_t sOutputs = 0;
 static uint32_t sShowSeen = 0;
+static uint32_t sLoadTry = 0;
+// A show that hasn't run for this long is unloaded: it closes /pfstudio.bin
+// (the app uploads a new one over it) and gives its pictures' RAM back.
+static const uint32_t STUDIO_IDLE_MS = 300;
+static const uint32_t STUDIO_RETRY_MS = 1000;
 
 static void unloadStudio() {
   if (sFile) sFile.close();
@@ -190,6 +195,7 @@ static void unloadStudio() {
   player.clips = nullptr; player.clipCount = 0;
   player.images = sImages; player.imageCount = 0;
   player.length = 0;
+  sOutputs = 0;  // no relay stays on from a show that is gone
   sLoaded = false;
 }
 
@@ -233,6 +239,14 @@ static bool loadStudio() {
     pixelfox::showImage(buf, sImages[i]);
     if (sImages[i].h > tallest) tallest = sImages[i].h;
   }
+  // A file cut short (upload stopped half way) is not played: every
+  // picture must be there in full.
+  for (int i = 0; i < images; i++) {
+    if ((uint64_t)sImages[i].offset + (uint64_t)sImages[i].w * sImages[i].h * 3 > sFile.size()) {
+      unloadStudio();
+      return false;
+    }
+  }
   // Keep small pictures in RAM (pictures over the sign need many columns
   // per frame), the rest is read from the file when needed.
   uint32_t used = 0;
@@ -254,6 +268,7 @@ static bool loadStudio() {
   player.column = studioColumn;
   player.showChanged();
   sLoaded = true;
+  sShowSeen = millis();
   return true;
 }
 
@@ -270,7 +285,10 @@ static uint16_t runStudio() {
   float* t = (float*)SEGENV.data;
   // A new show file is read when the effect starts (the studio selects it
   // again after sending).
-  if (SEGENV.call == 0) { *t = 0; SEGENV.step = strip.now; loadStudio(); }
+  if (SEGENV.call == 0) { *t = 0; SEGENV.step = strip.now; loadStudio(); sLoadTry = millis(); }
+  // The show is unloaded while it doesn't run (live data from the app, or
+  // another effect): read it again when it comes back.
+  if (!sLoaded && millis() - sLoadTry > STUDIO_RETRY_MS) { loadStudio(); sLoadTry = millis(); }
   if (!sLoaded || !player.length) return FRAMETIME;
   if (sOutN != layout.n) {
     free(sOut);
@@ -389,6 +407,9 @@ class PixelFoxUsermod : public Usermod {
   void loop() override {
     pfmic::loop();
     updateOutputs();
+    // Never keep the show file open while the show is not playing: an upload
+    // of a new /pfstudio.bin rewrote the file under the open reader.
+    if (pfwled::sLoaded && millis() - pfwled::sShowSeen > pfwled::STUDIO_IDLE_MS) pfwled::unloadStudio();
     if (millis() - lastCheck_ < 3000 || realtimeMode) return;
     lastCheck_ = millis();
     ensureMicOn();

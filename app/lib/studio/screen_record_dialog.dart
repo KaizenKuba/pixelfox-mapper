@@ -29,6 +29,7 @@ class _RecordDialog extends StatefulWidget {
 class _RecordDialogState extends State<_RecordDialog> {
   static const _countdownSeconds = 5;
   static const _maxSide = 320;
+  static const _pauseCheck = Duration(milliseconds: 50);
 
   final _grabber = ScreenGrabber.create();
   final _x = TextEditingController(text: '0'), _y = TextEditingController(text: '0');
@@ -41,6 +42,7 @@ class _RecordDialogState extends State<_RecordDialog> {
   RecordFrame? _frame;
   bool _frameFailed = false;
   bool _stop = false;
+  bool _paused = false;
 
   /// null = not recording; negative = countdown; 0..1 = recording.
   double? _progress;
@@ -82,11 +84,34 @@ class _RecordDialogState extends State<_RecordDialog> {
       onClosed: () {
         if (mounted) setState(() {});
       },
+      onButton: _frameButton,
+      labels: {
+        FrameButton.record: tr('● Grabar', '● Record'),
+        FrameButton.pause: tr('❚❚ Pausa', '❚❚ Pause'),
+        FrameButton.save: tr('■ Guardar', '■ Save'),
+      },
     );
     setState(() {
       _frame = f;
       _frameFailed = f == null;
     });
+  }
+
+  /// The buttons on the frame's bar: record at once (the video is already
+  /// under the frame, so no countdown), pause / go on, stop and keep.
+  void _frameButton(FrameButton b) {
+    if (!mounted) return;
+    switch (b) {
+      case FrameButton.record:
+        if (_progress == null) unawaited(_record(countdown: 0));
+      case FrameButton.pause:
+        if (_progress == null || _progress! < 0) return;
+        setState(() => _paused = !_paused);
+        _frame?.setButton(FrameButton.pause, _paused ? tr('▶ Seguir', '▶ Go on') : tr('❚❚ Pausa', '❚❚ Pause'));
+        if (_paused) _frame?.title = tr('Pixel Fox: en pausa', 'Pixel Fox: paused');
+      case FrameButton.save:
+        if (_progress != null) setState(() => _stop = true);
+    }
   }
 
   void _setWhole(bool v) {
@@ -113,7 +138,7 @@ class _RecordDialogState extends State<_RecordDialog> {
     return r.isValid && r.x >= 0 && r.y >= 0 ? r : null;
   }
 
-  Future<void> _record() async {
+  Future<void> _record({int countdown = _countdownSeconds}) async {
     final r = _rect();
     if (r == null && _usesFrame) {
       setState(
@@ -133,11 +158,14 @@ class _RecordDialogState extends State<_RecordDialog> {
       );
       return;
     }
+    // Busy at once, so a second click (frame or dialog) starts nothing.
     setState(() {
       _error = null;
       _stop = false;
+      _paused = false;
+      _progress = countdown > 0 ? -1 : 0;
     });
-    for (var k = _countdownSeconds; k > 0; k--) {
+    for (var k = countdown; k > 0; k--) {
       if (_cancelled || !mounted) return;
       _frame?.title = tr('Pixel Fox: empieza en $k…', 'Pixel Fox: starting in $k…');
       setState(() {
@@ -160,6 +188,15 @@ class _RecordDialogState extends State<_RecordDialog> {
         if (_cancelled || !mounted) return;
         // "Detener", or the frame closed with its X: keep what is recorded.
         if (_stop || (_usesFrame && !_frame!.isOpen)) break;
+        if (_paused) {
+          // Paused time is not part of the clip.
+          clock.stop();
+          while (_paused && !_stop && !_cancelled && mounted && (!_usesFrame || _frame!.isOpen)) {
+            await Future<void>.delayed(_pauseCheck);
+          }
+          clock.start();
+          if (_stop || _cancelled || !mounted || (_usesFrame && !_frame!.isOpen)) break;
+        }
         final wait = (k * 1000 / fps).round() - clock.elapsedMilliseconds;
         // Always give the screen a moment (the grab itself blocks), so
         // the dialog and Cancel keep working.
