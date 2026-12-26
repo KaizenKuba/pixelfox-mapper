@@ -73,15 +73,37 @@ class _MatrixScreenState extends State<MatrixScreen> with LangAware {
         }
       } catch (_) {}
       MatrixLayout? saved;
+      var signOuts = outs;
+      var beside = false;
       try {
         final b = await widget.wled.file(_settingsFile);
-        if (b != null) saved = MatrixLayout.fromJson(jsonDecode(utf8.decode(b)) as Map<String, dynamic>);
+        if (b != null) {
+          final j = jsonDecode(utf8.decode(b)) as Map<String, dynamic>;
+          saved = MatrixLayout.fromJson(j);
+          // A screen sent before: the board's outputs and map hold it too.
+          // Take it back out, so a new send replaces it instead of adding
+          // a second screen (and its pin does not count as the sign's).
+          if (j['beside'] == true) {
+            beside = true;
+            final n = (j['signOutputs'] as num?)?.toInt() ?? outs.length;
+            final leds = (j['signLeds'] as num?)?.toInt() ?? 0;
+            signOuts = outs.take(n.clamp(0, outs.length)).toList();
+            if (sign != null && leds > 0) sign = signPart(sign, leds);
+          } else {
+            // The screen alone: the map on the board is the screen, no sign.
+            sign = null;
+          }
+        }
       } catch (_) {}
       if (!mounted) return;
       setState(() {
-        _outs = outs;
+        _outs = signOuts;
         _signMap = sign;
-        if (outs.isNotEmpty && outs.first.pins.isNotEmpty) _pin = outs.first.pins.first;
+        _besideSign = beside && sign != null;
+        // The screen's pin: its own output when it is beside the sign.
+        final screenOut = beside && outs.length > signOuts.length ? outs[signOuts.length] : null;
+        final pinFrom = screenOut ?? (outs.isNotEmpty ? outs.first : null);
+        if (pinFrom != null && pinFrom.pins.isNotEmpty) _pin = pinFrom.pins.first;
         if (saved != null) {
           _w.text = '${saved.width}';
           _h.text = '${saved.height}';
@@ -102,9 +124,34 @@ class _MatrixScreenState extends State<MatrixScreen> with LangAware {
     _done = null;
   });
 
+  /// The screen alone replaces a scanned sign: ask first.
+  Future<bool> _confirmReplace() async {
+    if (_besideSign || _signMap == null) return true;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(tr('¿Cambiar el letrero por la pantalla?', 'Replace the sign with the screen?')),
+        content: Text(
+          tr(
+            'La placa tiene un letrero escaneado. Si envías la pantalla sola, se borran su mapa y sus salidas. '
+                'Para tener los dos, activa «Añadir junto al letrero escaneado».',
+            'The board has a scanned sign. Sending the screen alone erases its map and outputs. '
+                'To keep both, switch on "Add next to the scanned sign".',
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tr('Cancelar', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tr('Sí, cambiar', 'Yes, replace'))),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   Future<void> _send() async {
     final outs = _outs;
     if (outs == null) return;
+    if (!await _confirmReplace() || !mounted) return;
     final m = _layout;
     final problem = checkMatrix(m, _pin, outs, besideSign: _besideSign, en: S.lang.value != 'es');
     if (problem != null) {
@@ -130,7 +177,13 @@ class _MatrixScreenState extends State<MatrixScreen> with LangAware {
       await w.uploadLedmap(setup.map.toWledJson());
       await w.setMatrix(setup.map.width, setup.map.height);
       await w.uploadFile(Uint8List.fromList(utf8.encode(setup.groupsJson())), '/pfgroups.json');
-      await w.uploadFile(Uint8List.fromList(utf8.encode(jsonEncode(m.toJson()))), _settingsFile);
+      final saved = {
+        ...m.toJson(),
+        'beside': _besideSign && _signMap != null,
+        'signOutputs': outs.length,
+        'signLeds': setup.firstLed,
+      };
+      await w.uploadFile(Uint8List.fromList(utf8.encode(jsonEncode(saved))), _settingsFile);
       if (!_besideSign) {
         // The old scan photo shows another sign: the Studio then draws dots.
         await w.uploadFile(Uint8List.fromList(utf8.encode('{"leds":[]}')), '/pfphoto.json');
@@ -140,14 +193,26 @@ class _MatrixScreenState extends State<MatrixScreen> with LangAware {
       }
       await w.reboot();
       // When the board is back, stretch the segment over the new grid.
-      for (var i = 0; i < _maxBootTries; i++) {
+      var back = false;
+      for (var i = 0; i < _maxBootTries && !back; i++) {
         await Future<void>.delayed(const Duration(seconds: 3));
         try {
           await w.fullSegment(setup.map.width, setup.map.height);
-          break;
+          back = true;
         } catch (_) {}
       }
       if (!mounted) return;
+      if (!back) {
+        setState(
+          () => _error = tr(
+            'Se envió, pero la placa no volvió después de reiniciar. Espera un momento, conecta otra vez y '
+                'revisa en «Tipo de LED» que la pantalla esté ahí.',
+            'Sent, but the board did not come back after restarting. Wait a moment, connect again and check '
+                'in "LED type" that the screen is there.',
+          ),
+        );
+        return;
+      }
       setState(
         () => _done = _besideSign
             ? tr(

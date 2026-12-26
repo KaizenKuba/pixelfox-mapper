@@ -416,6 +416,7 @@ class _UsbInstallScreenState extends State<UsbInstallScreen> with LangAware {
                 port: _port,
                 serial: widget.serial,
                 wledFor: widget.wledFor,
+                setLeds: _stage == _Stage.done,
                 onConnect: (host) => Navigator.of(context).pop(host),
               ),
             ],

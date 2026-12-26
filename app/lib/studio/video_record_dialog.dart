@@ -161,6 +161,7 @@ class _VideoDialogState extends State<_VideoDialog> {
       if (run.exitCode != 0) {
         setState(() {
           _busy = false;
+          _frames = const []; // never save the part chosen before
           _error = tr('No se pudo leer el video: ${run.stderr}', 'Could not read the video: ${run.stderr}');
         });
         return false;
@@ -214,88 +215,90 @@ class _VideoDialogState extends State<_VideoDialog> {
         width: 560,
         child: _loading
             ? const SizedBox(height: 120, child: Center(child: CircularProgressIndicator()))
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    tr(
-                      'Elige la parte del video que quieres en el letrero. Se ve abajo en los LEDs de tu letrero. '
-                          'Al guardar queda en Mis imágenes y en la línea de tiempo, y funciona sin el PC.',
-                      'Choose the part of the video you want on the sign. You see it below on your sign\'s LEDs. '
-                          'When saved it goes into My pictures and onto the timeline, and works without the PC.',
+            : SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr(
+                        'Elige la parte del video que quieres en el letrero. Se ve abajo en los LEDs de tu letrero. '
+                            'Al guardar queda en Mis imágenes y en la línea de tiempo, y funciona sin el PC.',
+                        'Choose the part of the video you want on the sign. You see it below on your sign\'s LEDs. '
+                            'When saved it goes into My pictures and onto the timeline, and works without the PC.',
+                      ),
+                      style: t.bodyMedium,
                     ),
-                    style: t.bodyMedium,
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 170,
-                    child: Row(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(
-                          child: _box(
-                            cs,
-                            tr('Video', 'Video'),
-                            _thumb == null ? null : Image.memory(_thumb!, fit: BoxFit.contain, gaplessPlayback: true),
+                    const SizedBox(height: 10),
+                    SizedBox(
+                      height: 170,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(
+                            child: _box(
+                              cs,
+                              tr('Video', 'Video'),
+                              _thumb == null ? null : Image.memory(_thumb!, fit: BoxFit.contain, gaplessPlayback: true),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: _box(
-                            cs,
-                            tr('En tu letrero', 'On your sign'),
-                            _frames.isEmpty
-                                ? null
-                                : CustomPaint(painter: _DotsPainter(_found, _frames[_shown % _frames.length])),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: _box(
+                              cs,
+                              tr('En tu letrero', 'On your sign'),
+                              _frames.isEmpty
+                                  ? null
+                                  : CustomPaint(painter: _DotsPainter(_found, _frames[_shown % _frames.length])),
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                  if (len != null) ...[
-                    const SizedBox(height: 8),
-                    Text('${tr('Empieza en', 'Starts at')}: ${_fmt(_start)} / ${_fmt(len.inMilliseconds / 1000)}'),
-                    Slider(
-                      value: _start.clamp(0, _maxStart),
-                      max: math.max(_maxStart, 0.01),
-                      onChanged: _busy || _maxStart <= 0 ? null : (v) => setState(() => _start = v),
-                      onChangeEnd: (_) => _preview(),
-                    ),
-                    Text('${tr('Duración', 'Length')}: ${_seconds.toStringAsFixed(1)} s'),
-                    Slider(
-                      value: _seconds.clamp(1, _maxSeconds),
-                      min: 1,
-                      max: math.max(_maxSeconds, 1.01),
-                      onChanged: _busy ? null : (v) => setState(() => _seconds = v),
-                      onChangeEnd: (_) => _preview(),
-                    ),
-                    SegmentedButton<VideoFit>(
-                      segments: [
-                        ButtonSegment(value: VideoFit.cover, label: Text(tr('Llenar el letrero', 'Fill the sign'))),
-                        ButtonSegment(value: VideoFit.contain, label: Text(tr('Video entero', 'Whole video'))),
-                      ],
-                      selected: {_fit},
-                      onSelectionChanged: _busy
-                          ? null
-                          : (s) {
-                              setState(() => _fit = s.first);
-                              _preview();
-                            },
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: _name,
-                      decoration: InputDecoration(labelText: tr('Nombre', 'Name'), isDense: true),
-                    ),
+                    if (len != null) ...[
+                      const SizedBox(height: 8),
+                      Text('${tr('Empieza en', 'Starts at')}: ${_fmt(_start)} / ${_fmt(len.inMilliseconds / 1000)}'),
+                      Slider(
+                        value: _start.clamp(0, _maxStart),
+                        max: math.max(_maxStart, 0.01),
+                        onChanged: _busy || _maxStart <= 0 ? null : (v) => setState(() => _start = v),
+                        onChangeEnd: (_) => _preview(),
+                      ),
+                      Text('${tr('Duración', 'Length')}: ${_seconds.toStringAsFixed(1)} s'),
+                      Slider(
+                        value: _seconds.clamp(1, _maxSeconds),
+                        min: 1,
+                        max: math.max(_maxSeconds, 1.01),
+                        onChanged: _busy ? null : (v) => setState(() => _seconds = v),
+                        onChangeEnd: (_) => _preview(),
+                      ),
+                      SegmentedButton<VideoFit>(
+                        segments: [
+                          ButtonSegment(value: VideoFit.cover, label: Text(tr('Llenar el letrero', 'Fill the sign'))),
+                          ButtonSegment(value: VideoFit.contain, label: Text(tr('Video entero', 'Whole video'))),
+                        ],
+                        selected: {_fit},
+                        onSelectionChanged: _busy
+                            ? null
+                            : (s) {
+                                setState(() => _fit = s.first);
+                                _preview();
+                              },
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _name,
+                        decoration: InputDecoration(labelText: tr('Nombre', 'Name'), isDense: true),
+                      ),
+                    ],
+                    if (_busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+                    if (_error != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(_error!, style: TextStyle(color: cs.error)),
+                      ),
                   ],
-                  if (_busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8),
-                      child: Text(_error!, style: TextStyle(color: cs.error)),
-                    ),
-                ],
+                ),
               ),
       ),
       actions: [

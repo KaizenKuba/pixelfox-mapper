@@ -405,50 +405,47 @@ struct Audio {
 // a working mic and loud music every part sat near full light (Info showed
 // "100% light") and the sign looked the same for every frequency.
 static inline float sensGain(float sens) { return powf(4.0f, sens - 0.5f); }
-struct SoundLevel {
-  float step(float x, float /*dt*/, float sens) { return clamp01(x * sensGain(sens)); }
-};
 struct AutoGain {
-  SoundLevel band[16], vol;
-  float lastT = 0;
-  // GEQ-like bars: a louder sound shows at once, a quieter one fades in
-  // ~0.6 s (like GEQ's falling bars), so the sign does not flicker.
+  // Real time (seconds) of the last update: two segments or two Studio
+  // clips in the same frame share one update (v0.37; before, each effect's
+  // own clock fed it, so two sound effects broke each other's beats).
+  float lastNow = -1;
+  // GEQ-like bars of the microphone levels: a louder sound shows at once, a
+  // quieter one fades in ~0.6 s (like GEQ's falling bars), so the sign does
+  // not flicker. Each effect's Sensitivity scales them afterwards.
   float bar[16] = {0};
-  // Beat finder: bass (after the levels above) jumps clearly above its
-  // recent average.
+  // Beat finder: bass jumps clearly above its recent average.
   float bassAvg = 0, lastBeat = -10;
-  // For the Info page: what the effects get (0..1) and how many beats.
+  // For the Info page: average light of the bars (0..1) and beats so far.
   float out = 0;
   uint32_t beats = 0;
 };
 static AutoGain autoGain;
 
-static void applyAutoGain(Audio& a, float t, float sens, float& beatAge) {
-  float dt = t - autoGain.lastT;
-  autoGain.lastT = t;
+// Updates the shared levels and beats once per real frame ([now] seconds).
+static void updateSound(const Audio& a, float now) {
+  if (now == autoGain.lastNow) return;   // already done in this frame
+  float dt = now - autoGain.lastNow;
+  autoGain.lastNow = now;
   if (dt < 0 || dt > 0.5f) dt = 0.03f;
-  // Beats are found on the bass as the microphone hears it (before the
-  // levels below), so loud compressed music still has its kicks.
-  float raw = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
-  a.volume = autoGain.vol.step(a.volume, dt, sens);
+  if (now < autoGain.lastBeat) autoGain.lastBeat = -10;  // clock restarted
+  float sum = 0;
   for (int b = 0; b < 16; b++) {
-    float v = autoGain.band[b].step(a.bands[b] / 255.0f, dt, sens);
-    a.bands[b] = (uint8_t)(255 * v);
+    float v = a.bands[b] / 255.0f;
     float& bar = autoGain.bar[b];
-    bar = v > bar ? v : fmaxf(v, bar - dt * 1.6f);            // fall ~0.6 s full height
+    bar = v > bar ? v : fmaxf(v, bar - dt * 1.6f);       // fall ~0.6 s full height
+    sum += bar;
   }
-  float nb = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
-  bool hit = (raw > autoGain.bassAvg * 1.18f + 0.01f && nb > 0.3f) || (a.peak && a.volume > 0.25f);
-  autoGain.bassAvg += (raw - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
-  if (t < autoGain.lastBeat) autoGain.lastBeat = -10;  // clock restarted
-  if (hit && t - autoGain.lastBeat > 0.28f) {
-    autoGain.lastBeat = t;
+  autoGain.out = sum / 16;
+  // Beats are found on the bass as the microphone hears it, so loud
+  // compressed music still has its kicks.
+  float bass = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
+  bool hit = (bass > autoGain.bassAvg * 1.18f + 0.01f && bass > 0.3f) || (a.peak && a.volume > 0.25f);
+  autoGain.bassAvg += (bass - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
+  if (hit && now - autoGain.lastBeat > 0.28f) {
+    autoGain.lastBeat = now;
     autoGain.beats++;
   }
-  float sum = 0;
-  for (int b = 0; b < 16; b++) sum += autoGain.bar[b];
-  autoGain.out = sum / 16;   // Info: average light of the 16 bands
-  beatAge = t - autoGain.lastBeat;
 }
 
 // Per-frame values shared by all LEDs.
@@ -466,12 +463,19 @@ struct Frame {
   float beatAge = 10;    // seconds since the last beat
   uint32_t beatNo = 0;   // beats so far (a new number = a new beat)
   float level = 0;       // how loud now, 0..1 (average of the GEQ-like bars)
+  float bar[16] = {0};   // GEQ-like bars, this effect's Sensitivity applied
+  float flash = 0;       // beat flash, 1 on the beat fading in 0.28 s
+  float rippleFade = 0;  // beat ripple, fading in 0.7 s
 };
 
 static const float RIPPLE_PERIOD = 1.6f;
 
+// [now] = real seconds, the same for every effect drawn in one frame (beats
+// and the steady beat without a microphone follow it, not the Speed
+// slider). Left out, the effect clock [t] is used (preview tools).
 static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame& f,
-                    float amount = 0.5f) {
+                    float amount = 0.5f, float now = -1) {
+  if (now < 0) now = t;
   f.t = t;
   f.amount = amount;
   f.audio = a;
@@ -484,16 +488,26 @@ static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame&
     f.rBx = L.partX[sb]; f.rBy = L.partY[sb];
   }
   if (usesSound(fx) && a.valid) {
-    applyAutoGain(f.audio, t, amount, f.beatAge);
+    updateSound(a, now);
+    // Sensitivity (Intensity slider) only scales what this effect gets.
+    const float g = sensGain(amount);
+    f.audio.volume = clamp01(a.volume * g);
+    for (int b = 0; b < 16; b++) f.audio.bands[b] = (uint8_t)(255 * clamp01(a.bands[b] / 255.0f * g));
+    for (int b = 0; b < 16; b++) f.bar[b] = clamp01(autoGain.bar[b] * g);
+    f.beatAge = now - autoGain.lastBeat;
     f.beatNo = autoGain.beats;
-    f.level = clamp01(autoGain.out * 1.6f);
+    f.level = clamp01(autoGain.out * 1.6f * g);
   } else if (usesSound(fx)) {
     // No microphone: an own steady beat (120 per minute), like Music heart.
     const float period = 0.5f;
-    f.beatNo = (uint32_t)floorf(t / period);
-    f.beatAge = t - f.beatNo * period;
-    f.level = clamp01(0.2f + 0.4f * (0.5f + 0.5f * sinf(t * 0.9f)) + 0.35f * expf(-f.beatAge / 0.18f));
+    f.beatNo = (uint32_t)floorf(now / period);
+    f.beatAge = now - f.beatNo * period;
+    f.level = clamp01(0.2f + 0.4f * (0.5f + 0.5f * sinf(now * 0.9f)) + 0.35f * expf(-f.beatAge / 0.18f));
+    for (int b = 0; b < 16; b++) f.bar[b] = f.level;
   }
+  // Same for every LED: worked out once here instead of per LED.
+  f.flash = expf(-f.beatAge / 0.28f);
+  f.rippleFade = expf(-f.beatAge / 0.7f);
 }
 
 static Rgb pixel(uint8_t fx, const Layout& L, int i, const Frame& f);
@@ -703,7 +717,7 @@ static Rgb fxSound(const Layout& L, int i, const Frame& f) {
   if (band > 15) band = 15;
   // Height of the part's centre: 0 = bottom of the sign, 1 = top.
   float h = L.aspect > 1e-4f ? 1 - L.partY[s] / L.aspect : 0.5f;
-  float bar = autoGain.bar[band];
+  float bar = f.bar[band];
   float v = bar < 0.03f ? 0 : clamp01((bar - h) / 0.12f + 0.5f);
   return hsv(band / 16.0f * 0.8f, 1.0f, v);
 }
@@ -1013,9 +1027,10 @@ static Rgb fxNeonBreathe(const Layout& L, int i, const Frame& f) {
 
 // ---------------------------------------------------------------- v0.37 sound
 
-// Height of LED i: 0 = bottom of the sign, 1 = top.
+// Height of LED i: 0 = bottom of the sign, 1 = top. A flat sign (one row,
+// or a strip without a map) uses left -> right instead.
 static inline float heightOf(const Layout& L, int i) {
-  return L.aspect > 1e-4f ? clamp01(1 - L.y[i] / L.aspect) : 0.5f;
+  return L.aspect > 0.05f ? clamp01(1 - L.y[i] / L.aspect) : clamp01(L.x[i]);
 }
 
 // The whole sign breathes with the music: louder = brighter, the light
@@ -1032,7 +1047,7 @@ static Rgb fxPulse(const Layout& L, int i, const Frame& f) {
 // Intensity = sensitivity.
 static Rgb fxBeatFlash(const Layout& L, int i, const Frame& f) {
   int s = L.shape[i];
-  float flash = expf(-f.beatAge / 0.28f);
+  const float flash = f.flash;
   float hue = hash2(s * 7 + 3, (int32_t)f.beatNo);
   return hsv(hue, 0.9f - 0.4f * flash * flash, clamp01(0.12f + 0.88f * flash));
 }
@@ -1042,7 +1057,7 @@ static Rgb fxBeatFlash(const Layout& L, int i, const Frame& f) {
 // at the top. Intensity = sensitivity.
 static Rgb fxMeter(const Layout& L, int i, const Frame& f) {
   float h = heightOf(L, i);
-  float lit = smooth((f.level - h) / 0.06f + 0.5f);
+  float lit = f.level > 0.03f ? smooth((f.level - h) / 0.06f + 0.5f) : 0.0f;  // dark in silence
   float top = expf(-powf((h - f.level) / 0.025f, 2)) * (f.level > 0.03f ? 1 : 0);
   Rgb c = hsv(0.33f - 0.33f * h, 1.0f, 0.06f + 0.94f * lit);
   return mix(c, Rgb{1, 1, 1}, clamp01(top * 0.8f));
@@ -1055,7 +1070,7 @@ static Rgb fxBeatRipple(const Layout& L, int i, const Frame& f) {
   int from = (int)(hash2((int32_t)f.beatNo, 91) * n) % n;
   float d = hypotf(L.x[i] - L.partX[from], L.y[i] - L.partY[from]);
   float r = f.beatAge * 1.1f;
-  float ring = expf(-powf((d - r) / 0.05f, 2)) * expf(-f.beatAge / 0.7f);
+  float ring = expf(-powf((d - r) / 0.05f, 2)) * f.rippleFade;
   float hue = hash2((int32_t)f.beatNo, 5);
   return hsv(hue + d * 0.2f, 0.9f, clamp01(0.06f + 0.25f * f.level + ring));
 }

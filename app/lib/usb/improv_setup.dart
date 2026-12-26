@@ -40,7 +40,13 @@ Future<WifiSetupResult> improvJoin(
   final clock = Stopwatch()..start();
   var asked = -askEvery.inMilliseconds;
   var heard = false;
-  if (ssid != null) link.write(improvWifiPacket(ssid, password));
+  // A board already on a Wi-Fi can answer a state request with its OLD
+  // address before it tries the new one: after sending a Wi-Fi, only the
+  // answer to that command counts, or an address seen after the board
+  // said it is connecting.
+  final giving = ssid != null;
+  var connecting = false;
+  if (giving) link.write(improvWifiPacket(ssid, password));
   while (clock.elapsed < timeout) {
     if (clock.elapsedMilliseconds - asked >= askEvery.inMilliseconds) {
       asked = clock.elapsedMilliseconds;
@@ -49,14 +55,16 @@ Future<WifiSetupResult> improvJoin(
     for (final m in reader.add(link.read())) {
       heard = true;
       switch (m) {
-        case ImprovResult(:final urls):
+        case ImprovResult(:final command, :final urls) when !giving || connecting || command == improvCommandWifi:
           for (final u in urls) {
             final h = improvHost(u);
             if (h != null) return WifiJoined(h);
           }
         case ImprovError(:final code) when code == ImprovError.unableToConnect:
           return const WifiRefused();
-        case ImprovState() || ImprovError():
+        case ImprovState(:final state) when state == ImprovState.provisioning:
+          connecting = true;
+        case ImprovState() || ImprovError() || ImprovResult():
           break;
       }
     }

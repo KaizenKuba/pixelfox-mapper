@@ -459,7 +459,7 @@ struct ShowPlayer {
         L.view(k.flags & CF_MIRROR, k.flags & CF_REVERSE, powf(2.0f, (k.size - 128) / 64.0f));
         float t = local / 1000.0f * (0.1f + k.speed / 128.0f);
         Frame f;
-        prepare(k.fx, L, t, audio, f, k.amount / 255.0f);
+        prepare(k.fx, L, t, audio, f, k.amount / 255.0f, tMs / 1000.0f);  // beats on show time
         float shift = k.hue / 256.0f;
         for (int i = 0; i < L.n; i++) {
           if (!inZone(L, i, k.zone)) continue;

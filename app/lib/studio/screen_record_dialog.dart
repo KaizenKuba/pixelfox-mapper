@@ -15,14 +15,8 @@ import 'studio_common.dart';
 /// timeline and is stored on the ESP32 with the show, like any clip.
 /// Returns the picture and how long it was recorded (ms), or null when
 /// cancelled.
-Future<(StudioImage, int)?> showScreenRecordDialog(
-  BuildContext context,
-  SignMap map,
-) => showDialog<(StudioImage, int)>(
-  context: context,
-  barrierDismissible: false,
-  builder: (_) => _RecordDialog(map),
-);
+Future<(StudioImage, int)?> showScreenRecordDialog(BuildContext context, SignMap map) =>
+    showDialog<(StudioImage, int)>(context: context, barrierDismissible: false, builder: (_) => _RecordDialog(map));
 
 class _RecordDialog extends StatefulWidget {
   final SignMap map;
@@ -37,12 +31,9 @@ class _RecordDialogState extends State<_RecordDialog> {
   static const _maxSide = 320;
 
   final _grabber = ScreenGrabber.create();
-  final _x = TextEditingController(text: '0'),
-      _y = TextEditingController(text: '0');
+  final _x = TextEditingController(text: '0'), _y = TextEditingController(text: '0');
   final _w = TextEditingController(), _h = TextEditingController();
-  final _name = TextEditingController(
-    text: tr('Video grabado', 'Recorded video'),
-  );
+  final _name = TextEditingController(text: tr('Video grabado', 'Recorded video'));
   bool _whole = true;
   double _seconds = 10;
 
@@ -77,15 +68,21 @@ class _RecordDialogState extends State<_RecordDialog> {
   }
 
   String get _frameTitle => tr(
-        'Pixel Fox: pon este marco sobre tu video (muévelo y estíralo)',
-        'Pixel Fox: put this frame over your video (move and stretch it)',
-      );
+    'Pixel Fox: pon este marco sobre tu video (muévelo y estíralo)',
+    'Pixel Fox: put this frame over your video (move and stretch it)',
+  );
 
   /// Shows the frame (again) over the middle of the screen.
   void _showFrame() {
     if (_frame?.isOpen ?? false) return;
     final s = _grabber.screen;
-    final f = RecordFrame.open(ScreenRect(s.width ~/ 4, s.height ~/ 4, s.width ~/ 2, s.height ~/ 2), _frameTitle);
+    final f = RecordFrame.open(
+      ScreenRect(s.width ~/ 4, s.height ~/ 4, s.width ~/ 2, s.height ~/ 2),
+      _frameTitle,
+      onClosed: () {
+        if (mounted) setState(() {});
+      },
+    );
     setState(() {
       _frame = f;
       _frameFailed = f == null;
@@ -155,11 +152,7 @@ class _RecordDialogState extends State<_RecordDialog> {
     final (ow, oh) = shrunkSize(r, maxSide: _maxSide);
     // Only LEDs with a position: the board lays the picture's rows over
     // the LEDs on the map, in strip order.
-    final points = ledSamplePoints(
-      widget.map.leds,
-      ow,
-      oh,
-    ).whereType<math.Point<int>>().toList();
+    final points = ledSamplePoints(widget.map.leds, ow, oh).whereType<math.Point<int>>().toList();
     final frames = <Uint8List>[];
     final clock = Stopwatch()..start();
     try {
@@ -182,10 +175,7 @@ class _RecordDialogState extends State<_RecordDialog> {
       if (mounted) {
         setState(() {
           _progress = null;
-          _error = tr(
-            'No se pudo grabar la pantalla: $e',
-            'Could not record the screen: $e',
-          );
+          _error = tr('No se pudo grabar la pantalla: $e', 'Could not record the screen: $e');
         });
       }
       return;
@@ -199,15 +189,8 @@ class _RecordDialogState extends State<_RecordDialog> {
       });
       return;
     }
-    final name = _name.text.trim().isEmpty
-        ? tr('Video grabado', 'Recorded video')
-        : _name.text.trim();
-    final im = recordingImage(
-      'rec${DateTime.now().microsecondsSinceEpoch}',
-      name,
-      frames,
-      points.length,
-    );
+    final name = _name.text.trim().isEmpty ? tr('Video grabado', 'Recorded video') : _name.text.trim();
+    final im = recordingImage('rec${DateTime.now().microsecondsSinceEpoch}', name, frames, points.length);
     // A slow PC grabs fewer frames a second: the clip lasts as long as the
     // recording really took, so it plays at the real speed.
     final stoppedEarly = frames.length < total;
@@ -254,10 +237,7 @@ class _RecordDialogState extends State<_RecordDialog> {
             TextField(
               controller: _name,
               enabled: !busy,
-              decoration: InputDecoration(
-                labelText: tr('Nombre', 'Name'),
-                isDense: true,
-              ),
+              decoration: InputDecoration(labelText: tr('Nombre', 'Name'), isDense: true),
             ),
             SwitchListTile(
               dense: true,
@@ -307,10 +287,7 @@ class _RecordDialogState extends State<_RecordDialog> {
               onChanged: busy ? null : (v) => setState(() => _seconds = v),
             ),
             if (busy && _progress! < 0)
-              Text(
-                tr('Empieza en $_countdown…', 'Starting in $_countdown…'),
-                style: t.titleMedium,
-              ),
+              Text(tr('Empieza en $_countdown…', 'Starting in $_countdown…'), style: t.titleMedium),
             if (busy && _progress! >= 0) ...[
               Text(tr('Grabando…', 'Recording…'), style: t.titleMedium),
               const SizedBox(height: 6),
@@ -319,10 +296,7 @@ class _RecordDialogState extends State<_RecordDialog> {
             if (_error != null)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
+                child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
               ),
           ],
         ),

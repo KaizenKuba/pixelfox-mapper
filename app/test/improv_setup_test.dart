@@ -45,7 +45,10 @@ void main() {
   });
 
   test('a wrong password is reported as refused', () async {
-    final board = _FakeBoard([_packet(0x01, [0x03]), _packet(0x02, [0x03])]);
+    final board = _FakeBoard([
+      _packet(0x01, [0x03]),
+      _packet(0x02, [0x03]),
+    ]);
     expect(await improvJoin(board, ssid: 'Taller', password: 'mala', poll: fast), isA<WifiRefused>());
   });
 
@@ -53,5 +56,28 @@ void main() {
     final board = _FakeBoard([]);
     final r = await improvJoin(board, ssid: 'x', timeout: const Duration(milliseconds: 30), poll: fast);
     expect(r, isA<WifiNoAnswer>());
+  });
+
+  test('an old address answered before the new Wi-Fi is tried does not count', () async {
+    final old = ascii.encode('http://10.0.0.9');
+    final fresh = ascii.encode('http://192.168.1.115');
+    final board = _FakeBoard([
+      // Answer to a state request (command 0x02) with the board's old address.
+      _packet(0x04, [0x02, old.length + 1, old.length, ...old]),
+      _packet(0x01, [0x03]),
+      _packet(0x04, [0x01, fresh.length + 1, fresh.length, ...fresh]),
+    ]);
+    final r = await improvJoin(board, ssid: 'Taller', password: 'clave', poll: fast);
+    expect((r as WifiJoined).host, '192.168.1.115');
+  });
+
+  test('a board that already has Wi-Fi tells its address when only asked', () async {
+    final url = ascii.encode('http://10.0.0.9');
+    final board = _FakeBoard([
+      _packet(0x01, [0x04]),
+      _packet(0x04, [0x02, url.length + 1, url.length, ...url]),
+    ]);
+    final r = await improvJoin(board, poll: fast);
+    expect((r as WifiJoined).host, '10.0.0.9');
   });
 }

@@ -139,7 +139,10 @@ static uint16_t run(uint8_t fx) {
   const bool usePalette = SEGMENT.check1 || SEGMENT.palette != 0;
 
   pixelfox::Frame frame;
-  pixelfox::prepare(fx, layout, *t, audio, frame, SEGMENT.intensity / 255.0f);
+  // Real time for beats, the same for every segment in this frame; wrapped
+  // so the float keeps millisecond steps however long the sign runs.
+  const float now = (strip.now % 1000000UL) / 1000.0f;
+  pixelfox::prepare(fx, layout, *t, audio, frame, SEGMENT.intensity / 255.0f, now);
 
   for (int i = 0; i < layout.n; i++) {
     if (!layout.has(i) || cellOf[i] == 0xFFFF) continue;

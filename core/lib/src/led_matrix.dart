@@ -101,6 +101,30 @@ LedMap signWithMatrix(LedMap? sign, int signLeds, MatrixLayout m, {String name =
   return LedMap(name, w, h, grid);
 }
 
+/// The sign's own part of a map made by [signWithMatrix]: LEDs from
+/// [signLeds] on (the screen) are taken out and the empty right side cut
+/// off, so sending the screen again does not add it twice.
+LedMap signPart(LedMap map, int signLeds) {
+  var w = 0, h = 0;
+  for (var y = 0; y < map.height; y++) {
+    for (var x = 0; x < map.width; x++) {
+      final led = map.ledAt(x, y);
+      if (led >= 0 && led < signLeds) {
+        w = math.max(w, x + 1);
+        h = math.max(h, y + 1);
+      }
+    }
+  }
+  final grid = List<int>.filled(w * h, -1);
+  for (var y = 0; y < h; y++) {
+    for (var x = 0; x < w; x++) {
+      final led = map.ledAt(x, y);
+      if (led >= 0 && led < signLeds) grid[y * w + x] = led;
+    }
+  }
+  return LedMap(map.name, w, h, grid);
+}
+
 /// GPIO pins offered for a screen's data line on an ESP32. 14, 15 and 32
 /// are left out: the Pixel Fox microphone uses them.
 const matrixPins = [16, 17, 18, 19, 21, 22, 23, 25, 26, 27, 33, 4, 5, 13, 12, 2];
@@ -135,7 +159,10 @@ class MatrixSetup {
 /// and the map holds both (the sign keeps its scanned shape).
 MatrixSetup matrixSetup(MatrixLayout m, int pin, List<LedOutput> current,
     {LedMap? sign, String signName = 'Letrero', String screenName = 'Pantalla'}) {
-  final like = current.isNotEmpty ? current.first : const LedOutput(type: 22, order: 0, pins: [2], count: 0);
+  const ws2812b = LedOutput(type: 22, order: 0, pins: [2], count: 0);
+  // A screen has one data pin: a clock-wire type (APA102…) can't be copied.
+  final first = current.isNotEmpty ? current.first : ws2812b;
+  final like = first.pins.length > 1 || (first.type >= 48 && first.type <= 63) ? ws2812b : first;
   if (sign == null) {
     final out = LedOutput(type: like.type, order: like.order, pins: [pin], count: m.count, rest: like.rest);
     return MatrixSetup([out], m.toLedMap('Pixel Fox'), [(name: screenName, first: 0, last: m.count - 1)], 0);

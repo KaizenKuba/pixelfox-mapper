@@ -51,6 +51,7 @@ class _WinSerial implements SerialLink {
     final k = DynamicLibrary.open('kernel32.dll');
     final create = k.lookupFunction<_CreateN, _CreateD>('CreateFileW');
     final build = k.lookupFunction<_BuildDcbN, _BuildDcbD>('BuildCommDCBW');
+    final getState = k.lookupFunction<_HandlePtrN, _HandlePtrD>('GetCommState');
     final setState = k.lookupFunction<_HandlePtrN, _HandlePtrD>('SetCommState');
     final setTimeouts = k.lookupFunction<_HandlePtrN, _HandlePtrD>('SetCommTimeouts');
     final close = k.lookupFunction<_CloseN, _CloseD>('CloseHandle');
@@ -67,7 +68,9 @@ class _WinSerial implements SerialLink {
       ByteData.sublistView(to.asTypedList(_timeoutBytes))
         ..setUint32(0, _maxDword, Endian.little)
         ..setUint32(16, 1000, Endian.little); // write total timeout constant (ms)
-      if (build(mode, dcb) == 0 || setState(h, dcb) == 0 || setTimeouts(h, to) == 0) {
+      // Start from the port's own settings (XON/XOFF characters, binary
+      // mode): SetCommState refuses a DCB built from zeros.
+      if (getState(h, dcb) == 0 || build(mode, dcb) == 0 || setState(h, dcb) == 0 || setTimeouts(h, to) == 0) {
         close(h);
         throw FileSystemException('Can not set up the port', port);
       }

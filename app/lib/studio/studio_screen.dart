@@ -137,7 +137,14 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     return Directory(base);
   }
 
-  static String _safeName(String s) => s.replaceAll(RegExp(r'[^A-Za-z0-9 _\-áéíóúñÁÉÍÓÚÑ]'), '_');
+  /// File-name part of a picture's name: safe characters only, and short,
+  /// so a downloaded video's long title does not break the Windows path.
+  static String _safeName(String s) {
+    final safe = s.replaceAll(RegExp(r'[^A-Za-z0-9 _\-áéíóúñÁÉÍÓÚÑ]'), '_');
+    return safe.length > _maxFileName ? safe.substring(0, _maxFileName) : safe;
+  }
+
+  static const _maxFileName = 60;
 
   Future<void> _loadLibrary() async {
     try {

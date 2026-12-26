@@ -9,7 +9,10 @@ import 'dart:typed_data';
 const _header = 'IMPROV';
 const _version = 1;
 const _typeState = 0x01, _typeError = 0x02, _typeRpc = 0x03, _typeResult = 0x04;
-const _cmdWifi = 0x01;
+const _cmdWifi = improvCommandWifi;
+
+/// The RPC command that gives the board a Wi-Fi; its result carries the address.
+const improvCommandWifi = 0x01;
 
 /// Longest Wi-Fi name and password the Wi-Fi standard (and WLED) allows.
 const improvMaxSsid = 32, improvMaxPassword = 63;

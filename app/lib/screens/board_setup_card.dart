@@ -26,6 +26,11 @@ class BoardSetupCard extends StatefulWidget {
   /// Waits between steps (shorter in tests).
   final Duration settle;
 
+  /// Also write the LED type, count and pin (on after a fresh install). Off
+  /// for a board that already has Pixel Fox: its LED setup, a matrix
+  /// included, stays as it is unless the user switches this on.
+  final bool setLeds;
+
   const BoardSetupCard({
     super.key,
     required this.port,
@@ -33,6 +38,7 @@ class BoardSetupCard extends StatefulWidget {
     this.serial = openSerial,
     this.wledFor = WledClient.new,
     this.settle = const Duration(seconds: 3),
+    this.setLeds = true,
   });
 
   @override
@@ -49,6 +55,7 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
   final _pin = TextEditingController(text: '$_defaultPin'), _clock = TextEditingController(text: '18');
   LedChip _chip = ledChips.first;
   bool _hidePass = true;
+  late bool _withLeds = widget.setLeds;
   _Step _step = _Step.idle;
   String _status = '';
   String? _host;
@@ -87,17 +94,12 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
     } on ArgumentError {
       return tr('El nombre de la Wi‑Fi o la clave es demasiado largo.', 'The Wi‑Fi name or password is too long.');
     }
-    return checkOutput(_output(), _chip, en: S.lang.value != 'es');
+    return _withLeds ? checkOutput(_output(), _chip, en: S.lang.value != 'es') : null;
   }
 
   /// Asks the board for its address over USB; with [ssid] also gives it the
   /// Wi-Fi first.
-  Future<WifiSetupResult?> _overUsb({String? ssid, String password = ''}) async {
-    final port = widget.port;
-    if (port == null) {
-      _show(_Step.failed, tr('Elige el puerto de la placa arriba.', 'Pick the board\'s port above.'));
-      return null;
-    }
+  Future<WifiSetupResult?> _overUsb(String port, {String? ssid, String password = ''}) async {
     SerialLink link;
     try {
       link = widget.serial(port);
@@ -120,7 +122,16 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
     }
   }
 
+  /// The port picked above, or null after telling the user to pick one.
+  String? _port() {
+    final port = widget.port;
+    if (port == null) _show(_Step.failed, tr('Elige el puerto de la placa arriba.', 'Pick the board\'s port above.'));
+    return port;
+  }
+
   Future<void> _save() async {
+    final port = _port();
+    if (port == null) return;
     final problem = _check();
     if (problem != null) {
       _show(_Step.failed, problem);
@@ -136,7 +147,8 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
     );
     // A board just installed restarts first.
     await Future<void>.delayed(widget.settle);
-    final r = await _overUsb(ssid: ssid, password: _pass.text);
+    if (!mounted) return;
+    final r = await _overUsb(port, ssid: ssid, password: _pass.text);
     if (r == null || !mounted) return;
     switch (r) {
       case WifiRefused():
@@ -156,7 +168,12 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
           ),
         );
       case WifiJoined(:final host):
-        await _sendLeds(host);
+        if (_withLeds) {
+          await _sendLeds(host);
+        } else {
+          setState(() => _host = host);
+          _show(_Step.done, '');
+        }
     }
   }
 
@@ -176,6 +193,7 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
       setState(() => _host = host);
       _show(_Step.done, '');
     } on Exception {
+      if (!mounted) return;
       setState(() => _host = host);
       _show(
         _Step.failed,
@@ -204,8 +222,10 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
   }
 
   Future<void> _findAddress() async {
+    final port = _port();
+    if (port == null) return;
     _show(_Step.wifi, tr('Preguntando su dirección a la placa por USB…', 'Asking the board for its address over USB…'));
-    final r = await _overUsb();
+    final r = await _overUsb(port);
     if (r == null || !mounted) return;
     if (r case WifiJoined(:final host)) {
       setState(() => _host = host);
@@ -262,42 +282,54 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
               ),
             ),
             const SizedBox(height: 6),
-            field(_name, tr('Nombre del letrero', 'Sign name')),
-            const SizedBox(height: 6),
-            DropdownButtonFormField<LedChip>(
-              initialValue: _chip,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: tr('Tipo de LED', 'LED type'), isDense: true),
-              items: [
-                for (final c in ledChips)
-                  DropdownMenuItem(
-                    value: c,
-                    child: Text(c.name, overflow: TextOverflow.ellipsis),
-                  ),
-              ],
-              onChanged: _busy ? null : (c) => setState(() => _chip = c ?? _chip),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _withLeds,
+              onChanged: _busy ? null : (v) => setState(() => _withLeds = v),
+              title: Text(tr('Poner también los LED (tipo, cantidad, pin)', 'Also set the LEDs (type, count, pin)')),
+              subtitle: _withLeds
+                  ? null
+                  : Text(tr('Los LED de la placa se quedan como están.', 'The board\'s LEDs stay as they are.')),
             ),
-            const SizedBox(height: 6),
-            Row(
-              children: [
-                Expanded(
-                  child: field(_count, tr('Cantidad de LED (píxeles)', 'Number of LEDs (pixels)'), number: true),
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: field(_pin, tr('Pin de datos (GPIO)', 'Data pin (GPIO)'), number: true)),
-                if (_chip.twoWire) ...[
-                  const SizedBox(width: 8),
-                  Expanded(child: field(_clock, tr('Pin de reloj', 'Clock pin'), number: true)),
+            if (_withLeds) ...[
+              field(_name, tr('Nombre del letrero', 'Sign name')),
+              const SizedBox(height: 6),
+              DropdownButtonFormField<LedChip>(
+                initialValue: _chip,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: tr('Tipo de LED', 'LED type'), isDense: true),
+                items: [
+                  for (final c in ledChips)
+                    DropdownMenuItem(
+                      value: c,
+                      child: Text(c.name, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
-              ],
-            ),
-            Text(
-              tr(
-                'El pin es donde va el cable de datos de la cinta (en muchas placas 16 o 2).',
-                'The pin is where the strip\'s data wire goes (on many boards 16 or 2).',
+                onChanged: _busy ? null : (c) => setState(() => _chip = c ?? _chip),
               ),
-              style: t.bodySmall,
-            ),
+              const SizedBox(height: 6),
+              Row(
+                children: [
+                  Expanded(
+                    child: field(_count, tr('Cantidad de LED (píxeles)', 'Number of LEDs (pixels)'), number: true),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(child: field(_pin, tr('Pin de datos (GPIO)', 'Data pin (GPIO)'), number: true)),
+                  if (_chip.twoWire) ...[
+                    const SizedBox(width: 8),
+                    Expanded(child: field(_clock, tr('Pin de reloj', 'Clock pin'), number: true)),
+                  ],
+                ],
+              ),
+              Text(
+                tr(
+                  'El pin es donde va el cable de datos de la cinta (en muchas placas 16 o 2).',
+                  'The pin is where the strip\'s data wire goes (on many boards 16 or 2).',
+                ),
+                style: t.bodySmall,
+              ),
+            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,

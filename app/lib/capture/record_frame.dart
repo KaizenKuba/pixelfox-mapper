@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 
@@ -23,10 +24,11 @@ abstract class RecordFrame {
 
   void close();
 
-  static RecordFrame? open(ScreenRect start, String title) {
+  /// [onClosed] runs once when the user closes the frame with its X.
+  static RecordFrame? open(ScreenRect start, String title, {void Function()? onClosed}) {
     if (!Platform.isWindows) return null;
     try {
-      return _Win32Frame.create(start, title);
+      return _Win32Frame.create(start, title, onClosed);
     } on Object {
       return null;
     }
@@ -63,8 +65,6 @@ typedef _CreateD = int Function(
 );
 typedef _LayeredN = Int32 Function(IntPtr, Uint32, Uint8, Uint32);
 typedef _LayeredD = int Function(int, int, int, int);
-typedef _SysColorN = Uint32 Function(Int32);
-typedef _SysColorD = int Function(int);
 typedef _HwndPtrN = Int32 Function(IntPtr, Pointer<Int32>);
 typedef _HwndPtrD = int Function(int, Pointer<Int32>);
 typedef _HwndN = Int32 Function(IntPtr);
@@ -75,17 +75,32 @@ typedef _PeekN = Int32 Function(Pointer<Uint8>, IntPtr, Uint32, Uint32, Uint32);
 typedef _PeekD = int Function(Pointer<Uint8>, int, int, int, int);
 typedef _MsgN = IntPtr Function(Pointer<Uint8>);
 typedef _MsgD = int Function(Pointer<Uint8>);
+typedef _RegisterN = Uint16 Function(Pointer<Uint8>);
+typedef _RegisterD = int Function(Pointer<Uint8>);
+typedef _ModuleN = IntPtr Function(Pointer<Utf16>);
+typedef _ModuleD = int Function(Pointer<Utf16>);
+typedef _CursorN = IntPtr Function(IntPtr, IntPtr);
+typedef _CursorD = int Function(int, int);
+typedef _BrushN = IntPtr Function(Uint32);
+typedef _BrushD = int Function(int);
 
 class _Win32Frame implements RecordFrame {
   static const _wsPopup = 0x80000000, _wsCaption = 0x00C00000, _wsThickFrame = 0x00040000;
-  static const _wsSysMenu = 0x00080000, _wsVisible = 0x10000000, _ssBlackRect = 0x4;
+  static const _wsSysMenu = 0x00080000, _wsVisible = 0x10000000;
   static const _wsExLayered = 0x00080000, _wsExTopmost = 0x8, _wsExToolWindow = 0x80;
-  static const _lwaColorKey = 0x1, _colorWindowFrame = 6, _pmRemove = 1;
+  static const _lwaColorKey = 0x1, _pmRemove = 1, _idcArrow = 32512;
+  // The inside is painted in this colour, which Windows then makes see-
+  // through and click-through (COLORREF 0x00BBGGRR; nobody draws it).
+  static const _keyColour = 0x00030201;
+  static const _className = 'PixelFoxRecordFrame';
+  static const _wndClassBytes = 80; // WNDCLASSEXW on 64-bit Windows
+  static bool _registered = false;
   static const _msgBytes = 64; // MSG is 48 bytes on 64-bit Windows
   static const _pump = Duration(milliseconds: 15);
 
   final DynamicLibrary _user;
   final int _hwnd;
+  final void Function()? _onClosed;
   final Pointer<Uint8> _msg = calloc<Uint8>(_msgBytes);
   late final Timer _timer;
   bool _closed = false;
@@ -99,27 +114,56 @@ class _Win32Frame implements RecordFrame {
   late final _translate = _user.lookupFunction<_MsgN, _MsgD>('TranslateMessage');
   late final _dispatch = _user.lookupFunction<_MsgN, _MsgD>('DispatchMessageW');
 
-  _Win32Frame._(this._user, this._hwnd) {
+  _Win32Frame._(this._user, this._hwnd, this._onClosed) {
     // The Dart thread may not run a Windows message loop: keep the frame
     // alive (paint, move, stretch, close) by handling its messages here.
     _timer = Timer.periodic(_pump, (_) => _handleMessages());
   }
 
-  static _Win32Frame create(ScreenRect r, String title) {
+  /// A window class whose window procedure is Windows' own default one:
+  /// title bar, edges and X then behave like any window (a STATIC control
+  /// would ignore the mouse everywhere).
+  static void _registerClass(DynamicLibrary user) {
+    if (_registered) return;
+    final kernel = DynamicLibrary.open('kernel32.dll');
+    final gdi = DynamicLibrary.open('gdi32.dll');
+    final module = kernel.lookupFunction<_ModuleN, _ModuleD>('GetModuleHandleW');
+    final register = user.lookupFunction<_RegisterN, _RegisterD>('RegisterClassExW');
+    final cursor = user.lookupFunction<_CursorN, _CursorD>('LoadCursorW');
+    final brush = gdi.lookupFunction<_BrushN, _BrushD>('CreateSolidBrush');
+    final defProc = user.lookup<Void>('DefWindowProcW');
+    final wc = calloc<Uint8>(_wndClassBytes);
+    final name = _className.toNativeUtf16();
+    try {
+      ByteData.sublistView(wc.asTypedList(_wndClassBytes))
+        ..setUint32(0, _wndClassBytes, Endian.little)
+        ..setInt64(8, defProc.address, Endian.little)
+        ..setInt64(24, module(nullptr), Endian.little)
+        ..setInt64(40, cursor(0, _idcArrow), Endian.little)
+        ..setInt64(48, brush(_keyColour), Endian.little)
+        ..setInt64(64, name.address, Endian.little);
+      // 0 also when the class is already there (a second app window): fine.
+      register(wc);
+      _registered = true;
+    } finally {
+      calloc.free(wc);
+      calloc.free(name);
+    }
+  }
+
+  static _Win32Frame create(ScreenRect r, String title, void Function()? onClosed) {
     final user = DynamicLibrary.open('user32.dll');
+    _registerClass(user);
     final createWindow = user.lookupFunction<_CreateN, _CreateD>('CreateWindowExW');
     final setLayered = user.lookupFunction<_LayeredN, _LayeredD>('SetLayeredWindowAttributes');
-    final sysColor = user.lookupFunction<_SysColorN, _SysColorD>('GetSysColor');
-    final cls = 'STATIC'.toNativeUtf16();
+    final cls = _className.toNativeUtf16();
     final text = title.toNativeUtf16();
     try {
-      // A plain STATIC control drawn as a "black rectangle": that colour is
-      // then made see-through, so only the title bar and edges show.
       final hwnd = createWindow(
         _wsExLayered | _wsExTopmost | _wsExToolWindow,
         cls,
         text,
-        _wsPopup | _wsCaption | _wsThickFrame | _wsSysMenu | _wsVisible | _ssBlackRect,
+        _wsPopup | _wsCaption | _wsThickFrame | _wsSysMenu | _wsVisible,
         r.x,
         r.y,
         r.width,
@@ -130,8 +174,8 @@ class _Win32Frame implements RecordFrame {
         nullptr,
       );
       if (hwnd == 0) throw StateError('CreateWindowExW failed');
-      setLayered(hwnd, sysColor(_colorWindowFrame), 255, _lwaColorKey);
-      return _Win32Frame._(user, hwnd);
+      setLayered(hwnd, _keyColour, 255, _lwaColorKey);
+      return _Win32Frame._(user, hwnd, onClosed);
     } finally {
       calloc.free(cls);
       calloc.free(text);
@@ -142,6 +186,7 @@ class _Win32Frame implements RecordFrame {
     if (_closed) return;
     if (_isWindow(_hwnd) == 0) {
       _release();
+      _onClosed?.call();
       return;
     }
     while (_peek(_msg, _hwnd, 0, 0, _pmRemove) != 0) {

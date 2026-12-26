@@ -129,4 +129,23 @@ void main() {
       expect(checkMatrix(const MatrixLayout(25, 30), 16, sign, besideSign: true), isNull);
     });
   });
+
+  test('signPart takes the screen back out of a sign + screen map', () {
+    final sign = LedMap('s', 3, 2, [0, 1, 2, -1, 3, 4]);
+    const m = MatrixLayout(4, 3);
+    final both = signWithMatrix(sign, 5, m);
+    final back = signPart(both, 5);
+    expect(back.width, 3);
+    expect(back.height, 2);
+    expect(back.cells, sign.cells);
+    // Sending the same screen again gives the same map, not a second screen.
+    expect(signWithMatrix(back, 5, m).cells, both.cells);
+  });
+
+  test('a screen next to a clock-wire sign gets a one-wire LED type', () {
+    const apa = LedOutput(type: 51, order: 0, pins: [2, 18], count: 50);
+    final setup = matrixSetup(const MatrixLayout(8, 8), 16, [apa], sign: LedMap('s', 2, 1, [0, 1]));
+    expect(setup.outputs.last.type, 22);
+    expect(setup.outputs.last.pins, [16]);
+  });
 }
