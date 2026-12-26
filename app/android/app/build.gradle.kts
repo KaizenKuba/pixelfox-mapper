@@ -1,3 +1,5 @@
+import java.util.Base64
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -36,11 +38,30 @@ android {
         }
     }
 
+    // Releases must always be signed with the same key, or Android refuses to
+    // install an update over the old app. CI passes the key in PF_KEYSTORE_B64
+    // (base64 of the .jks) and PF_KEYSTORE_PASSWORD; local builds without them
+    // fall back to the debug key.
+    val keystoreB64 = System.getenv("PF_KEYSTORE_B64")?.trim().orEmpty()
+    val keystorePassword = System.getenv("PF_KEYSTORE_PASSWORD").orEmpty()
+    val hasReleaseKey = keystoreB64.isNotEmpty() && keystorePassword.isNotEmpty()
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("pixelfox") {
+                val file = layout.buildDirectory.file("pixelfox-release.jks").get().asFile
+                file.parentFile.mkdirs()
+                file.writeBytes(Base64.getMimeDecoder().decode(keystoreB64))
+                storeFile = file
+                storePassword = keystorePassword
+                keyAlias = "pixelfox"
+                keyPassword = keystorePassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "pixelfox" else "debug")
         }
     }
 }

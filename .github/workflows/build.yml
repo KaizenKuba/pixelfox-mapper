@@ -21,8 +21,26 @@ jobs:
         with: { distribution: temurin, java-version: '21', cache: gradle }
       - uses: subosito/flutter-action@v2
         with: { channel: stable }
+      # Every release must be signed with the same key, or phones refuse the
+      # update. Builds on main stop here if the key secrets are missing.
+      - name: Check release signing key
+        if: github.ref == 'refs/heads/main'
+        env:
+          PF_KEYSTORE_B64: ${{ secrets.PF_KEYSTORE_B64 }}
+          PF_KEYSTORE_PASSWORD: ${{ secrets.PF_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$PF_KEYSTORE_B64" ] || [ -z "$PF_KEYSTORE_PASSWORD" ]; then
+            echo "::error::Secrets PF_KEYSTORE_B64 and PF_KEYSTORE_PASSWORD are missing: the APK would not install as an update."
+            exit 1
+          fi
+      # One version code for both APKs, so a phone can move between them.
+      - run: echo "force-version-code-ignoring-abi=true" >> android/gradle.properties
+        working-directory: app
       - run: flutter pub get && flutter test && flutter build apk --release && flutter build apk --release --split-per-abi
         working-directory: app
+        env:
+          PF_KEYSTORE_B64: ${{ secrets.PF_KEYSTORE_B64 }}
+          PF_KEYSTORE_PASSWORD: ${{ secrets.PF_KEYSTORE_PASSWORD }}
       - uses: actions/upload-artifact@v4
         with: { name: pixelfox-mapper-apk, path: app/build/app/outputs/flutter-apk/app-release.apk }
       - uses: actions/upload-artifact@v4
