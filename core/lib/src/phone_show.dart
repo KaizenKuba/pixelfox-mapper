@@ -107,6 +107,7 @@ class ShowPiece {
     bool? mirror,
     bool? reverse,
     PhotoMotion? motion,
+    Uint8List? photo,
   }) => ShowPiece(
     fx,
     name,
@@ -118,7 +119,7 @@ class ShowPiece {
     bright: bright ?? this.bright,
     mirror: mirror ?? this.mirror,
     reverse: reverse ?? this.reverse,
-    photo: photo,
+    photo: photo ?? this.photo,
     motion: motion ?? this.motion,
   );
 
@@ -236,7 +237,9 @@ StudioProject phoneShow(List<ShowPiece> steps, {String name = 'Mi show', List<ma
       // Rows = the LEDs found by the scan, in strip order: the board lays
       // picture rows over mapped LEDs only.
       final found = leds!.whereType<math.Point<double>>().toList();
-      images.add(recordingImage(id, s.name, photoFrames(pic, found, s.motion), found.length));
+      // A still picture is one column: small, so the board keeps it whole.
+      final frames = photoFrames(pic, found, s.motion, frames: s.motion == PhotoMotion.still ? 1 : photoFrameCount);
+      images.add(recordingImage(id, s.name, frames, found.length));
       final (repeat, speed) = photoClipTiming(dur, s.speed);
       clips.add(
         StudioClip(

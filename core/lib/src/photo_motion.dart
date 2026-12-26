@@ -3,6 +3,9 @@ import 'dart:typed_data';
 
 import 'package:image/image.dart' as img;
 
+import 'screen_record.dart';
+import 'studio.dart';
+
 /// "Mi imagen" (v0.36, Mamfred 23.12): a photo from the phone laid over
 /// the sign and moving, as one piece of "Mi show". The app renders the
 /// motion at the sign's real LED positions (one frame per picture column,
@@ -50,17 +53,27 @@ Uint8List shrinkPhoto(Uint8List bytes) {
   return Uint8List.fromList(img.encodePng(p));
 }
 
+/// [png] turned a quarter turn clockwise ("Girar 90°": a wide flag on a
+/// tall sign); unchanged when it is not a picture.
+Uint8List turnPhoto(Uint8List png) {
+  final p = img.decodeImage(png);
+  return p == null ? png : Uint8List.fromList(img.encodePng(img.copyRotate(p, angle: 90)));
+}
+
 /// One round of [motion] of [photo] over the sign: per frame, the RGB
 /// colour of every LED of [leds] (strip order; null = LED not found, dark).
-/// The photo covers the sign like a wallpaper (cut to the sign's shape,
-/// never stretched); sliding motions go round seamlessly.
+/// Moving, the photo covers the sign like a wallpaper (cut to the sign's
+/// shape, never stretched) and sliding motions go round seamlessly.
+/// [PhotoMotion.still] shows the whole photo fitted inside the sign, never
+/// cut (Mamfred 26.12: "quieta should show the whole picture"); LEDs past
+/// its edges stay dark.
 List<Uint8List> photoFrames(
   img.Image photo,
   List<math.Point<double>?> leds,
   PhotoMotion motion, {
   int frames = photoFrameCount,
 }) {
-  final fit = _Cover.of(photo, leds);
+  final fit = _Cover.of(photo, leds, whole: motion == PhotoMotion.still);
   final w = photo.width, h = photo.height;
   return [
     for (var f = 0; f < frames; f++)
@@ -92,6 +105,7 @@ List<Uint8List> photoFrames(
               x = fit.cx + dx * math.cos(a) - dy * math.sin(a);
               y = fit.cy + dx * math.sin(a) + dy * math.cos(a);
           }
+          if (fit.pads && (x < 0 || y < 0 || x > w || y > h)) continue;
           final px = photo.getPixel(x.floor().clamp(0, w - 1), y.floor().clamp(0, h - 1));
           out[i * 3] = px.r.toInt();
           out[i * 3 + 1] = px.g.toInt();
@@ -104,16 +118,30 @@ List<Uint8List> photoFrames(
 
 double _wrap(double v, int n) => v - (v / n).floorToDouble() * n;
 
-/// Where each LED falls on the photo when the photo covers the sign.
+/// Where each LED falls on the photo when the photo covers the sign, or
+/// ([whole]) when the whole photo fits inside it.
 class _Cover {
   final double left, top, wid, hgt, offX, offY, visW, visH;
 
-  const _Cover(this.left, this.top, this.wid, this.hgt, this.offX, this.offY, this.visW, this.visH);
+  /// The sign reaches past the photo's edges (whole photo shown).
+  final bool pads;
+
+  const _Cover(
+    this.left,
+    this.top,
+    this.wid,
+    this.hgt,
+    this.offX,
+    this.offY,
+    this.visW,
+    this.visH, {
+    this.pads = false,
+  });
 
   double get cx => offX + visW / 2;
   double get cy => offY + visH / 2;
 
-  factory _Cover.of(img.Image photo, List<math.Point<double>?> leds) {
+  factory _Cover.of(img.Image photo, List<math.Point<double>?> leds, {bool whole = false}) {
     var l = double.infinity, r = -double.infinity, t = double.infinity, b = -double.infinity;
     for (final p in leds) {
       if (p == null) continue;
@@ -125,13 +153,16 @@ class _Cover {
     if (l > r) return _Cover(0, 0, 1, 1, 0, 0, photo.width.toDouble(), photo.height.toDouble());
     const tiny = 1e-6;
     final wid = math.max(r - l, tiny), hgt = math.max(b - t, tiny);
+    // A sign of one row or one column has no shape to fit into: cover it.
+    if (r - l < 1e-3 || b - t < 1e-3) whole = false;
     final signAspect = wid / hgt, photoAspect = photo.width / photo.height;
-    if (photoAspect > signAspect) {
+    // Covering cuts the photo's long side; fitting whole pads the sign's.
+    if ((photoAspect > signAspect) != whole) {
       final visW = photo.height * signAspect;
-      return _Cover(l, t, wid, hgt, (photo.width - visW) / 2, 0, visW, photo.height.toDouble());
+      return _Cover(l, t, wid, hgt, (photo.width - visW) / 2, 0, visW, photo.height.toDouble(), pads: whole);
     }
     final visH = photo.width / signAspect;
-    return _Cover(l, t, wid, hgt, 0, (photo.height - visH) / 2, photo.width.toDouble(), visH);
+    return _Cover(l, t, wid, hgt, 0, (photo.height - visH) / 2, photo.width.toDouble(), visH, pads: whole);
   }
 
   (double, double) at(math.Point<double> p) {
@@ -151,4 +182,36 @@ List<Uint8List> photoFileFrames(
 }) {
   final pic = img.decodeImage(file);
   return pic == null ? const [] : photoFrames(pic, leds, motion, frames: frames);
+}
+
+/// A Studio picture from [png] (made by [shrinkPhoto]) lying over the sign
+/// like "Mi imagen": rows = the found LEDs of [leds] in strip order, one
+/// column per frame (one for [PhotoMotion.still]). [turns] quarter turns
+/// clockwise first. Null when [png] is not a picture or no LED was found.
+StudioImage? pictureOverSign(
+  String id,
+  String name,
+  Uint8List png,
+  List<math.Point<double>?> leds,
+  PhotoMotion motion, {
+  int turns = 0,
+}) {
+  final found = leds.whereType<math.Point<double>>().toList();
+  final p = _turned(png, turns);
+  if (p == null || found.isEmpty) return null;
+  final frames = photoFrames(p, found, motion, frames: motion == PhotoMotion.still ? 1 : photoFrameCount);
+  return recordingImage(id, name, frames, found.length);
+}
+
+/// First frame of [pictureOverSign] at every LED of [leds] (not found =
+/// dark), for a preview; null when [png] is not a picture.
+Uint8List? pictureOverSignPreview(Uint8List png, List<math.Point<double>?> leds, PhotoMotion motion, {int turns = 0}) {
+  final p = _turned(png, turns);
+  return p == null ? null : photoFrames(p, leds, motion, frames: 1).first;
+}
+
+img.Image? _turned(Uint8List png, int turns) {
+  final p = img.decodeImage(png);
+  if (p == null || turns % 4 == 0) return p;
+  return img.copyRotate(p, angle: 90 * (turns % 4));
 }

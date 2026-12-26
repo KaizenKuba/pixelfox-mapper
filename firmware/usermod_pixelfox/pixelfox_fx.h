@@ -414,13 +414,24 @@ struct AutoGain {
   // quieter one fades in ~0.6 s (like GEQ's falling bars), so the sign does
   // not flicker. Each effect's Sensitivity scales them afterwards.
   float bar[16] = {0};
-  // Beat finder: bass jumps clearly above its recent average.
-  float bassAvg = 0, lastBeat = -10;
+  // Beat finder: low, middle and high bands each jump clearly above their
+  // recent average (avg) and reach a good part of their own loudest level
+  // (top, falls slowly). Bass goes first; a mic that hears little bass
+  // still gets beats from the middle or the highs (Mamfred 26.12: "the
+  // bass is not detected, only mids and highs").
+  float avg[3] = {0, 0, 0}, top[3] = {0, 0, 0};
+  float lastBeat = -10;
+  // Loudest recent level of the bars: quiet mics still light the sign fully
+  // ("the brightness is very weak"). Rises at once, falls over ~6 s.
+  float peak = 0;
   // For the Info page: average light of the bars (0..1) and beats so far.
   float out = 0;
   uint32_t beats = 0;
 };
 static AutoGain autoGain;
+// How fast the remembered loudest level falls (per second) and its floor,
+// so near-silence is not blown up to full light.
+static const float SOUND_PEAK_FALL = 0.04f, SOUND_PEAK_MIN = 0.12f;
 
 // Updates the shared levels and beats once per real frame ([now] seconds).
 static void updateSound(const Audio& a, float now) {
@@ -437,11 +448,22 @@ static void updateSound(const Audio& a, float now) {
     sum += bar;
   }
   autoGain.out = sum / 16;
-  // Beats are found on the bass as the microphone hears it, so loud
+  autoGain.peak = fmaxf(autoGain.out, autoGain.peak - dt * SOUND_PEAK_FALL);
+  // Beats on the band groups as the microphone hears them, so loud
   // compressed music still has its kicks.
-  float bass = (a.bands[0] + a.bands[1] + a.bands[2] + a.bands[3]) / (4 * 255.0f);
-  bool hit = (bass > autoGain.bassAvg * 1.18f + 0.01f && bass > 0.3f) || (a.peak && a.volume > 0.25f);
-  autoGain.bassAvg += (bass - autoGain.bassAvg) * fminf(1.0f, dt / 0.6f);
+  static const int from[3] = {0, 4, 10}, to[3] = {4, 10, 16};
+  bool hit = a.peak && a.volume > 0.25f;
+  for (int g = 0; g < 3; g++) {
+    float e = 0;
+    for (int b = from[g]; b < to[g]; b++) e += a.bands[b];
+    e /= (to[g] - from[g]) * 255.0f;
+    float& av = autoGain.avg[g];
+    float& tp = autoGain.top[g];
+    tp = fmaxf(e, tp - dt * 0.05f);
+    // A group that hears almost nothing never makes beats (noise).
+    if (tp > 0.08f && e > av * 1.18f + 0.01f && e > tp * 0.55f) hit = true;
+    av += (e - av) * fminf(1.0f, dt / 0.6f);
+  }
   if (hit && now - autoGain.lastBeat > 0.28f) {
     autoGain.lastBeat = now;
     autoGain.beats++;
@@ -496,7 +518,9 @@ static void prepare(uint8_t fx, const Layout& L, float t, const Audio& a, Frame&
     for (int b = 0; b < 16; b++) f.bar[b] = clamp01(autoGain.bar[b] * g);
     f.beatAge = now - autoGain.lastBeat;
     f.beatNo = autoGain.beats;
-    f.level = clamp01(autoGain.out * 1.6f * g);
+    // Normalised to the loudest recent level, so the loud parts of the song
+    // light the sign fully whatever the mic's gain.
+    f.level = clamp01(autoGain.out / fmaxf(autoGain.peak, SOUND_PEAK_MIN) * 0.9f * g);
   } else if (usesSound(fx)) {
     // No microphone: an own steady beat (120 per minute), like Music heart.
     const float period = 0.5f;
@@ -1049,7 +1073,7 @@ static Rgb fxBeatFlash(const Layout& L, int i, const Frame& f) {
   int s = L.shape[i];
   const float flash = f.flash;
   float hue = hash2(s * 7 + 3, (int32_t)f.beatNo);
-  return hsv(hue, 0.9f - 0.4f * flash * flash, clamp01(0.12f + 0.88f * flash));
+  return hsv(hue, 0.9f - 0.4f * flash * flash, clamp01(0.25f + 0.25f * f.level + 0.75f * flash));
 }
 
 // Volume meter over the whole sign: the light rises from the bottom as
@@ -1070,9 +1094,12 @@ static Rgb fxBeatRipple(const Layout& L, int i, const Frame& f) {
   int from = (int)(hash2((int32_t)f.beatNo, 91) * n) % n;
   float d = hypotf(L.x[i] - L.partX[from], L.y[i] - L.partY[from]);
   float r = f.beatAge * 1.1f;
-  float ring = expf(-powf((d - r) / 0.05f, 2)) * f.rippleFade;
+  // Wide ring with a soft glow behind it: readable on a sign of a few
+  // LEDs per row as well as on a dense one.
+  float ring = expf(-powf((d - r) / 0.12f, 2)) * f.rippleFade;
+  float inside = d < r ? 0.35f * f.rippleFade : 0.0f;
   float hue = hash2((int32_t)f.beatNo, 5);
-  return hsv(hue + d * 0.2f, 0.9f, clamp01(0.06f + 0.25f * f.level + ring));
+  return hsv(hue + d * 0.2f, 0.9f, clamp01(0.15f + 0.35f * f.level + inside + ring));
 }
 
 static const uint8_t SHOW_LIST[] = {FX_SWEEP, FX_NEON, FX_CHASE, FX_PLASMA, FX_FIRE, FX_TRACE,

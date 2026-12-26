@@ -302,6 +302,21 @@ class _MyShowScreenState extends State<MyShowScreen> with LangAware, SingleTicke
           ),
       ],
     ),
+    const SizedBox(height: 4),
+    Text(
+      p.motion == PhotoMotion.still
+          ? tr(
+              'Quieta: se ve la imagen entera, ajustada al letrero.',
+              'Still: the whole picture shows, fitted to the sign.',
+            )
+          : tr('En movimiento la imagen llena todo el letrero.', 'Moving, the picture fills the whole sign.'),
+      style: Theme.of(context).textTheme.bodySmall,
+    ),
+    OutlinedButton.icon(
+      onPressed: () => set(p.copyWith(photo: turnPhoto(p.photo!))),
+      icon: const Icon(Icons.rotate_90_degrees_cw_outlined, size: 18),
+      label: Text(tr('Girar 90°', 'Turn 90°')),
+    ),
   ];
 
   void _snack(String text) {
