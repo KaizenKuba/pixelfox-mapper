@@ -12,6 +12,7 @@ import 'planner/strip_draw_dialog.dart';
 import 'planner/svg_import.dart';
 import 'screens/board_setup_card.dart';
 import 'strings.dart';
+import 'wled/wled_client.dart';
 import 'studio/studio_screen.dart';
 import 'studio/video_record_dialog.dart';
 
@@ -61,7 +62,10 @@ void main() {
       ),
     );
   }
-  if (env['PF_SCREEN'] == 'studio') home = const StudioScreen();
+  if (env['PF_SCREEN'] == 'studio') {
+    final host = env['PF_WLED'];
+    home = StudioScreen(wled: host == null ? null : WledClient(host));
+  }
   if (env['PF_SCREEN'] == 'board') {
     home = Scaffold(
       body: SingleChildScrollView(
