@@ -56,7 +56,6 @@ static int head = 0, count = 0;
 static uint32_t lastSlot = 0, peaks = 0;
 static float slotMic = 0;
 static bool slotPeak = false;
-static pixelfox::SoundLevel level;   // same levelling as the PF effects
 static float pfNow = 0;
 static uint32_t lastPf = 0;
 
@@ -88,9 +87,8 @@ static void loop() {
   if (pk) slotPeak = true;
   uint32_t now = millis();
   if (now - lastPf >= 20 && v >= 0) {
-    float dt = (now - lastPf) / 1000.0f;
     lastPf = now;
-    pfNow = level.step(v / 255.0f, dt > 0.5f ? 0.02f : dt, 0.5f);
+    pfNow = pixelfox::clamp01(v / 255.0f);  // what the PF effects get at Sensitivity 1x
   }
   if (now - lastSlot < 50) return;
   Sample& s = hist[head];
