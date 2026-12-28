@@ -1,6 +1,13 @@
-# Manual de Pixel Fox (versión 0.38)
+# Manual de Pixel Fox (versión 0.39)
 
 ¿Primera vez o te perdiste con tantas novedades? Lee primero la **[Guía rápida para empezar](GUIA-RAPIDA-ES.md)** (2 páginas). Después, el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.39 (tu prueba en el PC con una placa nueva):**
+- **La pantalla de inicio tiene 5 pasos** y cada uno muestra siempre su número (antes el ✓ tapaba el número y parecía que faltaban el 3 y el 5): 1 Antes de fabricar, 2 **La placa: conectar, LED y brillo**, 3 Mapa, 4 Luces y show, 5 Entregar.
+- **Placa y LED** (paso 2, §2c): todo de la placa en una pantalla. Para cada pin: tipo de LED, y sus partes en orden: **cintas** y **matrices** (ej. pin 2: LED 1–90 cinta, 91–200 matriz 10 × 11). Varias matrices, otro pin, el mapa para mover las partes, el **limitador de brillo** y los **pines del micrófono** con su nivel en vivo. Reemplaza «Tipo de LED» y «Matriz LED».
+- **Placa nueva con brillo completo**: WLED trae un limitador de 0,85 A que dejaba la placa muy tenue. La instalación por USB 0.39 ya lo trae apagado y *Placa y LED* lo muestra (enciéndelo sólo si tu fuente es chica). Una placa que ya tenías: apágalo en *Placa y LED*.
+- **Micrófono**: el PC no tiene micrófono, así que en la vista del PC y en «En vivo» los efectos de música se mueven con un **sonido de ejemplo** (por eso el medidor se movía en silencio). **Probar en el letrero** usa el micrófono de la placa y ahora muestra su nivel cada segundo: si dice 0 %, la placa no oye (cables o pines).
+- **Imágenes**: Quieta, movimiento o Girar 90° también se cambian **después**, en el panel derecho del bloque de imagen.
 
 **Lo nuevo en 0.38 (tu prueba 0.37 con el árbol):**
 - **En vivo en el letrero** ya muestra todo el letrero también con más de 480 LED (antes en Windows se perdía una parte: tu árbol se veía solo hasta la columna 15).
@@ -94,7 +101,7 @@ El mapa y los ajustes se mantienen al actualizar.
 - El sonido usa el mismo código AudioReactive que WLED 16.0.1 (tu árbol). Pines del micrófono: SD 32, WS 15, SCK 14.
 
 **Primera configuración (solo letreros nuevos):**
-- En la app: **Tipo de LED** (§2c): tipo de cinta, número de píxeles y pin. O en WLED: **Config > LED Preferences**.
+- En la app: **Placa y LED** (§2c): tipo de cinta, cintas y matrices de cada pin, brillo y micrófono.
 - No configures 2D / matriz: la app lo hace sola al enviar el mapa.
 
 ### 2b. Instalar en una placa nueva por USB (PC con Windows, desde 0.35)
@@ -114,14 +121,17 @@ Para una ESP32 **vacía** (recién comprada) o que ya no arranca. Si el letrero 
 
 Si dice que la placa no respondió: mantén apretado el botón **BOOT** de la placa, toca de nuevo **Borrar e instalar** y suéltalo cuando empiece a escribir.
 
-### 2c. Tipo de LED (desde 0.35)
+### 2c. Placa y LED (desde 0.39)
 
-En la app, pantalla principal > **Tipo de LED**. Para cada salida de la placa eliges:
-- **Cinta**: WS2812B / WS2813, **WS2815** (12 V, con línea de respaldo), WS2811 12 V (3 LED por píxel, neón y módulos), GS8208, SK6812 RGBW, WS2805 (con dos blancos), TM1814, TM1914, SM16825, UCS8903/8904, APA102 / SK9822 (dos cables: datos y reloj) y otras.
-- **Orden de colores**: si pides rojo y sale verde, cambia GRB por RGB (o BRG en algunos WS2811).
-- **Píxeles** y **pin**.
+Pantalla principal, paso 2 > **Placa y LED** (con el letrero conectado). Todo lo de la placa en un lugar:
+- **Cada salida (pin)**: tipo de LED (WS2812B, **WS2815**, WS2811 12 V, GS8208, SK6812 RGBW, WS2805, APA102 y más), orden de colores (si pides rojo y sale verde, cambia GRB por RGB) y pin.
+- **Las partes de esa salida, en el orden de la cinta**: **+ Cinta** (cuántos LED) y **+ Matriz** (ancho × alto, esquina donde empieza, por filas o columnas, zigzag). Cada parte muestra sus LED, por ejemplo *LED 91–346*. Puedes poner varias matrices y cintas en el mismo pin.
+- **Otra salida (otro pin)** para una segunda cinta o pantalla.
+- **Mapa del letrero** (a la derecha o arriba): cada color es una parte. **Arrastra** una parte para ponerla en su lugar. Las cintas escaneadas conservan la forma del escaneo; las no escaneadas se dibujan en línea (o **vertical**). En rojo: LED encima de otros.
+- **Limitador de brillo**: apagado = brillo completo (usa una fuente del tamaño correcto: el Planificador la calcula). Encendido = escribe los amperes de tu fuente.
+- **Micrófono (INMP441)**: pines SD, WS y SCK (normal 32, 15, 14) y el **nivel en vivo**: habla o pon música, debe subir.
 
-**Guardar en el letrero** lo aplica al tiro, sin reiniciar.
+**Guardar en la placa**: la placa reinicia (unos segundos) y queda con el mapa nuevo. En el Estudio cada parte es una pista propia.
 
 ## 3. La app del teléfono
 
@@ -129,7 +139,7 @@ En la app, pantalla principal > **Tipo de LED**. Para cada salida de la placa el
 2. Conecta el teléfono al Wi-Fi `WLED-AP`.
 3. Abre la app, elige **ES**, toca **Conectar**.
 
-**Desde 0.37 la pantalla principal va en 7 pasos numerados**, de arriba hacia abajo (los listos llevan ✓): 1 **Antes de fabricar** (Planificador), 2 **Poner el programa en la placa** (USB, en el PC), 3 **Letrero** (dirección y Conectar), 4 **Tipo de LED**, 5 **Mapa** (escanear o **Matriz LED**), 6 **Luces y show** (Estudio, Pintar, Efectos, Texto en vivo, Pantalla al letrero), 7 **Entregar al cliente** (instalación, horario, modo cliente).
+**Desde 0.39 la pantalla principal va en 5 pasos numerados**, de arriba hacia abajo (los listos llevan ✓ al lado del número): 1 **Antes de fabricar** (Planificador), 2 **La placa: conectar, LED y brillo** (instalar por USB en el PC, dirección y Conectar, Mis letreros, **Placa y LED**), 3 **Mapa** (escanear las cintas con forma; las matrices van en *Placa y LED*), 4 **Luces y show** (Estudio, Pintar, Efectos, Texto en vivo, Pantalla al letrero), 5 **Entregar al cliente** (instalación, horario, modo cliente).
 
 En esos pasos encuentras:
 - **Escanear letrero**: crea el mapa con la cámara (también **por grupos**, para letreros grandes).
@@ -540,16 +550,9 @@ La forma del letrero se pone encima de esa parte de la pantalla sin estirarla, y
 
 ¿Quieres que quede en el letrero **sin el PC**? Usa **Grabar pantalla** en el Estudio (§7b, punto 9d): graba unos segundos y queda como clip del show.
 
-## 19. Matriz LED: pantalla rectangular (desde 0.37)
+## 19. Matriz LED: pantalla rectangular
 
-Para pantallas de píxeles en filas (por ejemplo 25 × 30) o un árbol hecho con tubos iguales. No hace falta escanear: el orden de los LED se sabe.
-1. Pantalla principal, paso 5 (**Mapa**): **Matriz LED (pantalla rectangular)**.
-2. Escribe **ancho** y **alto** (en LED), la **esquina donde empieza** la cinta, si va por **filas** o **columnas**, y si es **zigzag** (cada fila vuelve en sentido contrario, lo normal) o todas en el mismo sentido. La vista previa muestra el recorrido con números.
-3. Elige el **pin** de la pantalla.
-4. **Añadir junto al letrero escaneado** (si la placa ya tiene un letrero): la pantalla va como otra salida, en otro pin, y el letrero sigue igual. En el Estudio aparece la pista **Pantalla** con sus propios efectos. Si la apagas, la pantalla reemplaza al letrero (la app pregunta antes).
-5. **Enviar al letrero**: la placa reinicia y queda lista para efectos, el Estudio y las grabaciones.
-
-Puedes volver y cambiar el tamaño cuando quieras: se reemplaza la pantalla anterior, no se agrega otra.
+Desde 0.39 las matrices (pantallas de píxeles en filas, o un árbol de tubos iguales) se ponen en **Placa y LED** (§2c): **+ Matriz** en la salida de su pin. No hace falta escanear: el orden de los LED se sabe. Escribe **ancho** y **alto**, la **esquina donde empieza**, **filas o columnas** y **zigzag**. Puedes tener varias, junto al letrero escaneado, y moverlas en el mapa. Una matriz hecha con 0.37 aparece sola en *Placa y LED*.
 
 ## 11. Problemas frecuentes
 
