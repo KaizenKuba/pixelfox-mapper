@@ -1,6 +1,13 @@
-# Manual de Pixel Fox (versión 0.39)
+# Manual de Pixel Fox (versión 0.40)
 
 ¿Primera vez o te perdiste con tantas novedades? Lee primero la **[Guía rápida para empezar](GUIA-RAPIDA-ES.md)** (2 páginas). Después, el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.40 (arreglos de tu prueba 0.39 con el árbol):**
+- **La placa confirma lo guardado.** Después de **Guardar en la placa**, la app lee la placa otra vez: pin, cantidad de LED, matriz y mapa. Si todo calza dice **✓ La placa confirmó lo guardado** (por ejemplo *pin 2: 782 LED, matriz 23×34 por columnas*). Si algo no quedó, lo dice en rojo, punto por punto (§2c).
+- **Probar el orden en el letrero** (en *Placa y LED*, antes de guardar): el letrero prende la **primera fila en rojo**, la **primera columna en verde** y el **LED 1 en blanco**. Si en tu árbol la fila roja sale vertical, elige **Por columnas** o cambia la esquina, y mira otra vez. Así se ve al tiro si el orden está bien.
+- **Micrófono analógico MAX4466** (1 cable): en *Placa y LED* elige **Analógico MAX4466** y el pin de OUT (normal 34). Sólo en la ESP32 clásica, pines 32 a 39.
+- **Buscar placas en la red** (pantalla principal, paso 2, y en el Estudio **Conectar a una placa…**): encuentra la placa aunque haya cambiado de dirección después de actualizar. **Para volver a conectar NO uses «Instalar en una placa nueva (USB)»**: eso borra la placa entera (Wi‑Fi, LED, matriz y mapa).
+- **Estudio > Letrero**: muestra qué mapa recibió de la placa (LED, ancho × alto, grupos) y tiene **Leer el letrero otra vez**.
 
 **Lo nuevo en 0.39 (tu prueba en el PC con una placa nueva):**
 - **La pantalla de inicio tiene 5 pasos** y cada uno muestra siempre su número (antes el ✓ tapaba el número y parecía que faltaban el 3 y el 5): 1 Antes de fabricar, 2 **La placa: conectar, LED y brillo**, 3 Mapa, 4 Luces y show, 5 Entregar.
@@ -129,9 +136,10 @@ Pantalla principal, paso 2 > **Placa y LED** (con el letrero conectado). Todo lo
 - **Otra salida (otro pin)** para una segunda cinta o pantalla.
 - **Mapa del letrero** (a la derecha o arriba): cada color es una parte. **Arrastra** una parte para ponerla en su lugar. Las cintas escaneadas conservan la forma del escaneo; las no escaneadas se dibujan en línea (o **vertical**). En rojo: LED encima de otros.
 - **Limitador de brillo**: apagado = brillo completo (usa una fuente del tamaño correcto: el Planificador la calcula). Encendido = escribe los amperes de tu fuente.
-- **Micrófono (INMP441)**: pines SD, WS y SCK (normal 32, 15, 14) y el **nivel en vivo**: habla o pon música, debe subir.
+- **Micrófono**: **INMP441 (3 cables)** con pines SD, WS y SCK (normal 32, 15, 14), o **Analógico MAX4466 (1 cable)** con el pin OUT (normal 34, sólo ESP32 clásica). Abajo el **nivel en vivo**: habla o pon música, debe subir.
+- **Probar el orden en el letrero** (desde 0.40): fila 1 en rojo, columna 1 en verde, LED 1 en blanco. Si no calza con tu letrero, cambia esquina, filas/columnas o zigzag; el letrero se actualiza al tiro. **Dejar de probar** cuando esté bien.
 
-**Guardar en la placa**: la placa reinicia (unos segundos) y queda con el mapa nuevo. En el Estudio cada parte es una pista propia.
+**Guardar en la placa**: la placa reinicia (unos segundos) y queda con el mapa nuevo. **Desde 0.40 la app lee la placa otra vez** y dice **✓ La placa confirmó lo guardado**, o en rojo qué no quedó (por ejemplo *la placa usa el pin 16, no el 2*). En ese caso toma una foto de la pantalla y mándamela. En el Estudio cada parte es una pista propia.
 
 ## 3. La app del teléfono
 

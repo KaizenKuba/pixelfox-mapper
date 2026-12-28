@@ -138,8 +138,12 @@ class _UsbInstallScreenState extends State<UsbInstallScreen> with LangAware {
         title: Text(tr('¿Borrar la placa?', 'Erase the board?')),
         content: Text(
           tr(
-            'Se borra todo lo que tiene la placa (programa, Wi-Fi, mapa y shows) y se instala Pixel Fox desde cero.',
-            'Everything on the board is erased (program, Wi-Fi, map and shows) and Pixel Fox is installed from scratch.',
+            'Se borra todo lo que tiene la placa (programa, Wi-Fi, LED, matriz, mapa y shows) y se instala Pixel Fox '
+                'desde cero.\n\nSi la placa ya tiene Pixel Fox y solo quieres conectarla, no la borres: cancela y usa '
+                '«Buscar placas en la red» en la pantalla de inicio.',
+            'Everything on the board is erased (program, Wi-Fi, LEDs, matrix, map and shows) and Pixel Fox is '
+                'installed from scratch.\n\nIf the board already has Pixel Fox and you only want to connect it, do not '
+                'erase it: cancel and use "Find boards on the network" on the start screen.',
           ),
         ),
         actions: [

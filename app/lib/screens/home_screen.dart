@@ -29,6 +29,7 @@ import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'signs_screen.dart';
 import 'board_led_screen.dart';
+import 'find_board_dialog.dart';
 import 'live_text_screen.dart';
 import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
@@ -88,6 +89,15 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
 
   Future<void> _openSigns() async {
     final host = await Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => const SignsScreen()));
+    if (host == null || !mounted) return;
+    _host.text = host;
+    await _connect();
+  }
+
+  /// A board that got a new address (restart, update) is found again
+  /// without reinstalling it.
+  Future<void> _findBoard() async {
+    final host = await showFindBoardDialog(context);
     if (host == null || !mounted) return;
     _host.text = host;
     await _connect();
@@ -357,13 +367,20 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                   ),
                 ],
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  icon: const Icon(Icons.storefront_outlined),
-                  label: Text(tr('Mis letreros', 'My signs')),
-                  onPressed: _busy ? null : _openSigns,
-                ),
+              Wrap(
+                spacing: 8,
+                children: [
+                  TextButton.icon(
+                    icon: const Icon(Icons.wifi_find),
+                    label: Text(tr('Buscar placas en la red', 'Find boards on the network')),
+                    onPressed: _busy ? null : _findBoard,
+                  ),
+                  TextButton.icon(
+                    icon: const Icon(Icons.storefront_outlined),
+                    label: Text(tr('Mis letreros', 'My signs')),
+                    onPressed: _busy ? null : _openSigns,
+                  ),
+                ],
               ),
               if (_info != null)
                 ListTile(

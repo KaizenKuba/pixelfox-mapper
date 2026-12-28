@@ -18,6 +18,7 @@ import '../main.dart' show fox;
 import '../strings.dart';
 import '../wled/effects.dart';
 import '../wled/sign_loader.dart';
+import '../screens/find_board_dialog.dart';
 import '../wled/wled_client.dart';
 import 'picture_import_dialog.dart';
 import '../screens/board_led_screen.dart' show micText;
@@ -121,7 +122,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   /// Starred library items: "fx:PF Fire", "preset:ID", "img:ID".
   final Set<String> _favs = {};
 
-  WledClient? get _wled => widget.wled;
+  /// The board the Studio talks to: the start screen's, or another one
+  /// found from the Studio ("Conectar", Mamfred 28.12).
+  late WledClient? _board = widget.wled;
+  WledClient? get _wled => _board;
 
   @override
   void initState() {
@@ -437,6 +441,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _tryMicTimer?.cancel();
     if (_live) _wled?.release();
     if (_tryingId != null) _wled?.playStudioShow().ignore();
+    // A board connected from the Studio is the Studio's own.
+    if (!identical(_board, widget.wled)) _board?.close();
     super.dispose();
   }
 
@@ -470,14 +476,19 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   // ------------------------------------------------------------ sign map
 
-  Future<void> _loadSign() async {
+  /// Reads the map (and the board's groups) from the sign. With
+  /// [refreshGroups] the groups that came from the board (ids "scan…") are
+  /// replaced by the board's current ones, so tracks follow a new layout
+  /// from "Placa y LED" or another board; the user's own groups stay.
+  Future<void> _loadSign({bool refreshGroups = false}) async {
     setState(() => _busy = tr('Leyendo el letrero...', 'Reading the sign...'));
     try {
       SignMap? map;
       if (_wled != null) map = await _signFromBoard(_wled!);
       map ??= await _demoSign();
       _p.map = map;
-      if (_wled != null && _p.groups.isEmpty) {
+      if (refreshGroups) _p.groups.removeWhere((g) => g.id.startsWith('scan'));
+      if (_wled != null && (refreshGroups || _p.groups.isEmpty)) {
         final g = await groupsFromBoard(_wled!);
         if (g.isNotEmpty) {
           _p.groups.addAll(g);
@@ -1339,23 +1350,62 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _signSettings() async {
     final map = _p.map;
     if (map == null) return;
-    final ok = await showDialog<bool>(
+    var w = 0, h = 0;
+    for (final p in map.leds) {
+      if (p == null) continue;
+      w = math.max(w, p.x.round() + 1);
+      h = math.max(h, p.y.round() + 1);
+    }
+    final board = _wled;
+    final pick = await showDialog<String>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text(tr('Letrero', 'Sign')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [Text('${map.length} LEDs · ${_p.groups.length} ${tr('grupos', 'groups')}')],
+          children: [
+            Text(
+              board == null
+                  ? tr('Sin placa: el Estudio muestra un letrero de ejemplo.', 'No board: the Studio shows an example sign.')
+                  : '${tr('Placa', 'Board')}: ${board.host}',
+            ),
+            Text('${map.length} LEDs · ${tr('mapa', 'map')} $w×$h · ${_p.groups.length} ${tr('grupos', 'groups')}'),
+            const SizedBox(height: 8),
+            Text(
+              tr(
+                'El Estudio lee el mapa de la placa al abrirse. Si cambiaste «Placa y LED», léelo otra vez.',
+                'The Studio reads the board map when it opens. If you changed "Board and LEDs", read it again.',
+              ),
+              style: Theme.of(c).textTheme.bodySmall,
+            ),
+          ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(S.of('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('OK')),
+          TextButton(onPressed: () => Navigator.pop(c, 'find'), child: Text(tr('Conectar a una placa…', 'Connect to a board…'))),
+          if (board != null)
+            TextButton(onPressed: () => Navigator.pop(c, 'reload'), child: Text(tr('Leer el letrero otra vez', 'Read the sign again'))),
+          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
         ],
       ),
     );
-    if (ok != true) return;
-    setState(() {});
+    if (!mounted || pick == null) return;
+    if (pick == 'find') {
+      final host = await showFindBoardDialog(context);
+      if (host == null || !mounted) return;
+      // Stop "Probar en el letrero" and live view on the old board first.
+      if (_tryingId != null) await _stopTry();
+      if (!mounted) return;
+      if (_live) _wled?.release();
+      final old = _board;
+      setState(() {
+        _live = false;
+        _board = WledClient(host);
+        _boardEffects = null;
+      });
+      if (old != null && !identical(old, widget.wled)) old.close();
+    }
+    await _loadSign(refreshGroups: true);
   }
 
   Future<void> _send() async {

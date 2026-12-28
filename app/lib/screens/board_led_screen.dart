@@ -28,9 +28,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   static const layoutFile = '/pflayout.json';
   static const scanFile = '/pfscan.json';
   static const _maxBootTries = 10;
-
-  /// Default INMP441 pins of the classic ESP32 build (firmware/build.sh).
-  static const _defaultMic = [32, 15, 14];
+  static const _readBackTries = 3;
 
   BoardLayout? _layout;
 
@@ -40,8 +38,15 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
 
   static const _emptyScan = '{"n":"empty","width":1,"height":1,"map":[-1]}';
   List<String?> _chipIds = [];
-  List<int> _mic = _defaultMic;
-  List<int> _micSaved = _defaultMic;
+  MicSetup _mic = MicSetup.standard;
+  MicSetup _micSaved = MicSetup.standard;
+
+  /// "Probar el orden en el letrero" is showing the test frame.
+  bool _testing = false;
+
+  /// False on an ESP32-S3 and other chips: WLED reads an analog microphone
+  /// only on the classic ESP32 (/json/info "arch" is then "esp32").
+  bool _analogOk = true;
   String _micLevel = '';
   int? _selected;
   bool _sending = false;
@@ -59,6 +64,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   @override
   void dispose() {
     _micTimer?.cancel();
+    if (_testing) widget.wled.release();
     super.dispose();
   }
 
@@ -85,7 +91,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         stripName: tr('Cinta', 'Strip'),
         matrixName: tr('Matriz', 'Matrix'),
       );
-      final mic = _micPins(cfg);
+      final mic = MicSetup.fromCfg(cfg);
       if (!mounted) return;
       setState(() {
         // The limiter as the board has it now (it may differ from the file).
@@ -101,30 +107,31 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     }
   }
 
-  static List<int> _micPins(Map<String, dynamic> cfg) {
-    final pins =
-        ((((cfg['um'] as Map?)?['AudioReactive'] as Map?)?['digitalmic'] as Map?)?['pin'] as List?) ?? const [];
-    final p = [for (final v in pins.take(3)) (v as num?)?.toInt() ?? -1];
-    return p.length == 3 ? p : _defaultMic;
-  }
-
   /// The board's own microphone check (/json/info, "Pixel Fox mic").
   Future<void> _readMic() async {
     try {
-      final u = (await widget.wled.infoJson())['u'] as Map?;
+      final info = await widget.wled.infoJson();
+      final u = info['u'] as Map?;
       final m = u?['Pixel Fox mic'] as List?;
       final e = u?['Pixel Fox sound in effects'] as List?;
+      final arch = info['arch'] as String?;
       if (!mounted) return;
-      setState(() => _micLevel = micText(m, e));
+      setState(() {
+        _micLevel = micText(m, e);
+        if (arch != null) _analogOk = arch == 'esp32';
+      });
     } on Exception {
       // The board is busy (restarting): try again on the next tick.
     }
   }
 
-  void _setLayout(BoardLayout l) => setState(() {
-    _layout = l;
-    _done = null;
-  });
+  void _setLayout(BoardLayout l) {
+    setState(() {
+      _layout = l;
+      _done = null;
+    });
+    _retest();
+  }
 
   void _setOutput(int i, BoardOutput o) {
     final l = _layout!;
@@ -163,7 +170,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
 
   void _addOutput() {
     final l = _layout!;
-    final used = {for (final o in l.outputs) ...o.led.pins, ..._mic};
+    final used = {for (final o in l.outputs) ...o.led.pins, ..._mic.usedPins};
     final pin = matrixPins.firstWhere((p) => !used.contains(p), orElse: () => 2);
     final like = l.outputs.isNotEmpty ? l.outputs.first.led : const LedOutput(type: 22, order: 0, pins: [2], count: 0);
     final led = LedOutput(type: like.type, order: like.order, pins: [pin], count: 0);
@@ -205,7 +212,9 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       setState(() => _error = problem);
       return;
     }
+    if (_testing) widget.wled.release();
     setState(() {
+      _testing = false;
       _sending = true;
       _error = null;
       _done = null;
@@ -214,18 +223,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     try {
       final map = l.toLedMap();
       final mapText = map.toWledJson();
-      await w.setConfig({
-        ...l.cfg(),
-        if (_mic.join(',') != _micSaved.join(','))
-          'um': {
-            'AudioReactive': {
-              'enabled': true,
-              'digitalmic': {
-                'pin': [..._mic, -1],
-              },
-            },
-          },
-      });
+      await w.setConfig({...l.cfg(), if (_mic != _micSaved) ..._mic.toCfg()});
       await w.uploadLedmap(mapText);
       await w.setMatrix(map.width, map.height);
       await _upload(l.groupsJson(), '/pfgroups.json');
@@ -248,14 +246,32 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
           // Still restarting.
         }
       }
+      // Read everything back: say plainly when the board did not keep it
+      // (Mamfred 28.12: WLED showed another count, pin and matrix).
+      final sentMic = _mic != _micSaved ? _mic : null;
+      final wrong = back ? await _checkBoard(l, mapText, sentMic) : null;
       if (!mounted) return;
       setState(() {
-        _micSaved = _mic;
-        if (back) {
-          _done = tr(
-            'Guardado en la placa: ${l.total} LED. En el Estudio cada parte tiene su propia pista.',
-            'Saved on the board: ${l.total} LEDs. In the Studio every piece has its own track.',
+        if (wrong != null && wrong.isEmpty && sentMic != null) _micSaved = sentMic;
+        if (back && wrong == null) {
+          _error = tr(
+            'Se guardó, pero no pude leer la placa para revisarlo. Toca «Guardar en la placa» otra vez en un momento.',
+            'Saved, but I could not read the board to check it. Tap "Save to the board" again in a moment.',
           );
+        } else if (back && wrong!.isEmpty) {
+          _done = tr(
+            '✓ La placa confirmó lo guardado: ${_summary(l)}. En el Estudio cada parte tiene su propia pista.',
+            '✓ The board confirmed what was saved: ${_summary(l)}. In the Studio every piece has its own track.',
+          );
+        } else if (back) {
+          _error = [
+            tr('La placa NO quedó como lo guardaste:', 'The board did NOT keep what you saved:'),
+            ...wrong!.map((w) => '• $w'),
+            tr(
+              'Toca «Guardar en la placa» otra vez. Si sigue igual, mándanos una captura de esta pantalla.',
+              'Tap "Save to the board" again. If it stays the same, send us a screenshot of this screen.',
+            ),
+          ].join('\n');
         } else {
           _error = tr(
             'Se guardó, pero la placa no volvió después de reiniciar. Espera un momento y conecta otra vez.',
@@ -270,11 +286,81 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     }
   }
 
+  /// What the board has now compared with [l] (and [mic] when it was
+  /// sent): empty = all kept, null = the board could not be read. Right
+  /// after the restart a read can time out, so it is tried a few times.
+  Future<List<String>?> _checkBoard(BoardLayout l, String mapText, MicSetup? mic) async {
+    for (var i = 0; i < _readBackTries; i++) {
+      try {
+        final cfg = await widget.wled.config();
+        final map = await widget.wled.ledmap();
+        final en = S.lang.value == 'en';
+        return [
+          ...boardMismatches(l, cfg, map, wantMap: mapText, en: en),
+          if (mic != null && !mic.sameOnBoard(MicSetup.fromCfg(cfg)))
+            tr('El micrófono no quedó como lo guardaste.', 'The microphone was not kept as you saved it.'),
+        ];
+      } on Exception {
+        await Future<void>.delayed(const Duration(seconds: 2));
+      }
+    }
+    return null;
+  }
+
+  /// "pin 2: 782 LED, matriz 23×34" for every output.
+  static String _summary(BoardLayout l) => [
+    for (final o in l.outputs)
+      '${tr('pin', 'pin')} ${o.led.pins.isEmpty ? '-' : o.led.pins.first}: ${o.count} LED'
+          '${o.pieces.where((p) => p.matrix != null).map((p) => ', ${tr('matriz', 'matrix')} ${p.matrix!.width}×${p.matrix!.height}${p.matrix!.vertical ? ' ${tr('por columnas', 'by columns')}' : ''}').join()}',
+  ].join(' · ');
+
+  /// Lights the real sign with the layout on screen (not saved yet): top
+  /// row red, left column green, LED 1 white in every piece. If the red
+  /// line is not on top of the real matrix, the corner or "by columns" is
+  /// wrong (Mamfred's tree 28.12).
+  Future<void> _toggleTest() async {
+    final l = _layout;
+    if (l == null) return;
+    if (_testing) {
+      widget.wled.release();
+      setState(() => _testing = false);
+      return;
+    }
+    // On before the first wait, so leaving the screen or saving meanwhile
+    // turns it off (dispose and _save release when _testing is set).
+    setState(() => _testing = true);
+    try {
+      await widget.wled.prepareLive();
+      if (!mounted || !_testing) {
+        widget.wled.release();
+        return;
+      }
+      await widget.wled.show(orderTestFrame(l));
+      if (!mounted || !_testing) widget.wled.release();
+    } on Exception catch (e) {
+      widget.wled.release();
+      if (mounted) {
+        setState(() {
+          _testing = false;
+          _error = '${S.of('error')}: $e';
+        });
+      }
+    }
+  }
+
+  /// The test frame follows every change while it is on.
+  void _retest() {
+    final l = _layout;
+    if (_testing && l != null) widget.wled.show(orderTestFrame(l)).ignore();
+  }
+
   Future<void> _upload(String text, String path) => widget.wled.uploadFile(Uint8List.fromList(utf8.encode(text)), path);
 
   String? _micProblem(BoardLayout l) {
     final pins = {for (final o in l.outputs) ...o.led.pins};
-    final clash = _mic.where(pins.contains).toList();
+    final bad = _mic.problem(en: S.lang.value == 'en');
+    if (bad != null) return bad;
+    final clash = _mic.usedPins.where(pins.contains).toList();
     if (clash.isEmpty) return null;
     return tr(
       'El pin ${clash.first} es del micrófono: elige otro para los LED.',
@@ -353,8 +439,10 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         Text(tr('Mapa del letrero', 'Sign map'), style: t.titleMedium),
         Text(
           tr(
-            'Cada color es una parte. Arrastra una parte para moverla.',
-            'Each colour is one piece. Drag a piece to move it.',
+            'Cada color es una parte. El punto blanco es el LED 1 de la parte y la línea muestra el orden de los LED. '
+                'Arrastra una parte para moverla.',
+            'Each colour is one piece. The white dot is the piece\'s LED 1 and the line shows the LED order. '
+                'Drag a piece to move it.',
           ),
           style: t.bodySmall,
         ),
@@ -429,6 +517,8 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       _powerCard(l),
       _micCard(),
       const SizedBox(height: 8),
+      _testCard(),
+      const SizedBox(height: 8),
       Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
@@ -492,6 +582,41 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     );
   }
 
+  Widget _testCard() {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('¿Está bien el orden de los LED?', 'Is the LED order right?'), style: t.titleMedium),
+            const SizedBox(height: 4),
+            Text(
+              tr(
+                'Prueba en el letrero: arriba debe verse ROJO, a la izquierda VERDE y el LED 1 en BLANCO. '
+                    'Si no, cambia la esquina o «Por columnas» y después guarda.',
+                'Test on the sign: the top must be RED, the left GREEN and LED 1 WHITE. '
+                    'If not, change the corner or "By columns", then save.',
+              ),
+              style: t.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: Icon(_testing ? Icons.stop : Icons.lightbulb_outline),
+              label: Text(
+                _testing
+                    ? tr('Dejar de probar', 'Stop the test')
+                    : tr('Probar el orden en el letrero', 'Test the order on the sign'),
+              ),
+              onPressed: _sending ? null : _toggleTest,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   static String _amps(int ma) {
     final a = (ma / 1000).toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
     return S.lang.value == 'es' ? a.replaceAll('.', ',') : a;
@@ -546,27 +671,71 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   Widget _micCard() {
     final t = Theme.of(context).textTheme;
     final names = [tr('SD (datos)', 'SD (data)'), 'WS', 'SCK'];
+    final analog = _mic.kind == MicKind.analog;
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(tr('Micrófono (INMP441)', 'Microphone (INMP441)'), style: t.titleMedium),
+            Text(tr('Micrófono', 'Microphone'), style: t.titleMedium),
             const SizedBox(height: 6),
+            SegmentedButton<MicKind>(
+              segments: [
+                ButtonSegment(value: MicKind.i2s, label: Text(tr('INMP441 (3 cables)', 'INMP441 (3 wires)'))),
+                ButtonSegment(
+                  value: MicKind.analog,
+                  enabled: _analogOk || analog,
+                  label: Text(tr('Analógico MAX4466 (1 cable)', 'Analog MAX4466 (1 wire)')),
+                ),
+              ],
+              selected: {_mic.kind},
+              onSelectionChanged: (v) => setState(() {
+                _mic = _mic.copyWith(kind: v.first);
+                _rev++;
+              }),
+            ),
+            const SizedBox(height: 8),
             Wrap(
               spacing: 12,
               runSpacing: 8,
-              children: [
-                for (var k = 0; k < 3; k++)
-                  NumberField(
-                    key: ValueKey('mic$k-$_rev'),
-                    label: names[k],
-                    value: _mic[k],
-                    onChanged: (v) => setState(() => _mic = [..._mic]..[k] = v),
-                  ),
-              ],
+              children: analog
+                  ? [
+                      NumberField(
+                        key: ValueKey('mica-$_rev'),
+                        label: tr('Pin (OUT)', 'Pin (OUT)'),
+                        value: _mic.analogPin,
+                        onChanged: (v) => setState(() => _mic = _mic.copyWith(analogPin: v)),
+                      ),
+                    ]
+                  : [
+                      for (var k = 0; k < 3; k++)
+                        NumberField(
+                          key: ValueKey('mic$k-$_rev'),
+                          label: names[k],
+                          value: _mic.i2sPins[k],
+                          onChanged: (v) => setState(() => _mic = _mic.copyWith(i2sPins: [..._mic.i2sPins]..[k] = v)),
+                        ),
+                    ],
             ),
+            if (!_analogOk && !analog)
+              Text(
+                tr(
+                  'Esta placa no es una ESP32 clásica: el micrófono analógico no funciona en ella.',
+                  'This board is not a classic ESP32: the analog microphone does not work on it.',
+                ),
+                style: t.bodySmall,
+              ),
+            if (analog)
+              Text(
+                tr(
+                  'Solo en la ESP32 clásica, en los pines ${analogMicPins.join(', ')}. Al cambiar el tipo de '
+                      'micrófono, desenchufa la placa un momento después de guardar.',
+                  'Only on the classic ESP32, on pins ${analogMicPins.join(', ')}. After changing the microphone '
+                      'type, unplug the board for a moment after saving.',
+                ),
+                style: t.bodySmall,
+              ),
             const SizedBox(height: 6),
             Text(
               _micLevel.isEmpty ? tr('Leyendo el micrófono…', 'Reading the microphone…') : _micLevel,
@@ -722,6 +891,16 @@ class _PieceRow extends StatelessWidget {
                       ),
                     ],
             ),
+            if (m != null)
+              Text(
+                tr(
+                  'Por columnas = los LED suben o bajan por cada tubo (como el árbol). En WLED, «2D Configuration» '
+                      'siempre muestra una cuadrícula simple: el orden real va en el mapa de la placa.',
+                  'By columns = the LEDs run up or down each tube (like the tree). In WLED, "2D Configuration" always '
+                      'shows a plain grid: the real order is in the board map.',
+                ),
+                style: t.bodySmall,
+              ),
           ],
         ),
       ),

@@ -56,7 +56,7 @@ void main() {
       }
       return http.Response('not found', 404);
     });
-    tester.view.physicalSize = const Size(1400, 1600);
+    tester.view.physicalSize = const Size(1400, 2600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await http.runWithClient(() async {
@@ -94,7 +94,8 @@ void main() {
     expect(ins.single, containsPair('len', 346));
     expect(ins.single, containsPair('maxpwr', 0));
     expect(posted.first.containsKey('um'), isFalse);
-    expect(find.textContaining('Guardado en la placa: 346 LED'), findsOneWidget);
+    // This mock board keeps its old 90 LEDs: the read-back says so.
+    expect(find.textContaining('la placa tiene 90 LED, no 346'), findsOneWidget);
   });
 
   test('micText says when the board hears nothing or has no mic', () {
