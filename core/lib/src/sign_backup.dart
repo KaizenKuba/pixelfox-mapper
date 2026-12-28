@@ -13,6 +13,9 @@ const knownSignFiles = [
   '/pfpaint.txt',
   '/pfphoto.jpg',
   '/pfphoto.json',
+  '/pflayout.json',
+  '/pfscan.json',
+  '/pfmatrix.json',
 ];
 
 /// Board files that never go in a backup: Wi-Fi passwords and the web UI.

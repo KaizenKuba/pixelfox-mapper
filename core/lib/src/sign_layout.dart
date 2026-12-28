@@ -26,20 +26,27 @@ class SignPiece {
   final int x, y;
 
   /// A strip that is not in the scan is drawn as a straight line: down
-  /// when [vertical], else to the right.
+  /// when [vertical], else to the right (in rows of [stripRow] LEDs).
   final bool vertical;
 
-  const SignPiece.strip(this.name, this.ledCount, {this.x = 0, this.y = 0, this.vertical = false})
+  /// Where the scan found each LED of a strip, from the piece's corner
+  /// (null = not found). It moves with the piece, whatever its LED
+  /// numbers become. Kept in /pfscan.json, not in /pflayout.json.
+  final List<({int x, int y})?>? shape;
+
+  const SignPiece.strip(this.name, this.ledCount, {this.x = 0, this.y = 0, this.vertical = false, this.shape})
     : kind = PieceKind.strip,
       matrix = null;
 
   const SignPiece.matrix(this.name, MatrixLayout this.matrix, {this.x = 0, this.y = 0})
     : kind = PieceKind.matrix,
       ledCount = 0,
-      vertical = false;
+      vertical = false,
+      shape = null;
 
   int get count => kind == PieceKind.matrix ? matrix!.count : ledCount;
 
+  /// A new LED count drops the scanned [shape] (it no longer fits).
   SignPiece copyWith({String? name, int? ledCount, MatrixLayout? matrix, int? x, int? y, bool? vertical}) =>
       kind == PieceKind.matrix
       ? SignPiece.matrix(name ?? this.name, matrix ?? this.matrix!, x: x ?? this.x, y: y ?? this.y)
@@ -49,7 +56,11 @@ class SignPiece {
           x: x ?? this.x,
           y: y ?? this.y,
           vertical: vertical ?? this.vertical,
+          shape: ledCount == null || ledCount == this.ledCount ? shape : null,
         );
+
+  SignPiece _withShape(List<({int x, int y})?>? shape, {int? x, int? y}) =>
+      SignPiece.strip(name, ledCount, x: x ?? this.x, y: y ?? this.y, vertical: vertical, shape: shape);
 
   Map<String, dynamic> toJson() => {
     'kind': kind.name,
@@ -92,6 +103,10 @@ typedef PieceRange = ({int output, int piece, int first, int last, SignPiece p})
 
 /// Most LEDs one ESP32 board drives.
 const boardMaxLeds = 4096;
+
+/// A straight strip (not scanned) is drawn in rows of this many LEDs, so a
+/// long strip still fits WLED's map ([MatrixLayout.maxSide] per side).
+const stripRow = 64;
 
 /// The whole board (Mamfred 28.12, "Placa y LED"): outputs with their
 /// pieces, plus the brightness limiter. Pieces are numbered along the
@@ -142,13 +157,12 @@ class BoardLayout {
     };
   }
 
-  /// The map of the whole board. Strip pieces take their LEDs' places from
-  /// [scan] when it has them (moved so the piece's corner is at x, y);
-  /// otherwise they are drawn as a straight line. Matrices are drawn from
-  /// their wiring. Where two pieces cover a cell, the later one wins
-  /// ([overlaps] tells).
-  LedMap toLedMap({LedMap? scan, String name = 'Pixel Fox'}) {
-    final placed = _placed(scan);
+  /// The map of the whole board. Strip pieces use their scanned [SignPiece.shape]
+  /// when they have one; otherwise they are drawn as a straight line.
+  /// Matrices are drawn from their wiring. Where two pieces cover a cell,
+  /// the later one wins ([overlaps] tells).
+  LedMap toLedMap({String name = 'Pixel Fox'}) {
+    final placed = _placed();
     var w = 1, h = 1;
     for (final c in placed) {
       w = math.max(w, c.x + 1);
@@ -162,17 +176,17 @@ class BoardLayout {
   }
 
   /// LEDs that land on a cell another LED already uses.
-  int overlaps({LedMap? scan}) {
+  int overlaps() {
     final seen = <int>{};
     var n = 0;
-    for (final c in _placed(scan)) {
+    for (final c in _placed()) {
       if (!seen.add(c.y * 100000 + c.x)) n++;
     }
     return n;
   }
 
   /// Cells of one piece on the map (for drawing and dragging it).
-  List<({int x, int y, int led})> pieceCells(PieceRange r, {LedMap? scan}) {
+  List<({int x, int y, int led})> pieceCells(PieceRange r) {
     final p = r.p;
     final out = <({int x, int y, int led})>[];
     if (p.kind == PieceKind.matrix) {
@@ -182,44 +196,95 @@ class BoardLayout {
       }
       return out;
     }
-    final fromScan = scan == null ? const <({int x, int y, int led})>[] : _scanned(scan, r.first, r.last);
-    if (fromScan.isNotEmpty) {
-      var minX = 1 << 30, minY = 1 << 30;
-      for (final c in fromScan) {
-        minX = math.min(minX, c.x);
-        minY = math.min(minY, c.y);
+    final shape = p.shape;
+    if (shape != null) {
+      for (var k = 0; k < shape.length && k < p.ledCount; k++) {
+        final c = shape[k];
+        if (c != null) out.add((x: p.x + c.x, y: p.y + c.y, led: r.first + k));
       }
-      return [for (final c in fromScan) (x: c.x - minX + p.x, y: c.y - minY + p.y, led: c.led)];
+      return out;
     }
     for (var k = 0; k < p.ledCount; k++) {
-      out.add(p.vertical ? (x: p.x, y: p.y + k, led: r.first + k) : (x: p.x + k, y: p.y, led: r.first + k));
+      final along = k % stripRow, row = k ~/ stripRow;
+      out.add(
+        p.vertical
+            ? (x: p.x + row, y: p.y + along, led: r.first + k)
+            : (x: p.x + along, y: p.y + row, led: r.first + k),
+      );
     }
     return out;
   }
 
-  /// How far right and down a piece reaches on the map (for placing the
+  /// How far right and down the pieces reach on the map (for placing the
   /// next piece beside the others).
-  ({int w, int h}) size({LedMap? scan}) {
+  ({int w, int h}) size() {
     var w = 0, h = 0;
-    for (final c in _placed(scan)) {
+    for (final c in _placed()) {
       w = math.max(w, c.x + 1);
       h = math.max(h, c.y + 1);
     }
     return (w: w, h: h);
   }
 
-  List<({int x, int y, int led})> _placed(LedMap? scan) => [for (final r in ranges()) ...pieceCells(r, scan: scan)];
+  List<({int x, int y, int led})> _placed() => [for (final r in ranges()) ...pieceCells(r)];
 
-  static List<({int x, int y, int led})> _scanned(LedMap scan, int first, int last) {
-    final out = <({int x, int y, int led})>[];
+  /// Gives each strip piece the shape [scan] found for its LEDs (LED
+  /// numbers as they are now). With [place] the piece also moves to where
+  /// the scan put it (a new scan or no saved layout); otherwise it keeps
+  /// its saved place. Pieces the scan doesn't know stay as they are.
+  BoardLayout withScan(LedMap? scan, {required bool place}) {
+    if (scan == null) return this;
+    final cells = <int, ({int x, int y})>{};
     for (var y = 0; y < scan.height; y++) {
       for (var x = 0; x < scan.width; x++) {
         final led = scan.ledAt(x, y);
-        if (led >= first && led <= last) out.add((x: x, y: y, led: led));
+        if (led >= 0) cells[led] = (x: x, y: y);
       }
     }
-    return out;
+    final rs = ranges();
+    var i = 0;
+    return copyWith(
+      outputs: [
+        for (final o in outputs) o.copyWith(pieces: [for (final p in o.pieces) _scanPiece(p, rs[i++], cells, place)]),
+      ],
+    );
   }
+
+  static SignPiece _scanPiece(SignPiece p, PieceRange r, Map<int, ({int x, int y})> cells, bool place) {
+    if (p.kind != PieceKind.strip) return p;
+    final found = [for (var led = r.first; led <= r.last; led++) cells[led]];
+    final some = found.whereType<({int x, int y})>();
+    if (some.isEmpty) return p;
+    final minX = some.map((c) => c.x).reduce(math.min), minY = some.map((c) => c.y).reduce(math.min);
+    return p._withShape(
+      [for (final c in found) c == null ? null : (x: c.x - minX, y: c.y - minY)],
+      x: place ? minX : null,
+      y: place ? minY : null,
+    );
+  }
+
+  /// /pfscan.json: the scanned strip pieces only, numbered as they are now
+  /// (null when no piece has a scanned shape).
+  LedMap? scanMap() {
+    final placed = [
+      for (final r in ranges())
+        if (r.p.shape != null) ...pieceCells(r),
+    ];
+    if (placed.isEmpty) return null;
+    var w = 1, h = 1;
+    for (final c in placed) {
+      w = math.max(w, c.x + 1);
+      h = math.max(h, c.y + 1);
+    }
+    final grid = List<int>.filled(w * h, -1);
+    for (final c in placed) {
+      grid[c.y * w + c.x] = c.led;
+    }
+    return LedMap('Pixel Fox scan', w, h, grid);
+  }
+
+  /// True when some strip piece has a scanned shape.
+  bool get hasScan => outputs.any((o) => o.pieces.any((p) => p.shape != null));
 
   /// /pfgroups.json: one Studio track per piece.
   String groupsJson() => jsonEncode({
@@ -308,6 +373,13 @@ String? checkLayout(BoardLayout l, {bool en = false}) {
       'That is ${l.total} LEDs: one ESP32 board drives up to $boardMaxLeds.',
     );
   }
+  final size = l.size();
+  if (size.w > MatrixLayout.maxSide || size.h > MatrixLayout.maxSide) {
+    return t(
+      'El mapa mide ${size.w} × ${size.h}: WLED acepta hasta ${MatrixLayout.maxSide} por lado. Acerca las partes.',
+      'The map is ${size.w} × ${size.h}: WLED takes up to ${MatrixLayout.maxSide} per side. Move the pieces closer.',
+    );
+  }
   final pins = <int>{};
   for (var i = 0; i < l.outputs.length; i++) {
     final o = l.outputs[i];
@@ -348,15 +420,12 @@ String textHash(String s) {
   return h.toRadixString(16).padLeft(8, '0');
 }
 
-/// What "Placa y LED" starts from: the layout and the scan-only map.
-typedef LoadedBoard = ({BoardLayout layout, LedMap? scan});
-
 /// Rebuilds the board's pieces from what it stores: [layoutJson]
 /// (/pflayout.json, v0.39), else an older screen set-up [matrixJson]
 /// (/pfmatrix.json, v0.37), else one strip per output. [ledmapJson] is
-/// the board's map; it is the scan unless it is the map "Placa y LED"
-/// sent itself (then the scan is [scanJson], /pfscan.json).
-LoadedBoard loadBoardLayout({
+/// the board's map; it is a new scan unless it is the map "Placa y LED"
+/// sent itself (then the scanned shapes come from [scanJson], /pfscan.json).
+BoardLayout loadBoardLayout({
   required List<LedOutput> outputs,
   String? layoutJson,
   String? matrixJson,
@@ -381,10 +450,10 @@ LoadedBoard loadBoardLayout({
   if (saved != null) {
     final sent = saved['mapHash'] as String?;
     final ours = ledmapJson != null && sent != null && textHash(ledmapJson) == sent;
-    return (
-      layout: BoardLayout.fromBoard(outputs, saved: layoutJson, powerLimitMa: powerLimitMa, stripName: stripName),
-      scan: ours ? parse(scanJson) : board,
-    );
+    final l = BoardLayout.fromBoard(outputs, saved: layoutJson, powerLimitMa: powerLimitMa, stripName: stripName);
+    // Our own map: shapes from pfscan, pieces where the user put them. A
+    // new map (the phone scanned again): shapes and places from the scan.
+    return ours ? l.withScan(parse(scanJson), place: false) : l.withScan(board, place: true);
   }
   final mx = BoardLayout._decode(matrixJson);
   if (mx != null && outputs.isNotEmpty) {
@@ -394,26 +463,20 @@ LoadedBoard loadBoardLayout({
       final leds = (mx['signLeds'] as num?)?.toInt() ?? 0;
       final scan = board != null && leds > 0 ? signPart(board, leds) : null;
       final left = scan == null ? 0 : scan.width + matrixGap;
-      return (
-        layout: BoardLayout([
-          for (var i = 0; i < outputs.length; i++)
-            BoardOutput(outputs[i], [
-              i == n && outputs[i].count == m.count
-                  ? SignPiece.matrix(matrixName, m, x: left)
-                  : SignPiece.strip('$stripName ${i + 1}', outputs[i].count),
-            ]),
-        ], powerLimitMa: powerLimitMa),
-        scan: scan,
-      );
+      return BoardLayout([
+        for (var i = 0; i < outputs.length; i++)
+          BoardOutput(outputs[i], [
+            i == n && outputs[i].count == m.count
+                ? SignPiece.matrix(matrixName, m, x: left)
+                : SignPiece.strip('$stripName ${i + 1}', outputs[i].count),
+          ]),
+      ], powerLimitMa: powerLimitMa).withScan(scan, place: true);
     }
     if (outputs.length == 1 && outputs.first.count == m.count) {
-      return (
-        layout: BoardLayout([
-          BoardOutput(outputs.first, [SignPiece.matrix(matrixName, m)]),
-        ], powerLimitMa: powerLimitMa),
-        scan: null,
-      );
+      return BoardLayout([
+        BoardOutput(outputs.first, [SignPiece.matrix(matrixName, m)]),
+      ], powerLimitMa: powerLimitMa);
     }
   }
-  return (layout: BoardLayout.fromBoard(outputs, powerLimitMa: powerLimitMa, stripName: stripName), scan: board);
+  return BoardLayout.fromBoard(outputs, powerLimitMa: powerLimitMa, stripName: stripName).withScan(board, place: true);
 }

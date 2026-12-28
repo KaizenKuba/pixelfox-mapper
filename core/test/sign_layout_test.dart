@@ -114,10 +114,69 @@ void main() {
           const SignPiece.strip('Zorro', 3),
           SignPiece.matrix('M', const MatrixLayout(2, 2), x: 3, y: 0),
         ]),
-      ]);
-      final m = l.toLedMap(scan: scan);
+      ]).withScan(scan, place: false);
+      final m = l.toLedMap();
       expect([m.ledAt(0, 0), m.ledAt(0, 1), m.ledAt(1, 1)], [0, 1, 2]);
       expect(m.ledAt(3, 0), 3);
+    });
+
+    test('two scanned outputs keep their places (review 28.12)', () {
+      // Output 1 = LEDs 0-2 at x 0..2, output 2 = LEDs 3-5 at x 10..12.
+      final grid = List<int>.filled(13, -1);
+      for (var k = 0; k < 3; k++) {
+        grid[k] = k;
+        grid[10 + k] = 3 + k;
+      }
+      final scan = LedMap('s', 13, 1, grid);
+      final outs = [
+        ws.copyWith(count: 3),
+        ws.copyWith(pins: [4], count: 3),
+      ];
+      final l = loadBoardLayout(outputs: outs, ledmapJson: scan.toWledJson());
+      final m = l.toLedMap();
+      expect(m.width, 13);
+      expect([for (var x = 0; x < 13; x++) m.ledAt(x, 0)], grid);
+    });
+
+    test('the scanned shape stays with its piece when LEDs are renumbered', () {
+      final scan = LedMap('s', 3, 2, [0, -1, -1, 1, 2, -1]); // an L
+      var l = BoardLayout([
+        BoardOutput(ws, [const SignPiece.strip('Zorro', 3)]),
+      ]).withScan(scan, place: true);
+      // A 2-LED strip goes in front: the fox is now LEDs 2-4.
+      final o = l.outputs.single;
+      l = l.copyWith(
+        outputs: [
+          o.copyWith(pieces: [const SignPiece.strip('Nuevo', 2, x: 5), ...o.pieces]),
+        ],
+      );
+      final m = l.toLedMap();
+      expect([m.ledAt(0, 0), m.ledAt(0, 1), m.ledAt(1, 1)], [2, 3, 4]);
+      // pfscan is saved with the new numbers, so it loads back the same.
+      final saved = l.toJson(mapHash: textHash(m.toWledJson()));
+      final back = loadBoardLayout(
+        outputs: [ws.copyWith(count: 5)],
+        layoutJson: saved,
+        ledmapJson: m.toWledJson(),
+        scanJson: l.scanMap()!.toWledJson(),
+      );
+      expect(back.toLedMap().toWledJson(), m.toWledJson());
+      // A new LED count drops the shape.
+      expect(o.pieces.single.copyWith(ledCount: 4).shape, isNull);
+    });
+
+    test('a long straight strip wraps into rows that fit WLED', () {
+      final l = BoardLayout([
+        BoardOutput(ws, [const SignPiece.strip('A', 300)]),
+      ]);
+      final m = l.toLedMap();
+      expect(m.width, stripRow);
+      expect(m.height, 5);
+      expect(checkLayout(l), isNull);
+      final wide = BoardLayout([
+        BoardOutput(ws, [const SignPiece.strip('A', 10, x: 200)]),
+      ]);
+      expect(checkLayout(wide), contains('128'));
     });
 
     test('overlapping pieces are counted', () {
@@ -179,8 +238,8 @@ void main() {
 
     test('no saved layout: the board map is the scan, one strip per output', () {
       final r = loadBoardLayout(outputs: outs, ledmapJson: scan.toWledJson());
-      expect(r.scan!.width, 3);
-      expect(r.layout.outputs.single.pieces.single.kind, PieceKind.strip);
+      expect(r.hasScan, isTrue);
+      expect(r.outputs.single.pieces.single.kind, PieceKind.strip);
     });
 
     test('our own map is not taken as a scan; a new phone scan is', () {
@@ -190,10 +249,11 @@ void main() {
       final sent = l.toLedMap().toWledJson();
       final saved = l.toJson(mapHash: textHash(sent));
       final mine = loadBoardLayout(outputs: outs, layoutJson: saved, ledmapJson: sent, scanJson: null);
-      expect(mine.scan, isNull);
-      expect(mine.layout.outputs.single.pieces.single.vertical, isTrue);
+      expect(mine.hasScan, isFalse);
+      expect(mine.outputs.single.pieces.single.vertical, isTrue);
       final rescanned = loadBoardLayout(outputs: outs, layoutJson: saved, ledmapJson: scan.toWledJson());
-      expect(rescanned.scan!.width, 3);
+      expect(rescanned.hasScan, isTrue);
+      expect(rescanned.toLedMap().width, 3);
     });
 
     test('v0.37 screen beside the sign becomes a matrix piece', () {
@@ -208,10 +268,10 @@ void main() {
         matrixJson: mx,
         ledmapJson: both.toWledJson(),
       );
-      expect(r.layout.ranges().map((x) => x.p.kind), [PieceKind.strip, PieceKind.matrix]);
-      expect(r.scan!.width, 3);
+      expect(r.ranges().map((x) => x.p.kind), [PieceKind.strip, PieceKind.matrix]);
+      expect(r.scanMap()!.width, 3);
       // Same map as before.
-      final again = r.layout.toLedMap(scan: r.scan);
+      final again = r.toLedMap();
       expect(again.toWledJson().contains('[\n0,1,2,-1,-1,3,4'), isTrue);
     });
   });

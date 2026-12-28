@@ -84,7 +84,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   String _saved = '';
 
   /// What "saved" compares: the timeline, the pictures and the name.
-  String get _dirtyText => '${_stateText()}|${_p.images.map((i) => i.id).join(',')}|${_p.name}';
+  String get _dirtyText =>
+      '${_stateText()}|${_p.images.map((i) => '${i.id}.${_picRev[i.id] ?? 0}').join(',')}|${_p.name}';
   bool get _dirty => _dirtyText != _saved;
   String _state = '';
   bool _music = true;
@@ -197,6 +198,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   /// the mode later (Mamfred 28.12). Kept in Biblioteca/fuentes.
   final Map<String, PictureMode> _picModes = {};
 
+  /// How many times each picture was made again (so the show counts as
+  /// changed and asks before closing).
+  final Map<String, int> _picRev = {};
+
   static Directory get _sourcesDir => Directory('${_libraryDir.path}${Platform.pathSeparator}fuentes');
 
   static File _sourceFile(String id, String ext) => File('${_sourcesDir.path}${Platform.pathSeparator}$id.$ext');
@@ -215,24 +220,34 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _loadSources() async {
     final dir = _sourcesDir;
     if (!dir.existsSync()) return;
-    for (final f in dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
-      try {
-        final id = f.uri.pathSegments.last.replaceAll('.json', '');
-        _picModes[id] = PictureMode.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
-      } on FormatException {
-        // A broken file: that picture just has no mode to change.
+    try {
+      for (final f in dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+        try {
+          final id = f.uri.pathSegments.last.replaceAll('.json', '');
+          final j = jsonDecode(await f.readAsString());
+          if (j is Map<String, dynamic>) _picModes[id] = PictureMode.fromJson(j);
+        } on Object {
+          // A broken file: that picture just has no mode to change.
+        }
       }
+    } on FileSystemException {
+      // No folder to read: no picture modes, the Studio still opens.
     }
   }
 
   /// "Cómo se usa la imagen" in the right panel: the picture is made again
   /// from its file, for every block that uses it.
   Future<void> _changePicture(String id, PictureMode mode) async {
-    final src = _sourceFile(id, 'src');
-    if (!src.existsSync()) return;
     final old = [..._p.images, ..._library].where((i) => i.id == id).firstOrNull;
     if (old == null) return;
-    final im = makePicture(id, old.name, await src.readAsBytes(), mode, _p.map);
+    final Uint8List file;
+    try {
+      file = await _sourceFile(id, 'src').readAsBytes();
+    } on FileSystemException {
+      _snack(tr('No encuentro el archivo de esta imagen.', 'The file of this picture is missing.'));
+      return;
+    }
+    final im = makePicture(id, old.name, file, mode, _p.map);
     if (im == null) {
       _snack(tr('No se pudo leer la imagen.', 'Could not read the picture.'));
       return;
@@ -242,7 +257,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final li = _library.indexWhere((i) => i.id == id);
     if (li >= 0) _library.removeAt(li);
     await _saveToLibrary(im);
-    await _saveSource(id, await src.readAsBytes(), mode);
+    await _saveSource(id, file, mode);
+    _picRev[id] = (_picRev[id] ?? 0) + 1;
     await _imageThumb(im);
     // One still frame, or the moving picture's frames.
     for (final c in _p.clips.where((c) => c.kind == ClipKind.image && c.imageId == id)) {

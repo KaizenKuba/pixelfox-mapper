@@ -24,7 +24,6 @@ Color pieceColour(int i) => pieceColours[i % pieceColours.length];
 /// and matrices to the preview).
 class BoardMapPreview extends StatefulWidget {
   final BoardLayout layout;
-  final LedMap? scan;
 
   /// Index in [BoardLayout.ranges] of the piece to show highlighted.
   final int? selected;
@@ -36,7 +35,6 @@ class BoardMapPreview extends StatefulWidget {
   const BoardMapPreview({
     super.key,
     required this.layout,
-    required this.scan,
     required this.selected,
     required this.onSelect,
     required this.onMove,
@@ -58,8 +56,8 @@ class _BoardMapPreviewState extends State<BoardMapPreview> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final ranges = widget.layout.ranges();
-    final cells = [for (final r in ranges) widget.layout.pieceCells(r, scan: widget.scan)];
-    final size = widget.layout.size(scan: widget.scan);
+    final cells = [for (final r in ranges) widget.layout.pieceCells(r)];
+    final size = widget.layout.size();
     final cols = size.w + _room, rows = size.h + _room;
     return LayoutBuilder(
       builder: (context, c) {

@@ -67,7 +67,7 @@ void main() {
     expect(find.text('Salida 1 · 90 LED'), findsOneWidget);
     expect(find.text('LED 1–90'), findsOneWidget);
     // WLED's 850 mA limiter shows as on.
-    expect(find.textContaining('no pasar de 0.8 A'), findsOneWidget);
+    expect(find.textContaining('no pasar de 0,85 A'), findsOneWidget);
 
     await http.runWithClient(() async {
       await tester.tap(find.text('+ Matriz'));

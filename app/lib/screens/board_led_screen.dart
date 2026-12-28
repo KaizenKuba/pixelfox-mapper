@@ -33,7 +33,12 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   static const _defaultMic = [32, 15, 14];
 
   BoardLayout? _layout;
-  LedMap? _scan;
+
+  /// Bumped when pieces or outputs are added, removed or loaded, so the
+  /// text fields start again from the right values.
+  int _rev = 0;
+
+  static const _emptyScan = '{"n":"empty","width":1,"height":1,"map":[-1]}';
   List<String?> _chipIds = [];
   List<int> _mic = _defaultMic;
   List<int> _micSaved = _defaultMic;
@@ -57,25 +62,19 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     super.dispose();
   }
 
+  /// A board file, or null when the board doesn't have it. A failed read
+  /// (timeout) throws: the screen must not start from empty files and
+  /// then overwrite the board's real ones.
   Future<String?> _text(String path) async {
-    try {
-      final b = await widget.wled.file(path);
-      return b == null ? null : utf8.decode(b, allowMalformed: true);
-    } on Exception {
-      return null;
-    }
+    final b = await widget.wled.file(path);
+    return b == null ? null : utf8.decode(b, allowMalformed: true);
   }
 
   Future<void> _load() async {
     try {
       final cfg = await widget.wled.config();
       final outs = ledOutputsFromCfg(cfg);
-      String? ledmap;
-      try {
-        ledmap = await widget.wled.ledmap();
-      } on Exception {
-        ledmap = null;
-      }
+      final ledmap = await widget.wled.ledmap();
       final loaded = loadBoardLayout(
         outputs: outs,
         layoutJson: await _text(layoutFile),
@@ -90,8 +89,8 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       if (!mounted) return;
       setState(() {
         // The limiter as the board has it now (it may differ from the file).
-        _layout = loaded.layout.copyWith(powerLimitMa: powerLimitFromCfg(cfg));
-        _scan = loaded.scan;
+        _layout = loaded.copyWith(powerLimitMa: powerLimitFromCfg(cfg));
+        _rev++;
         _chipIds = [for (final o in outs) chipFor(o.type, o.order)?.id];
         _mic = mic;
         _micSaved = mic;
@@ -140,20 +139,26 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   /// A new piece goes to the right of everything on the map.
   void _addPiece(int out, PieceKind kind) {
     final l = _layout!;
-    final x = l.size(scan: _scan).w + (l.total == 0 ? 0 : 2);
+    final x = l.size().w + (l.total == 0 ? 0 : 2);
     final n = l.ranges().length + 1;
     final p = kind == PieceKind.matrix
         ? SignPiece.matrix('${tr('Matriz', 'Matrix')} $n', const MatrixLayout(16, 16), x: x)
         : SignPiece.strip('${tr('Cinta', 'Strip')} $n', 30, x: x);
     final o = l.outputs[out];
     _setOutput(out, o.copyWith(pieces: [...o.pieces, p]));
-    setState(() => _selected = _layout!.ranges().length - 1);
+    setState(() {
+      _selected = _layout!.ranges().length - 1;
+      _rev++;
+    });
   }
 
   void _removePiece(int out, int k) {
     final o = _layout!.outputs[out];
     _setOutput(out, o.copyWith(pieces: [...o.pieces]..removeAt(k)));
-    setState(() => _selected = null);
+    setState(() {
+      _selected = null;
+      _rev++;
+    });
   }
 
   void _addOutput() {
@@ -162,7 +167,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     final pin = matrixPins.firstWhere((p) => !used.contains(p), orElse: () => 2);
     final like = l.outputs.isNotEmpty ? l.outputs.first.led : const LedOutput(type: 22, order: 0, pins: [2], count: 0);
     final led = LedOutput(type: like.type, order: like.order, pins: [pin], count: 0);
-    final x = l.size(scan: _scan).w + (l.total == 0 ? 0 : 2);
+    final x = l.size().w + (l.total == 0 ? 0 : 2);
     _setLayout(
       l.copyWith(
         outputs: [
@@ -171,7 +176,10 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         ],
       ),
     );
-    setState(() => _chipIds = [..._chipIds, chipFor(led.type, led.order)?.id]);
+    setState(() {
+      _chipIds = [..._chipIds, chipFor(led.type, led.order)?.id];
+      _rev++;
+    });
   }
 
   void _removeOutput(int i) {
@@ -180,6 +188,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     setState(() {
       _chipIds = [..._chipIds]..removeAt(i);
       _selected = null;
+      _rev++;
     });
   }
 
@@ -203,7 +212,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     });
     final w = widget.wled;
     try {
-      final map = l.toLedMap(scan: _scan);
+      final map = l.toLedMap();
       final mapText = map.toWledJson();
       await w.setConfig({
         ...l.cfg(),
@@ -220,9 +229,11 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       await w.uploadLedmap(mapText);
       await w.setMatrix(map.width, map.height);
       await _upload(l.groupsJson(), '/pfgroups.json');
-      if (_scan != null) await _upload(_scan!.toWledJson(), scanFile);
+      // The scanned shapes with today's LED numbers; none = an empty file,
+      // so an old scan can't come back.
+      await _upload(l.scanMap()?.toWledJson() ?? _emptyScan, scanFile);
       await _upload(l.toJson(mapHash: textHash(mapText)), layoutFile);
-      if (_scan == null) {
+      if (!l.hasScan) {
         // No scanned sign: the old scan photo would show another sign.
         await _upload('{"leds":[]}', '/pfphoto.json');
       }
@@ -277,7 +288,25 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     return Scaffold(
       appBar: AppBar(title: Text(tr('Placa y LED', 'Board and LEDs'))),
       body: _error != null && l == null
-          ? Center(child: Text(_error!))
+          ? Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(_error!, textAlign: TextAlign.center),
+                  ),
+                  FilledButton.icon(
+                    onPressed: () {
+                      setState(() => _error = null);
+                      _load();
+                    },
+                    icon: const Icon(Icons.refresh),
+                    label: Text(tr('Leer otra vez', 'Read again')),
+                  ),
+                ],
+              ),
+            )
           : l == null
           ? const Center(child: CircularProgressIndicator())
           : LayoutBuilder(
@@ -286,9 +315,15 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
                 final editor = _editor(l);
                 final map = _mapPanel(l, wide);
                 if (!wide) {
-                  return ListView(
-                    padding: const EdgeInsets.all(16),
-                    children: [map, const SizedBox(height: 12), ...editor],
+                  // The map stays out of the list, so dragging a piece
+                  // up or down moves it instead of scrolling.
+                  return Column(
+                    children: [
+                      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: map),
+                      Expanded(
+                        child: ListView(padding: const EdgeInsets.all(16), children: editor),
+                      ),
+                    ],
                   );
                 }
                 return Row(
@@ -310,7 +345,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
 
   Widget _mapPanel(BoardLayout l, bool wide) {
     final t = Theme.of(context).textTheme;
-    final over = l.overlaps(scan: _scan);
+    final over = l.overlaps();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: wide ? MainAxisSize.max : MainAxisSize.min,
@@ -324,7 +359,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
           style: t.bodySmall,
         ),
         const SizedBox(height: 8),
-        if (wide) Expanded(child: _preview(l)) else SizedBox(height: 280, child: _preview(l)),
+        if (wide) Expanded(child: _preview(l)) else SizedBox(height: 220, child: _preview(l)),
         if (over > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -340,13 +375,8 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     );
   }
 
-  Widget _preview(BoardLayout l) => BoardMapPreview(
-    layout: l,
-    scan: _scan,
-    selected: _selected,
-    onSelect: (i) => setState(() => _selected = i),
-    onMove: _move,
-  );
+  Widget _preview(BoardLayout l) =>
+      BoardMapPreview(layout: l, selected: _selected, onSelect: (i) => setState(() => _selected = i), onMove: _move);
 
   List<Widget> _editor(BoardLayout l) {
     final t = Theme.of(context).textTheme;
@@ -364,7 +394,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       const SizedBox(height: 12),
       for (var i = 0; i < l.outputs.length; i++)
         LedOutputCard(
-          key: ValueKey('out$i'),
+          key: ValueKey('out$i-$_rev'),
           index: i,
           out: l.outputs[i].led,
           chipId: i < _chipIds.length ? _chipIds[i] : null,
@@ -425,11 +455,11 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       final idx = ranges.indexOf(r);
       rows.add(
         _PieceRow(
-          key: ValueKey('p$out-${r.piece}-${r.p.kind.name}'),
+          key: ValueKey('p$out-${r.piece}-${r.p.kind.name}-$_rev'),
           range: r,
           colour: pieceColour(idx),
           selected: _selected == idx,
-          inScan: _scan != null && _scanHas(r),
+          inScan: r.p.shape != null,
           onTap: () => setState(() => _selected = idx),
           onChanged: (p) => _setPiece(out, r.piece, p),
           onRemove: () => _removePiece(out, r.piece),
@@ -460,14 +490,6 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         ],
       ),
     );
-  }
-
-  bool _scanHas(PieceRange r) {
-    final s = _scan!;
-    for (final led in s.cells) {
-      if (led >= r.first && led <= r.last) return true;
-    }
-    return false;
   }
 
   static String _amps(int ma) {
@@ -538,7 +560,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
               children: [
                 for (var k = 0; k < 3; k++)
                   NumberField(
-                    key: ValueKey('mic$k-${_mic[k]}'),
+                    key: ValueKey('mic$k-$_rev'),
                     label: names[k],
                     value: _mic[k],
                     onChanged: (v) => setState(() => _mic = [..._mic]..[k] = v),
