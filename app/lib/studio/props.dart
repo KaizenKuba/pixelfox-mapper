@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:pixelfox_core/pixelfox_core.dart';
 
+import 'picture_import_dialog.dart';
 import 'studio_common.dart';
 
 /// Settings of the selected clip.
@@ -35,6 +36,15 @@ class ClipPanel extends StatelessWidget {
   /// True while this clip plays on the sign.
   final bool tryingOnSign;
 
+  /// The board's microphone while trying ("Micrófono: 23 %"), or null.
+  final String? boardMic;
+
+  /// How the picture file of an image block is used (null: no file kept,
+  /// e.g. a recording), and its change.
+  final PictureMode? pictureMode;
+  final bool pictureOverSign;
+  final ValueChanged<PictureMode>? onPictureMode;
+
   const ClipPanel({
     super.key,
     required this.project,
@@ -46,6 +56,10 @@ class ClipPanel extends StatelessWidget {
     this.onSaveDesign,
     this.onTryOnSign,
     this.tryingOnSign = false,
+    this.boardMic,
+    this.pictureMode,
+    this.pictureOverSign = false,
+    this.onPictureMode,
   });
 
   @override
@@ -371,6 +385,24 @@ class ClipPanel extends StatelessWidget {
                     ),
             ),
           ),
+        if (tryingOnSign && boardMic != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('🎤 $boardMic', style: Theme.of(context).textTheme.bodySmall),
+          ),
+        if (!tryingOnSign && isSoundEffect(c.name))
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              tr(
+                'En la vista del PC y en «En vivo» el sonido es de ejemplo: el PC no escucha. '
+                    'Para el micrófono real usa «Probar en el letrero».',
+                'In the PC preview and in "Live" the sound is an example: the PC does not listen. '
+                    'For the real microphone use "Try on the sign".',
+              ),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
         slider(tr('Velocidad', 'Speed'), c.speed, 255, (v) => c.speed = v),
         slider(
           isSoundEffect(c.name) ? tr('Sensibilidad', 'Sensitivity') : tr('Cantidad', 'Amount'),
@@ -432,20 +464,27 @@ class ClipPanel extends StatelessWidget {
         slider(tr('Cambiar color', 'Colour shift'), c.hue, 255, (v) => c.hue = v),
       ],
       ClipKind.image => [
-        toggle(
-          tr('Imagen sobre el letrero', 'Picture over the sign'),
-          c.overSign,
-          (v) => c.overSign = v,
-          hint: c.overSign
-              ? tr(
-                  'La imagen se ve encima del letrero y avanza de izquierda a derecha',
-                  'The picture lies over the sign and scrolls left to right',
-                )
-              : tr(
-                  'Cada fila = un LED (orden de la cinta), cada columna = un momento',
-                  'Each row = one LED (strip order), each column = a moment',
-                ),
-        ),
+        if (pictureMode != null && onPictureMode != null) ...[
+          Text(tr('Cómo se usa la imagen', 'How the picture is used'), style: Theme.of(context).textTheme.titleSmall),
+          const SizedBox(height: 4),
+          PictureModeChips(mode: pictureMode!, overSign: pictureOverSign, onChanged: onPictureMode!),
+          const SizedBox(height: 8),
+        ],
+        if (pictureMode == null)
+          toggle(
+            tr('Imagen sobre el letrero', 'Picture over the sign'),
+            c.overSign,
+            (v) => c.overSign = v,
+            hint: c.overSign
+                ? tr(
+                    'La imagen se ve encima del letrero y avanza de izquierda a derecha',
+                    'The picture lies over the sign and scrolls left to right',
+                  )
+                : tr(
+                    'Cada fila = un LED (orden de la cinta), cada columna = un momento',
+                    'Each row = one LED (strip order), each column = a moment',
+                  ),
+          ),
         slider(
           tr('Velocidad', 'Speed'),
           c.speed,

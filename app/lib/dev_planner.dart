@@ -10,6 +10,7 @@ import 'planner/library_screen.dart';
 import 'planner/planner_screen.dart';
 import 'planner/strip_draw_dialog.dart';
 import 'planner/svg_import.dart';
+import 'screens/board_led_screen.dart';
 import 'screens/board_setup_card.dart';
 import 'strings.dart';
 import 'wled/wled_client.dart';
@@ -19,7 +20,8 @@ import 'studio/video_record_dialog.dart';
 /// Development entry: opens the planner screens directly (screenshots in
 /// the cloud). PF_TAB = planner tab, PF_SCREEN = lib | svg | strip | studio, PF_SVG = file,
 /// PF_COLOR / PF_WIDTH for strip; PF_SCREEN = video (PF_VIDEO file, PF_MAP
-/// ledmap.json) | board (Wi-Fi and LED step after the USB install).
+/// ledmap.json) | board (Wi-Fi and LED step after the USB install) |
+/// boardled (Placa y LED, PF_WLED host:port).
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final env = Platform.environment;
@@ -66,6 +68,7 @@ void main() {
     final host = env['PF_WLED'];
     home = StudioScreen(wled: host == null ? null : WledClient(host));
   }
+  if (env['PF_SCREEN'] == 'boardled') home = BoardLedScreen(wled: WledClient(env['PF_WLED'] ?? '127.0.0.1:8099'));
   if (env['PF_SCREEN'] == 'board') {
     home = Scaffold(
       body: SingleChildScrollView(
