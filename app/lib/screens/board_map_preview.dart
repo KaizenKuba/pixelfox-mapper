@@ -129,9 +129,29 @@ class _MapPainter extends CustomPainter {
     for (var i = 0; i < cells.length; i++) {
       final paint = Paint()..color = pieceColour(i).withValues(alpha: selected == null || selected == i ? 1 : 0.45);
       final over = Paint()..color = Colors.red;
+      // The wiring: a thin line from LED to LED in strip order, so "by
+      // rows" and "by columns" look different (Mamfred's tree 28.12).
+      if (cells[i].length > 1) {
+        final path = Path()..moveTo((cells[i].first.x + 0.5) * cell, (cells[i].first.y + 0.5) * cell);
+        for (final k in cells[i].skip(1)) {
+          path.lineTo((k.x + 0.5) * cell, (k.y + 0.5) * cell);
+        }
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = math.max(0.6, cell * 0.12)
+            ..color = pieceColour(i).withValues(alpha: 0.5),
+        );
+      }
       for (final k in cells[i]) {
         final c = Offset((k.x + 0.5) * cell, (k.y + 0.5) * cell);
         canvas.drawCircle(c, r, seen.add(k.y * 100000 + k.x) ? paint : over);
+      }
+      // LED 1 of the piece in white, where the strip comes in.
+      if (cells[i].isNotEmpty) {
+        final f = cells[i].first;
+        canvas.drawCircle(Offset((f.x + 0.5) * cell, (f.y + 0.5) * cell), r * 1.3, Paint()..color = Colors.white);
       }
       if (selected == i && cells[i].isNotEmpty) {
         var minX = 1 << 30, minY = 1 << 30, maxX = 0, maxY = 0;
