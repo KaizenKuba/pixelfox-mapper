@@ -28,9 +28,8 @@ import 'rgb_scan_screen.dart';
 import 'scan_screen.dart';
 import 'show_screen.dart';
 import 'signs_screen.dart';
-import 'led_setup_screen.dart';
+import 'board_led_screen.dart';
 import 'live_text_screen.dart';
-import 'matrix_screen.dart';
 import 'screen_capture_screen.dart';
 import '../capture/screen_grab.dart';
 import 'schedule_screen.dart';
@@ -311,15 +310,19 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
           ),
           _step(
             2,
-            tr('Poner el programa en la placa', 'Put the program on the board'),
+            tr('La placa: conectar, LED y brillo', 'The board: connect, LEDs and brightness'),
             _isWindows
                 ? tr(
-                    'Solo para una placa ESP32 nueva o borrada: conéctala por USB. El asistente instala, pone tu Wi‑Fi y la cantidad de LED.',
-                    'Only for a new or erased ESP32 board: plug it in by USB. The wizard installs, sets your Wi‑Fi and the LED count.',
+                    'Placa nueva o borrada: instálala por USB. Placa con Wi‑Fi: escribe su dirección y conecta. '
+                        'Después, en «Placa y LED», cada pin con sus cintas y matrices.',
+                    'New or erased board: install it over USB. Board with Wi‑Fi: type its address and connect. '
+                        'Then, in "Board and LEDs", every pin with its strips and matrices.',
                   )
                 : tr(
-                    'Una placa nueva se instala desde el PC (Pixel Fox para Windows, botón USB).',
-                    'A new board is installed from the PC (Pixel Fox for Windows, USB button).',
+                    'Escribe la dirección del letrero (4.3.2.1 en su propio Wi‑Fi) y conecta. Una placa nueva se '
+                        'instala desde el PC (botón USB).',
+                    'Type the sign address (4.3.2.1 on its own Wi‑Fi) and connect. A new board is installed from '
+                        'the PC (USB button).',
                   ),
             [
               if (_isWindows)
@@ -332,18 +335,10 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                     if (host == null || !mounted) return;
                     _host.text = host;
                     await _connect();
+                    // A new board: set its LEDs, matrices and brightness next.
+                    if (mounted && _wled != null) await _openBoard();
                   },
                 ),
-            ],
-          ),
-          _step(
-            3,
-            S.of('sign'),
-            tr(
-              'Escribe la dirección del letrero (4.3.2.1 en su propio Wi‑Fi) y conecta.',
-              'Type the sign address (4.3.2.1 on its own Wi‑Fi) and connect.',
-            ),
-            [
               Row(
                 children: [
                   Expanded(
@@ -382,38 +377,25 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                   _error ?? S.of('notConnected'),
                   style: t.bodyMedium?.copyWith(color: _error != null ? Theme.of(context).colorScheme.error : null),
                 ),
+              FilledButton.tonalIcon(
+                icon: const Icon(Icons.developer_board),
+                label: Text(
+                  tr(
+                    'Placa y LED: pines, cintas, matrices, brillo, micrófono',
+                    'Board and LEDs: pins, strips, matrices, brightness, microphone',
+                  ),
+                ),
+                onPressed: _wled == null ? null : _openBoard,
+              ),
             ],
             done: _info != null,
           ),
           _step(
-            4,
-            tr('Tipo de LED', 'LED type'),
-            tr(
-              'Qué cinta tiene cada salida, en qué pin y cuántos LED.',
-              'Which strip is on each output, on which pin and how many LEDs.',
-            ),
-            [
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.linear_scale),
-                label: Text(tr('Tipo de LED (WS2812B, WS2815, WS2811…)', 'LED type (WS2812B, WS2815, WS2811…)')),
-                onPressed: _wled == null
-                    ? null
-                    : () async {
-                        await Navigator.of(context)
-                            .push(MaterialPageRoute(builder: (_) => LedSetupScreen(wled: _wled!)));
-                        // The LED count may have changed: read the sign again.
-                        if (mounted) await _connect();
-                      },
-              ),
-            ],
-            needsSign: true,
-          ),
-          _step(
-            5,
+            3,
             tr('Mapa: dónde está cada LED', 'Map: where every LED is'),
             tr(
-              'Letrero con forma: escanéalo con el teléfono. Pantalla rectangular: escribe su tamaño.',
-              'Shaped sign: scan it with the phone. Rectangular screen: type its size.',
+              'Cintas con forma: escanéalas con el teléfono. Las matrices no se escanean: van en «Placa y LED» (paso 2).',
+              'Shaped strips: scan them with the phone. Matrices are not scanned: they go in "Board and LEDs" (step 2).',
             ),
             [
               TextField(
@@ -449,16 +431,6 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                 onPressed: _cameraPlatform && _wled != null && _leds > 0 ? () => _scanCamera(parts: true) : null,
               ),
               if (!_cameraPlatform) Text(S.of('noCamera'), style: t.bodySmall),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.grid_on),
-                label: Text(tr('Matriz LED (pantalla rectangular)', 'LED matrix (rectangular screen)')),
-                onPressed: _wled == null
-                    ? null
-                    : () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => MatrixScreen(wled: _wled!)));
-                        if (mounted) await _connect();
-                      },
-              ),
               TextButton.icon(
                 icon: const Icon(Icons.delete_sweep),
                 label: Text(S.of('wipe')),
@@ -468,7 +440,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             done: _info?.is2D ?? false,
           ),
           _step(
-            6,
+            4,
             tr('Luces y show', 'Lights and show'),
             _cameraPlatform
                 ? tr(
@@ -548,7 +520,7 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
             ],
           ),
           _step(
-            7,
+            5,
             tr('Entregar al cliente', 'Hand over to the client'),
             tr(
               'Horario de encendido, prueba de instalación con acta, etiqueta QR y control con PIN.',
@@ -615,6 +587,14 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
     );
   }
 
+  Future<void> _openBoard() async {
+    final w = _wled;
+    if (w == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => BoardLedScreen(wled: w)));
+    // LEDs or the map may have changed: read the sign again.
+    if (mounted) await _connect();
+  }
+
   bool get _isWindows => !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
 
   /// One numbered step of the start screen: number (✓ when [done]),
@@ -636,17 +616,16 @@ class _HomeScreenState extends State<HomeScreen> with LangAware {
                 CircleAvatar(
                   radius: 14,
                   backgroundColor: done ? Colors.green : cs.primaryContainer,
-                  child: done
-                      ? const Icon(Icons.check, size: 16, color: Colors.white)
-                      : Text('$n', style: t.labelLarge?.copyWith(color: cs.onPrimaryContainer)),
+                  child: Text('$n', style: t.labelLarge?.copyWith(color: done ? Colors.white : cs.onPrimaryContainer)),
                 ),
                 const SizedBox(width: 10),
                 Expanded(child: Text(title, style: t.titleMedium)),
+                if (done) const Icon(Icons.check_circle, color: Colors.green, size: 20),
               ],
             ),
             const SizedBox(height: 6),
             Text(
-              waiting ? tr('Primero conecta el letrero (paso 3).', 'Connect the sign first (step 3).') : hint,
+              waiting ? tr('Primero conecta el letrero (paso 2).', 'Connect the sign first (step 2).') : hint,
               style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant),
             ),
             if (children.isNotEmpty) const SizedBox(height: 10),

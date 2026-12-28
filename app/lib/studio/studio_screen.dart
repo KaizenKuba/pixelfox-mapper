@@ -20,6 +20,7 @@ import '../wled/effects.dart';
 import '../wled/sign_loader.dart';
 import '../wled/wled_client.dart';
 import 'picture_import_dialog.dart';
+import '../screens/board_led_screen.dart' show micText;
 import 'props.dart';
 import 'screen_record_dialog.dart';
 import 'studio_common.dart';
@@ -94,6 +95,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   String? _tryingId;
   Timer? _tryTimer;
 
+  /// The board's microphone while an effect is tried on the sign.
+  String? _tryMic;
+  Timer? _tryMicTimer;
+
   /// The board's effect list (names -> numbers), read once per sign.
   List<WledEffect>? _boardEffects;
   static const _tryDelay = Duration(milliseconds: 150);
@@ -131,6 +136,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _saved = _dirtyText;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       await _loadLibrary();
+      await _loadSources();
       await _loadMyDesigns();
       await _loadFavs();
       await _loadSign();
@@ -185,6 +191,64 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     } catch (e) {
       _snack('${S.of('error')}: $e');
     }
+  }
+
+  /// Picture files and how they are used, so the right panel can change
+  /// the mode later (Mamfred 28.12). Kept in Biblioteca/fuentes.
+  final Map<String, PictureMode> _picModes = {};
+
+  static Directory get _sourcesDir => Directory('${_libraryDir.path}${Platform.pathSeparator}fuentes');
+
+  static File _sourceFile(String id, String ext) => File('${_sourcesDir.path}${Platform.pathSeparator}$id.$ext');
+
+  Future<void> _saveSource(String id, Uint8List file, PictureMode mode) async {
+    try {
+      await _sourcesDir.create(recursive: true);
+      await _sourceFile(id, 'src').writeAsBytes(file);
+      await _sourceFile(id, 'json').writeAsString(jsonEncode(mode.toJson()));
+      _picModes[id] = mode;
+    } on FileSystemException catch (e) {
+      _snack('${S.of('error')}: $e');
+    }
+  }
+
+  Future<void> _loadSources() async {
+    final dir = _sourcesDir;
+    if (!dir.existsSync()) return;
+    for (final f in dir.listSync().whereType<File>().where((f) => f.path.endsWith('.json'))) {
+      try {
+        final id = f.uri.pathSegments.last.replaceAll('.json', '');
+        _picModes[id] = PictureMode.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
+      } on FormatException {
+        // A broken file: that picture just has no mode to change.
+      }
+    }
+  }
+
+  /// "Cómo se usa la imagen" in the right panel: the picture is made again
+  /// from its file, for every block that uses it.
+  Future<void> _changePicture(String id, PictureMode mode) async {
+    final src = _sourceFile(id, 'src');
+    if (!src.existsSync()) return;
+    final old = [..._p.images, ..._library].where((i) => i.id == id).firstOrNull;
+    if (old == null) return;
+    final im = makePicture(id, old.name, await src.readAsBytes(), mode, _p.map);
+    if (im == null) {
+      _snack(tr('No se pudo leer la imagen.', 'Could not read the picture.'));
+      return;
+    }
+    final pi = _p.images.indexWhere((i) => i.id == id);
+    if (pi >= 0) _p.images[pi] = im;
+    final li = _library.indexWhere((i) => i.id == id);
+    if (li >= 0) _library.removeAt(li);
+    await _saveToLibrary(im);
+    await _saveSource(id, await src.readAsBytes(), mode);
+    await _imageThumb(im);
+    // One still frame, or the moving picture's frames.
+    for (final c in _p.clips.where((c) => c.kind == ClipKind.image && c.imageId == id)) {
+      c.overSign = false;
+    }
+    _commit();
   }
 
   /// Pictures taken out of the palette, kept so that Ctrl+Z can bring back
@@ -354,6 +418,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   void dispose() {
     _ticker.dispose();
     _tryTimer?.cancel();
+    _tryMicTimer?.cancel();
     if (_live) _wled?.release();
     if (_tryingId != null) _wled?.playStudioShow().ignore();
     super.dispose();
@@ -674,17 +739,38 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         w.release();
         _live = false;
       }
-      setState(() => _tryingId = c.id);
+      setState(() {
+        _tryingId = c.id;
+        _tryMic = null;
+      });
+      _tryMicTimer?.cancel();
+      _tryMicTimer = Timer.periodic(const Duration(seconds: 1), (_) => _readTryMic());
       await _sendTry();
     } catch (e) {
+      _tryMicTimer?.cancel();
       if (!mounted) return;
       setState(() => _tryingId = null);
       _snack('${S.of('error')}: $e');
     }
   }
 
+  /// Shows what the board's microphone hears while trying, so a sign that
+  /// stays dark tells at once if the mic gets no sound (Mamfred 28.12).
+  Future<void> _readTryMic() async {
+    final w = _wled;
+    if (w == null || _tryingId == null) return;
+    try {
+      final u = (await w.infoJson())['u'] as Map?;
+      if (!mounted || _tryingId == null) return;
+      setState(() => _tryMic = micText(u?['Pixel Fox mic'] as List?, u?['Pixel Fox sound in effects'] as List?));
+    } on Exception {
+      // Busy board: next tick.
+    }
+  }
+
   Future<void> _stopTry() async {
     _tryTimer?.cancel();
+    _tryMicTimer?.cancel();
     if (mounted) setState(() => _tryingId = null);
     try {
       await _wled?.playStudioShow();
@@ -710,6 +796,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     final fx = _boardEffects?.where((e) => e.name == c.name).firstOrNull;
     if (fx == null) {
+      _tryMicTimer?.cancel();
       if (!mounted) return;
       setState(() => _tryingId = null);
       _snack(
@@ -1176,13 +1263,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     final id = 'i${DateTime.now().microsecondsSinceEpoch}';
     final name = f.name.split('.').first;
     final isPicture = StudioImage.decode(id, name, bytes) != null;
-    final im = isPicture ? await showPictureImportDialog(context, id, name, bytes, _p.map) : null;
-    if (im == null) {
+    final got = isPicture ? await showPictureImportDialog(context, id, name, bytes, _p.map) : null;
+    if (got == null) {
       if (isPicture) return; // cancelled
       _snack(tr('No se pudo leer la imagen.', 'Could not read the picture.'));
       return;
     }
+    final im = got.image;
     await _saveToLibrary(im);
+    await _saveSource(id, got.file, got.mode);
     await _imageThumb(im);
     setState(() {});
     _snack(
@@ -1277,6 +1366,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         _live = false;
       }
       _tryTimer?.cancel();
+      _tryMicTimer?.cancel();
       _tryingId = null;
       var fx = ((await w.pixelFoxConfig())['studioFx'] as num?)?.toInt() ?? 255;
       if (fx == 255) {
@@ -1479,6 +1569,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                                   ? () => _toggleTry(sel)
                                   : null,
                               tryingOnSign: _tryingId == sel.id,
+                              boardMic: _tryMic,
+                              pictureMode: sel.kind == ClipKind.image ? _picModes[sel.imageId] : null,
+                              pictureOverSign: _p.map?.leds.any((l) => l != null) ?? false,
+                              onPictureMode: (m) => _changePicture(sel.imageId ?? '', m),
                             ),
                     ),
                   ],

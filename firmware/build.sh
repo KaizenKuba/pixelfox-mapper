@@ -38,7 +38,9 @@ bool pfAr_bandPass() { return useBandPassFilter; }
 open(p, 'w').write(s)
 PY
 
-PF_FLAGS="-D USERMOD_PIXELFOX -D PF_AR_ACCESS -D UM_AUDIOREACTIVE_ENABLE"
+# ABL_MILLIAMPS_DEFAULT=0: a new board starts without the brightness limiter
+# (WLED's 850 mA default made it very dim: Mamfred 28.12).
+PF_FLAGS="-D USERMOD_PIXELFOX -D PF_AR_ACCESS -D UM_AUDIOREACTIVE_ENABLE -D ABL_MILLIAMPS_DEFAULT=0"
 cat > platformio_override.ini <<INI
 [platformio]
 default_envs = pixelfox_esp32, pixelfox_esp32s3

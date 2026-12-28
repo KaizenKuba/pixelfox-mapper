@@ -183,8 +183,13 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
     try {
       await _waitForBoard(w);
       final name = _name.text.trim().isEmpty ? 'Pixel Fox' : _name.text.trim();
+      // No brightness limiter: WLED's 850 mA default made a new board look
+      // very dim (Mamfred 28.12). "Placa y LED" can switch it on.
+      final o = _output();
       await w.setConfig({
-        ...ledOutputsCfg([_output()]),
+        ...BoardLayout([
+          BoardOutput(o, [SignPiece.strip(tr('Cinta', 'Strip'), o.count)]),
+        ]).cfg(),
         'id': {'name': name},
       });
       await w.reboot();
@@ -199,9 +204,9 @@ class _BoardSetupCardState extends State<BoardSetupCard> {
         _Step.failed,
         tr(
           'La Wi‑Fi quedó bien (la placa está en $host), pero no se pudieron guardar los LED. '
-              'Conecta el PC a la misma Wi‑Fi y prueba otra vez, o ponlos en «Tipo de LED».',
+              'Conecta el PC a la misma Wi‑Fi y prueba otra vez, o ponlos en «Placa y LED».',
           'The Wi‑Fi is set (the board is at $host), but the LEDs could not be saved. '
-              'Put the PC on the same Wi‑Fi and try again, or set them in "LED type".',
+              'Put the PC on the same Wi‑Fi and try again, or set them in "Board and LEDs".',
         ),
       );
     }
