@@ -1582,7 +1582,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         lastOk = false;
       }
     }
-    final kb = bytes ~/ 1024;
+    final kb = (bytes + 1023) ~/ 1024;
     if (!lastOk && !restarted) {
       return tr(
         'La placa no responde después de enviar. Mira si las luces siguen moviéndose, desenchúfala 10 segundos '
