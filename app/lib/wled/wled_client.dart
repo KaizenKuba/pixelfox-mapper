@@ -458,14 +458,16 @@ class WledClient {
   }
 
   /// Turns the strip into one W x H matrix panel so 2D effects use the map.
-  Future<void> setMatrix(int width, int height) async {
+  /// [panel]: WLED's panel settings of a board that is one matrix, so its
+  /// 2D page shows the real wiring (the ledmap still decides every LED).
+  Future<void> setMatrix(int width, int height, {Map<String, dynamic>? panel}) async {
     final body = jsonEncode({
       'hw': {
         'led': {
           'matrix': {
             'mpc': 1,
             'panels': [
-              {'b': false, 'r': false, 'v': false, 's': false, 'x': 0, 'y': 0, 'w': width, 'h': height},
+              panel ?? {'b': false, 'r': false, 'v': false, 's': false, 'x': 0, 'y': 0, 'w': width, 'h': height},
             ],
           },
         },

@@ -139,6 +139,17 @@ class BoardLayout {
     return out;
   }
 
+  /// The matrix when the whole board is one matrix at the top left (a
+  /// screen, Mamfred's tree): WLED's 2D page can then show its real wiring.
+  /// Null for anything else (the ledmap does the work then).
+  MatrixLayout? soleMatrix() {
+    final pieces = [for (final o in outputs) ...o.pieces];
+    if (pieces.length != 1) return null;
+    final p = pieces.single;
+    if (p.kind != PieceKind.matrix || p.x != 0 || p.y != 0) return null;
+    return p.matrix;
+  }
+
   /// cfg.json part: the outputs and the brightness limiter (global and on
   /// every output: WLED 16 limits each output on its own).
   Map<String, dynamic> cfg() {

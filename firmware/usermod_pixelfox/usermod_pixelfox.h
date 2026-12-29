@@ -24,6 +24,7 @@
 
 #include "pixelfox_show.h"
 #include "pixelfox_mic.h"
+#include "pixelfox_health.h"
 
 namespace pfwled {
 
@@ -397,6 +398,7 @@ class PixelFoxUsermod : public Usermod {
       firstId_ = strip.addEffect(255, fns[i], data[i]);
       if (i == 0) autoShowId_ = firstId_;
     }
+    pfhealth::begin();  // why the board restarted last time
     pfmic::begin();  // live microphone page /pfmic
     setupOutputs();
   }
@@ -405,6 +407,7 @@ class PixelFoxUsermod : public Usermod {
   // of the sign (e.g. the text at the bottom) stays frozen in every effect.
   // With a single segment, keep it covering the whole grid.
   void loop() override {
+    pfhealth::loop();
     pfmic::loop();
     updateOutputs();
     // Never keep the show file open while the show is not playing: an upload
@@ -432,6 +435,7 @@ class PixelFoxUsermod : public Usermod {
     if (user.isNull()) user = root.createNestedObject("u");
     JsonArray a = user.createNestedArray(F("Pixel Fox"));
     a.add(pfwled::layout.n ? String(pfwled::layout.parts) + F(" parts") : String(F("ready")));
+    pfhealth::addInfo(user);
     // Live microphone check, so the installer sees at once if the mic hears.
     JsonArray m = user.createNestedArray(F("Pixel Fox mic"));
     um_data_t* um = nullptr;

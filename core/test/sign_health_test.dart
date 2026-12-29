@@ -86,4 +86,47 @@ void main() {
     final info = {..._info(heap: 15000), 'arch': 'esp8266'};
     expect(_level(SignHealth.fromInfo(info), 'Memory'), HealthLevel.ok);
   });
+
+  group('Pixel Fox board record (firmware 0.41)', () {
+    Map<String, dynamic> withLine(String line, {int heap = 60000}) => {
+      ..._info(heap: heap),
+      'u': {
+        'Pixel Fox board': [line],
+      },
+    };
+
+    test('a normal start: memory with its lowest, no restart check', () {
+      final info = withLine('memory 41 kB (lowest 18 kB, block 20 kB)', heap: 42000);
+      final r = BoardRecord.fromInfo(info)!;
+      expect((r.freeKb, r.lowestKb, r.blockKb, r.restart), (41, 18, 20, null));
+      final h = SignHealth.fromInfo(info);
+      expect(h.checks.where((c) => c.titleEn == 'Restart'), isEmpty);
+      // 42 KB now is fine, but it fell to 18 KB: worth a look.
+      expect(_level(h, 'Memory'), HealthLevel.warn);
+      expect(h.checks.firstWhere((c) => c.titleEn == 'Memory').detailEs, contains('mínimo desde que encendió: 18 KB'));
+    });
+
+    test('a hang restarted by the watchdog is said in plain words', () {
+      final info = withLine(
+        'memory 39 kB (lowest 30 kB, block 22 kB) - last restart: hung, the watchdog restarted it '
+        'after 12 min, lowest memory 3 kB, effect 45',
+      );
+      final r = BoardRecord.fromInfo(info)!;
+      expect((r.restart, r.afterMin, r.lowestBeforeKb), ('hung', 12, 3));
+      final c = SignHealth.fromInfo(info).checks.firstWhere((c) => c.titleEn == 'Restart');
+      expect(c.level, HealthLevel.warn);
+      expect(c.detailEs, 'Último reinicio: se colgó y el vigilante la reinició sola a los 12 min; memoria mínima antes: 3 KB.');
+    });
+
+    test('a brownout points at the power supply', () {
+      final info = withLine('memory 50 kB (lowest 45 kB, block 30 kB) - last restart: power dipped (brownout): check the power supply');
+      final c = SignHealth.fromInfo(info).checks.firstWhere((c) => c.titleEn == 'Restart');
+      expect(c.level, HealthLevel.bad);
+      expect(c.detailEs, contains('revisa la fuente'));
+    });
+
+    test('older firmware has no record', () {
+      expect(BoardRecord.fromInfo(_info()), isNull);
+    });
+  });
 }

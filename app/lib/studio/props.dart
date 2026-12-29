@@ -293,12 +293,12 @@ class ClipPanel extends StatelessWidget {
               'El relé está ENCENDIDO mientras dura este bloque y APAGADO fuera de él. '
                   'Va en su propia pista, así que puede encenderse en cualquier momento, '
                   'también en medio de un efecto (humo, neblina, luces...). '
-                  'El pin GPIO de cada relé se elige en WLED: Config > Usermods > PixelFox > relayPins. '
+                  'El pin GPIO de cada relé se elige arriba en «Componentes» (o en Placa y LED). '
                   'Usa un módulo de relé con optoacoplador, nunca un motor directo al pin.',
               'The relay is ON while this block lasts and OFF outside it. '
                   'It sits on its own track, so it can switch at any moment, '
                   'also in the middle of an effect (smoke, fog, lights...). '
-                  'Pick the GPIO pin of each relay in WLED: Config > Usermods > PixelFox > relayPins. '
+                  'Pick the GPIO pin of each relay at the top in "Componentes" (or in Board and LEDs). '
                   'Use a relay module with an optocoupler, never a motor straight on the pin.',
             ),
             style: t.bodySmall,

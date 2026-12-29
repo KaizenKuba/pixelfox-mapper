@@ -19,9 +19,10 @@ import '../strings.dart';
 import '../wled/effects.dart';
 import '../wled/sign_loader.dart';
 import '../screens/find_board_dialog.dart';
+import '../screens/sign_health_screen.dart';
 import '../wled/wled_client.dart';
 import 'picture_import_dialog.dart';
-import '../screens/board_led_screen.dart' show micText;
+import '../screens/board_led_screen.dart' show BoardLedScreen, micText;
 import 'props.dart';
 import 'screen_record_dialog.dart';
 import 'studio_common.dart';
@@ -103,9 +104,28 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
 
   /// The board's effect list (names -> numbers), read once per sign.
   List<WledEffect>? _boardEffects;
-  static const _tryDelay = Duration(milliseconds: 150);
+  // One change at a time to the board: a busy ESP32 with a big sign hung
+  // under a stream of requests (Mamfred 29.12). A change made while one is
+  // on its way is sent right after it, only the newest one.
+  static const _tryDelay = Duration(milliseconds: 250);
+  bool _trySending = false;
+  bool _tryPending = false;
+
+  /// Componentes is saving to the board and restarting it.
+  bool _componentsBusy = false;
+
+  /// The "Probar" change on its way to the board: stop, send and leaving
+  /// wait for it, so it can never land after the show and replace it.
+  Future<void>? _tryFlight;
+  bool _micReading = false;
   int _lastLive = 0;
   String? _busy;
+
+  /// "Componentes" (the board's strips, matrices and microphone) is shown
+  /// instead of the timeline. Both stay alive, so switching keeps the work
+  /// (Mamfred 29.12). [_componentsOpened]: built the first time it opens.
+  bool _components = false;
+  bool _componentsOpened = false;
 
   /// Editing LED groups (right panel = groups, clicks on the sign pick LEDs).
   bool _groupMode = false;
@@ -440,7 +460,16 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     _tryTimer?.cancel();
     _tryMicTimer?.cancel();
     if (_live) _wled?.release();
-    if (_tryingId != null) _wled?.playStudioShow().ignore();
+    if (_tryingId != null) {
+      _tryingId = null;
+      _tryPending = false;
+      final w = _wled, f = _tryFlight;
+      if (f == null) {
+        w?.playStudioShow().ignore();
+      } else {
+        f.then((_) => w?.playStudioShow()).ignore();
+      }
+    }
     // A board connected from the Studio is the Studio's own.
     if (!identical(_board, widget.wled)) _board?.close();
     super.dispose();
@@ -487,11 +516,17 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       if (_wled != null) map = await _signFromBoard(_wled!);
       map ??= await _demoSign();
       _p.map = map;
-      if (refreshGroups) _p.groups.removeWhere((g) => g.id.startsWith('scan'));
       if (_wled != null && (refreshGroups || _p.groups.isEmpty)) {
+        // Nothing read (a board still restarting) keeps the groups the show
+        // has; read groups replace them without breaking the tracks.
         final g = await groupsFromBoard(_wled!);
         if (g.isNotEmpty) {
-          _p.groups.addAll(g);
+          final rename = mergeBoardGroups(_p.groups, g, _p.tracks);
+          _selGroup = rename[_selGroup] ?? _selGroup;
+          // Old undo steps hold the old pieces' LED numbers: going back to
+          // them would light the wrong LEDs on the new board.
+          _undo.clear();
+          _redo.clear();
           _state = _stateText();
           _snack(
             tr(
@@ -755,6 +790,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   Future<void> _toggleTry(StudioClip c) async {
     final w = _wled;
     if (w == null) return;
+    if (_componentsBusy && _tryingId != c.id) {
+      _snack(
+        tr(
+          'La placa se está reiniciando (Componentes): espera unos segundos.',
+          'The board is restarting (Componentes): wait a few seconds.',
+        ),
+      );
+      return;
+    }
     if (_tryingId == c.id) {
       await _stopTry();
       return;
@@ -785,20 +829,31 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   /// stays dark tells at once if the mic gets no sound (Mamfred 28.12).
   Future<void> _readTryMic() async {
     final w = _wled;
-    if (w == null || _tryingId == null) return;
+    if (w == null || _tryingId == null || _micReading || _trySending) return;
+    _micReading = true;
     try {
       final u = (await w.infoJson())['u'] as Map?;
       if (!mounted || _tryingId == null) return;
       setState(() => _tryMic = micText(u?['Pixel Fox mic'] as List?, u?['Pixel Fox sound in effects'] as List?));
     } on Exception {
       // Busy board: next tick.
+    } finally {
+      _micReading = false;
     }
   }
 
   Future<void> _stopTry() async {
     _tryTimer?.cancel();
     _tryMicTimer?.cancel();
-    if (mounted) setState(() => _tryingId = null);
+    _tryPending = false;
+    if (mounted) {
+      setState(() => _tryingId = null);
+    } else {
+      _tryingId = null;
+    }
+    await _tryFlight;
+    // "Probar" started again meanwhile: leave its effect on the sign.
+    if (_tryingId != null) return;
     try {
       await _wled?.playStudioShow();
     } catch (e) {
@@ -836,16 +891,38 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     final seg = tryOnSignSegment(c, fx.id);
     if (seg == null) return;
+    if (_trySending) {
+      _tryPending = true;
+      return;
+    }
+    _trySending = true;
+    final flight = w.setSegment(seg).catchError((Object e) => _snack('${S.of('error')}: $e'));
+    _tryFlight = flight;
     try {
-      await w.setSegment(seg);
-    } catch (e) {
-      _snack('${S.of('error')}: $e');
+      await flight;
+    } finally {
+      _trySending = false;
+      if (identical(_tryFlight, flight)) _tryFlight = null;
+    }
+    if (!mounted) return;
+    if (_tryPending && _tryingId != null) {
+      _tryPending = false;
+      await _sendTry();
     }
   }
 
   Future<void> _toggleLive() async {
     final w = _wled;
     if (w == null) return;
+    if (_componentsBusy && !_live) {
+      _snack(
+        tr(
+          'La placa se está reiniciando (Componentes): espera unos segundos.',
+          'The board is restarting (Componentes): wait a few seconds.',
+        ),
+      );
+      return;
+    }
     if (_tryingId != null) await _stopTry();
     if (_live) {
       w.release();
@@ -1367,7 +1444,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           children: [
             Text(
               board == null
-                  ? tr('Sin placa: el Estudio muestra un letrero de ejemplo.', 'No board: the Studio shows an example sign.')
+                  ? tr(
+                      'Sin placa: el Estudio muestra un letrero de ejemplo.',
+                      'No board: the Studio shows an example sign.',
+                    )
                   : '${tr('Placa', 'Board')}: ${board.host}',
             ),
             Text('${map.length} LEDs · ${tr('mapa', 'map')} $w×$h · ${_p.groups.length} ${tr('grupos', 'groups')}'),
@@ -1382,14 +1462,33 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           ],
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, 'find'), child: Text(tr('Conectar a una placa…', 'Connect to a board…'))),
+          TextButton(
+            onPressed: () => Navigator.pop(c, 'find'),
+            child: Text(tr('Conectar a una placa…', 'Connect to a board…')),
+          ),
           if (board != null)
-            TextButton(onPressed: () => Navigator.pop(c, 'reload'), child: Text(tr('Leer el letrero otra vez', 'Read the sign again'))),
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'health'),
+              child: Text(tr('Salud de la placa', 'Board health')),
+            ),
+          if (board != null)
+            TextButton(
+              onPressed: () => Navigator.pop(c, 'reload'),
+              child: Text(tr('Leer el letrero otra vez', 'Read the sign again')),
+            ),
           FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK')),
         ],
       ),
     );
     if (!mounted || pick == null) return;
+    if (pick == 'health' && board != null) {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SignHealthScreen(wled: board, name: board.host),
+        ),
+      );
+      return;
+    }
     if (pick == 'find') {
       final host = await showFindBoardDialog(context);
       if (host == null || !mounted) return;
@@ -1434,6 +1533,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       _tryTimer?.cancel();
       _tryMicTimer?.cancel();
       _tryingId = null;
+      _tryPending = false;
+      await _tryFlight;
       var fx = ((await w.pixelFoxConfig())['studioFx'] as num?)?.toInt() ?? 255;
       if (fx == 255) {
         final list = await w.effects();
@@ -1443,18 +1544,85 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         }
       }
       await w.sendStudio(bin, fx);
-      _snack(
-        tr(
-          '¡Listo! El letrero reproduce el show solo (${bin.length ~/ 1024} KB).',
-          'Done! The sign plays the show on its own (${bin.length ~/ 1024} KB).',
-        ),
-      );
+      if (!mounted) return;
+      setState(() => _busy = tr('Revisando la placa...', 'Checking the board...'));
+      final text = await _afterSend(w, bin.length);
+      if (mounted) _snack(text);
     } catch (e) {
       _snack('${S.of('error')}: $e');
     } finally {
       if (mounted) setState(() => _busy = null);
     }
   }
+
+  /// After "Enviar al letrero": is the board still answering, and how much
+  /// memory did it have left? Says it plainly instead of a sign that just
+  /// stops (Mamfred 29.12, the fox and the tree on one board).
+  Future<String> _afterSend(WledClient w, int bytes) async {
+    // Watch the board for a while, not only the first answer: a board that
+    // runs out of memory often stops a few seconds after the new show starts.
+    BoardRecord? last;
+    int? lowest;
+    var lastOk = false, restarted = false;
+    final start = DateTime.now();
+    for (var i = 0; i < _afterSendTries && mounted; i++) {
+      await Future<void>.delayed(_afterSendWait);
+      try {
+        final info = await w.infoJson();
+        lastOk = true;
+        final up = (info['uptime'] as num?)?.toInt();
+        if (up != null && up < DateTime.now().difference(start).inSeconds) restarted = true;
+        final r = BoardRecord.fromInfo(info);
+        if (r != null) {
+          last = r;
+          lowest = lowest == null ? r.lowestKb : math.min(lowest, r.lowestKb);
+        }
+      } on Exception {
+        // Busy or restarting: ask again.
+        lastOk = false;
+      }
+    }
+    final kb = (bytes + 1023) ~/ 1024;
+    if (!lastOk && !restarted) {
+      return tr(
+        'La placa no responde después de enviar. Mira si las luces siguen moviéndose, desenchúfala 10 segundos '
+            'y después abre «Letrero > Salud de la placa» y mándame una foto.',
+        'The board does not answer after sending. Check whether the lights still move, unplug it for 10 seconds, '
+            'then open "Sign > Board health" and send me a photo.',
+      );
+    }
+    if (restarted) {
+      return [
+        tr(
+          'La placa se reinició sola justo después de recibir el show.',
+          'The board restarted by itself right after the show arrived.',
+        ),
+        ?last?.restartText(S.lang.value == 'es'),
+        tr('Abre «Letrero > Salud de la placa» y mándame una foto.', 'Open "Sign > Board health" and send me a photo.'),
+      ].join(' ');
+    }
+    final done = tr(
+      '¡Listo! El letrero reproduce el show solo ($kb KB).',
+      'Done! The sign plays the show on its own ($kb KB).',
+    );
+    if (last == null || lowest == null) return done;
+    return [
+      done,
+      tr(
+        'Memoria de la placa: ${last.freeKb} KB (mínimo $lowest KB).',
+        'Board memory: ${last.freeKb} KB (lowest $lowest KB).',
+      ),
+      if (lowest < _lowMemoryKb)
+        tr(
+          'Poca memoria: si el letrero se detiene, usa menos LED en esta placa o una ESP32-S3.',
+          'Low memory: if the sign stops, use fewer LEDs on this board or an ESP32-S3.',
+        ),
+    ].join(' ');
+  }
+
+  static const _afterSendTries = 7;
+  static const _afterSendWait = Duration(seconds: 2);
+  static const _lowMemoryKb = 20;
 
   void _snack(String s) {
     if (!mounted) return;
@@ -1486,16 +1654,20 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     Widget tool(String tip, IconData icon, VoidCallback? f) =>
         IconButton(tooltip: tip, icon: Icon(icon, size: 20), onPressed: f, color: cs.onSurfaceVariant);
     return CallbackShortcuts(
-      bindings: {
-        const SingleActivator(LogicalKeyboardKey.space): _play,
-        const SingleActivator(LogicalKeyboardKey.delete): _delete,
-        const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undoStep,
-        const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redoStep,
-        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
-        const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicate,
-        const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copy,
-        const SingleActivator(LogicalKeyboardKey.keyV, control: true): _paste,
-      },
+      // In "Componentes" the keys belong to its fields, never to a block
+      // of the timeline that can't be seen.
+      bindings: _components
+          ? const <ShortcutActivator, VoidCallback>{}
+          : {
+              const SingleActivator(LogicalKeyboardKey.space): _play,
+              const SingleActivator(LogicalKeyboardKey.delete): _delete,
+              const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _undoStep,
+              const SingleActivator(LogicalKeyboardKey.keyY, control: true): _redoStep,
+              const SingleActivator(LogicalKeyboardKey.keyS, control: true): _save,
+              const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicate,
+              const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copy,
+              const SingleActivator(LogicalKeyboardKey.keyV, control: true): _paste,
+            },
       child: Focus(
         autofocus: true,
         child: Scaffold(
@@ -1505,6 +1677,29 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
             title: Row(
               children: [
                 Text('$appName Estudio', style: const TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(width: 14),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  style: const ButtonStyle(visualDensity: VisualDensity.compact),
+                  segments: [
+                    ButtonSegment(
+                      value: true,
+                      icon: const Icon(Icons.memory, size: 18),
+                      label: Text(tr('Componentes', 'Components')),
+                      tooltip: tr(
+                        'Cintas, matrices, micrófono y relés de la placa',
+                        "The board's strips, matrices, microphone and relays",
+                      ),
+                    ),
+                    ButtonSegment(
+                      value: false,
+                      icon: const Icon(Icons.view_timeline_outlined, size: 18),
+                      label: Text(tr('Timeline', 'Timeline')),
+                    ),
+                  ],
+                  selected: {_components},
+                  onSelectionChanged: (v) => _showComponents(v.first),
+                ),
                 const SizedBox(width: 10),
                 Flexible(
                   child: Text(
@@ -1584,99 +1779,167 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
               FilledButton.icon(
                 icon: const Icon(Icons.send, size: 18),
                 label: Text(tr('Enviar al letrero', 'Send to sign')),
-                onPressed: _busy != null || _wled == null || _p.clips.isEmpty ? null : _send,
+                onPressed: _busy != null || _components || _componentsBusy || _wled == null || _p.clips.isEmpty
+                    ? null
+                    : _send,
               ),
               const SizedBox(width: 12),
             ],
           ),
-          body: Column(
+          body: IndexedStack(
+            index: _components ? 1 : 0,
+            sizing: StackFit.expand,
             children: [
-              if (_busy != null) const LinearProgressIndicator(minHeight: 2),
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Container(
-                      width: 300,
-                      decoration: BoxDecoration(
-                        color: cs.surfaceContainerLow,
-                        border: Border(right: BorderSide(color: cs.outlineVariant)),
-                      ),
-                      child: _palette(),
+              Column(
+                children: [
+                  if (_busy != null) const LinearProgressIndicator(minHeight: 2),
+                  Expanded(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Container(
+                          width: 300,
+                          decoration: BoxDecoration(
+                            color: cs.surfaceContainerLow,
+                            border: Border(right: BorderSide(color: cs.outlineVariant)),
+                          ),
+                          child: _palette(),
+                        ),
+                        Expanded(
+                          child: Column(
+                            children: [
+                              Expanded(child: _previewArea()),
+                              _transport(),
+                            ],
+                          ),
+                        ),
+                        Container(
+                          width: 320,
+                          decoration: BoxDecoration(
+                            color: cs.surface,
+                            border: Border(left: BorderSide(color: cs.outlineVariant)),
+                          ),
+                          child: _groupMode
+                              ? _groupPanel()
+                              : sel == null
+                              ? _help()
+                              : ClipPanel(
+                                  key: ValueKey(sel.id),
+                                  project: _p,
+                                  clip: sel,
+                                  onChanged: _reload,
+                                  onCommit: _commit,
+                                  onDelete: _delete,
+                                  onDuplicate: _duplicate,
+                                  onSaveDesign: () => _saveDesign(sel),
+                                  onTryOnSign:
+                                      _wled != null && sel.kind == ClipKind.effect && sel.name.startsWith('PF ')
+                                      ? () => _toggleTry(sel)
+                                      : null,
+                                  tryingOnSign: _tryingId == sel.id,
+                                  boardMic: _tryMic,
+                                  pictureMode: sel.kind == ClipKind.image ? _picModes[sel.imageId] : null,
+                                  pictureOverSign: _p.map?.leds.any((l) => l != null) ?? false,
+                                  onPictureMode: (m) => _changePicture(sel.imageId ?? '', m),
+                                ),
+                        ),
+                      ],
                     ),
-                    Expanded(
-                      child: Column(
-                        children: [
-                          Expanded(child: _previewArea()),
-                          _transport(),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      width: 320,
-                      decoration: BoxDecoration(
-                        color: cs.surface,
-                        border: Border(left: BorderSide(color: cs.outlineVariant)),
-                      ),
-                      child: _groupMode
-                          ? _groupPanel()
-                          : sel == null
-                          ? _help()
-                          : ClipPanel(
-                              key: ValueKey(sel.id),
-                              project: _p,
-                              clip: sel,
-                              onChanged: _reload,
-                              onCommit: _commit,
-                              onDelete: _delete,
-                              onDuplicate: _duplicate,
-                              onSaveDesign: () => _saveDesign(sel),
-                              onTryOnSign: _wled != null && sel.kind == ClipKind.effect && sel.name.startsWith('PF ')
-                                  ? () => _toggleTry(sel)
-                                  : null,
-                              tryingOnSign: _tryingId == sel.id,
-                              boardMic: _tryMic,
-                              pictureMode: sel.kind == ClipKind.image ? _picModes[sel.imageId] : null,
-                              pictureOverSign: _p.map?.leds.any((l) => l != null) ?? false,
-                              onPictureMode: (m) => _changePicture(sel.imageId ?? '', m),
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(height: 1, color: cs.outlineVariant),
-              // Many tracks scroll, so the library and the preview keep room.
-              ConstrainedBox(
-                constraints: BoxConstraints(maxHeight: math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)),
-                child: SingleChildScrollView(
-                  child: Timeline(
-                    project: _p,
-                    posMs: _pos,
-                    pxPerSec: _pps,
-                    selectedId: _sel,
-                    fxThumbs: _fxThumbs,
-                    imageThumbs: _imgThumbs,
-                    designThumbs: _designThumbs,
-                    onSelect: (id) => setState(() {
-                      _sel = id;
-                      if (id != null) _groupMode = false;
-                    }),
-                    onSeek: _seek,
-                    onChanged: _reload,
-                    onCommit: _commit,
-                    onDrop: _add,
-                    onTrackMenu: _trackMenu,
-                    snapMs: _snapMs,
-                    trackInfo: _trackInfo,
-                    trackColor: _trackColor,
                   ),
-                ),
+                  Container(height: 1, color: cs.outlineVariant),
+                  // Many tracks scroll, so the library and the preview keep room.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(maxHeight: math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)),
+                    child: SingleChildScrollView(
+                      child: Timeline(
+                        project: _p,
+                        posMs: _pos,
+                        pxPerSec: _pps,
+                        selectedId: _sel,
+                        fxThumbs: _fxThumbs,
+                        imageThumbs: _imgThumbs,
+                        designThumbs: _designThumbs,
+                        onSelect: (id) => setState(() {
+                          _sel = id;
+                          if (id != null) _groupMode = false;
+                        }),
+                        onSeek: _seek,
+                        onChanged: _reload,
+                        onCommit: _commit,
+                        onDrop: _add,
+                        onTrackMenu: _trackMenu,
+                        snapMs: _snapMs,
+                        trackInfo: _trackInfo,
+                        trackColor: _trackColor,
+                      ),
+                    ),
+                  ),
+                ],
               ),
+              _componentsOpened ? _componentsView() : const SizedBox.shrink(),
             ],
           ),
         ),
       ),
     );
+  }
+
+  /// "Componentes": the board's outputs, strips, matrices, microphone and
+  /// relays, without leaving the Studio. After a confirmed save the new map
+  /// is read; the tracks and blocks stay.
+  Widget _componentsView() {
+    final w = _wled;
+    if (w == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                tr(
+                  'Conecta una placa para ver y cambiar sus cintas, matrices y micrófono.',
+                  'Connect a board to see and change its strips, matrices and microphone.',
+                ),
+              ),
+            ),
+            FilledButton.icon(
+              onPressed: _signSettings,
+              icon: const Icon(Icons.wifi_find),
+              label: Text(tr('Conectar a una placa…', 'Connect to a board…')),
+            ),
+          ],
+        ),
+      );
+    }
+    return BoardLedScreen(
+      key: ValueKey('components-${w.host}'),
+      wled: w,
+      embedded: true,
+      active: _components,
+      onBusy: (b) {
+        if (mounted) setState(() => _componentsBusy = b);
+      },
+      onSaved: () => _loadSign(refreshGroups: true),
+    );
+  }
+
+  Future<void> _showComponents(bool on) async {
+    if (on == _components) return;
+    if (on) {
+      // The board restarts when components are saved: stop sending to it.
+      if (_tryingId != null) await _stopTry();
+      if (_live) {
+        _wled?.release();
+        _live = false;
+      }
+      if (_playing) _play();
+    }
+    if (!mounted) return;
+    setState(() {
+      _components = on;
+      _componentsOpened = _componentsOpened || on;
+    });
   }
 
   Widget _help() {
@@ -1850,7 +2113,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ('mas', tr('Pintura y relés', 'Painting and relays'), Icons.power_outlined, 1 + studioOutputs),
     ];
 
-    final tiles = <Widget>[
+    final folderTiles = <Widget>[
       if (_folder == 'fav') ...[
         for (var fx = 0; fx < _fxNames.length; fx++)
           if (_favs.contains('fx:${_fxNames[fx]}') && match(effectLabel(_fxNames[fx]))) fxTile(fx),
@@ -1910,24 +2173,77 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ],
     ];
 
-    final hint = switch (_folder) {
-      'fav' => tr('Marca con ★ los efectos que más usas.', 'Star ★ the effects you use most.'),
-      'sonido' => tr(
-        'Estos efectos bailan con la música (micrófono del letrero). Además, cualquier bloque '
-            'puede reaccionar: selecciónalo y activa «🎤 Reacciona al sonido» a la derecha.',
-        'These effects dance to the music (the sign\'s microphone). Any block can react too: select it '
-            'and switch on "🎤 Reacts to sound" on the right.',
-      ),
-      'mis' => tr(
-        'Arrastra "Nuevo diseño" a una pista, ajústalo y pulsa "Guardar como mi efecto".',
-        'Drag "New design" to a track, set it up and press "Save as my effect".',
-      ),
-      'mas' => tr(
-        'Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...).',
-        'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...).',
-      ),
-      _ => null,
-    };
+    // Searching looks in the whole library, not only in the open folder
+    // (Mamfred 29.12).
+    final tiles = q.isEmpty
+        ? folderTiles
+        : <Widget>[
+            for (var fx = 0; fx < _fxNames.length; fx++)
+              if (match(effectLabel(_fxNames[fx])) || match(_fxNames[fx])) fxTile(fx),
+            for (final d in designPresets)
+              if (match(d.name(es))) presetTile(d),
+            for (final d in myDesigns.value)
+              if (match(d.name(es))) presetTile(d, mine: true),
+            for (final im in _allImages)
+              if (match(im.name)) imageTile(im),
+            if (match(tr('Pintura a mano', 'Hand painting')))
+              item(
+                const PaletteItem(ClipKind.paint, name: 'Paint'),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Color(0xFFFF2020),
+                        Color(0xFF000000),
+                        Color(0xFF20FF40),
+                        Color(0xFF000000),
+                        Color(0xFF2060FF),
+                      ],
+                      stops: [0.2, 0.3, 0.5, 0.7, 0.8],
+                    ),
+                  ),
+                ),
+                tr('Pintura a mano', 'Hand painting'),
+              ),
+            if (match(tr('Color fijo / degradado', 'Plain colour / gradient')))
+              item(
+                const PaletteItem(ClipKind.color, name: 'Color'),
+                const DecoratedBox(
+                  decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFF7A1E), Color(0xFF1E64FF)])),
+                ),
+                tr('Color fijo / degradado', 'Plain colour / gradient'),
+              ),
+            for (var k = 0; k < studioOutputs; k++)
+              if (match('${tr('Relé', 'Relay')} ${k + 1}'))
+                item(
+                  PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
+                  const DecoratedBox(
+                    decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)])),
+                  ),
+                  '${tr('Relé', 'Relay')} ${k + 1}',
+                ),
+          ];
+
+    final hint = q.isNotEmpty
+        ? tr('Resultados en toda la biblioteca.', 'Results from the whole library.')
+        : switch (_folder) {
+            'fav' => tr('Marca con ★ los efectos que más usas.', 'Star ★ the effects you use most.'),
+            'sonido' => tr(
+              'Estos efectos bailan con la música (micrófono del letrero). Además, cualquier bloque '
+                  'puede reaccionar: selecciónalo y activa «🎤 Reacciona al sonido» a la derecha.',
+              'These effects dance to the music (the sign\'s microphone). Any block can react too: select it '
+                  'and switch on "🎤 Reacts to sound" on the right.',
+            ),
+            'mis' => tr(
+              'Arrastra "Nuevo diseño" a una pista, ajústalo y pulsa "Guardar como mi efecto".',
+              'Drag "New design" to a track, set it up and press "Save as my effect".',
+            ),
+            'mas' => tr(
+              'Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...).',
+              'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...).',
+            ),
+            _ => null,
+          };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
