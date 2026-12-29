@@ -1,6 +1,15 @@
-# Manual de Pixel Fox (versión 0.40)
+# Manual de Pixel Fox (versión 0.41)
 
 ¿Primera vez o te perdiste con tantas novedades? Lee primero la **[Guía rápida para empezar](GUIA-RAPIDA-ES.md)** (2 páginas). Después, el **[Simulacro paso a paso](SIMULACRO-ES.md)**.
+
+**Lo nuevo en 0.41 (tus mensajes del 29.12: zorro + árbol en una placa):**
+- **Componentes | Timeline** arriba en el Estudio: **Componentes** abre *Placa y LED* dentro del Estudio (pines, cintas, matrices, micrófono, brillo y **relés**). **Timeline** vuelve al show tal como lo dejaste. Puedes ir y volver sin perder nada; después de *Guardar en la placa*, las pistas siguen en su parte aunque cambie el orden.
+- **Relés** en *Placa y LED* / Componentes: escribe los pines (ej. *25, 26*) y marca si el módulo se enciende con LOW. Ya no hace falta la página de WLED.
+- **Después de «Enviar al letrero»** el Estudio mira la placa unos 14 segundos y dice cuánta memoria le queda, si se reinició sola o si dejó de responder.
+- **Letrero > Salud de la placa** (Estudio): memoria, Wi‑Fi, fuente y **por qué se reinició la última vez** (error, bajón de voltaje). En WLED > Info aparece la línea **Pixel Fox board** con lo mismo. **Firmware 0.41.**
+- **Probar en el letrero** manda un cambio a la vez (antes muchos seguidos podían colgar la placa) y al detenerlo siempre vuelve el show.
+- **Buscar** en la biblioteca del Estudio busca en **todas** las carpetas.
+- **WLED «2D Configuration»**: si la placa es una sola matriz (tu árbol), ahora muestra lo mismo que Pixel Fox (esquina, vertical, zigzag).
 
 **Lo nuevo en 0.40 (arreglos de tu prueba 0.39 con el árbol):**
 - **La placa confirma lo guardado.** Después de **Guardar en la placa**, la app lee la placa otra vez: pin, cantidad de LED, matriz y mapa. Si todo calza dice **✓ La placa confirmó lo guardado** (por ejemplo *pin 2: 782 LED, matriz 23×34 por columnas*). Si algo no quedó, lo dice en rojo, punto por punto (§2c).

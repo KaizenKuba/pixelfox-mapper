@@ -40,6 +40,10 @@ PY
 
 # ABL_MILLIAMPS_DEFAULT=0: a new board starts without the brightness limiter
 # (WLED's 850 mA default made it very dim: Mamfred 28.12).
+# No WLED watchdog (WLED_WATCHDOG_TIMEOUT stays 0): in WLED 16 a failed web
+# OTA re-arms it on the network task and the board then resets, and repeated
+# watchdog resets count as a boot loop that can wipe the settings. The
+# usermod records crashes and power dips instead (pixelfox_health.h).
 PF_FLAGS="-D USERMOD_PIXELFOX -D PF_AR_ACCESS -D UM_AUDIOREACTIVE_ENABLE -D ABL_MILLIAMPS_DEFAULT=0"
 cat > platformio_override.ini <<INI
 [platformio]

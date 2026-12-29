@@ -16,6 +16,7 @@ export 'src/led_matrix.dart';
 export 'src/led_types.dart';
 export 'src/board_check.dart';
 export 'src/mic_setup.dart';
+export 'src/relay_setup.dart';
 export 'src/sign_layout.dart';
 export 'src/phone_show.dart';
 export 'src/photo_motion.dart';

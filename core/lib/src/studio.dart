@@ -472,6 +472,55 @@ const List<int> groupColors = [
 /// Most groups a show can use on the board.
 const int studioMaxGroups = 24;
 
+/// Puts the board's fresh scan groups ([fresh], ids scan0, scan1...) in
+/// place of the old ones in [groups] without breaking [tracks] (Componentes
+/// in the Studio, 0.41): a group is matched by name, keeps its colour and
+/// its tracks follow it to its new id. An old group no longer on the board
+/// that a track still uses stays as the user's own group (same LEDs), so
+/// that track never jumps to another piece or to the whole sign.
+/// Returns old id -> new id (for the Studio's selected group).
+Map<String, String> mergeBoardGroups(List<StudioGroup> groups, List<StudioGroup> fresh, List<StudioTrack> tracks) {
+  final old = groups.where((g) => g.id.startsWith('scan')).toList();
+  final used = {for (final t in tracks) ?t.group};
+  final rename = <String, String>{};
+  final unmatched = [...old];
+  final open = [...fresh];
+  // First by name, then a renamed piece by its very same LEDs.
+  for (final same in [
+    (StudioGroup o, StudioGroup f) => o.name == f.name,
+    (StudioGroup o, StudioGroup f) => o.leds.join(',') == f.leds.join(','),
+  ]) {
+    for (final f in [...open]) {
+      final k = unmatched.indexWhere((o) => same(o, f));
+      if (k < 0) continue;
+      final o = unmatched.removeAt(k);
+      open.remove(f);
+      f.color = o.color;
+      rename[o.id] = f.id;
+    }
+  }
+  final kept = <StudioGroup>[];
+  final stamp = DateTime.now().microsecondsSinceEpoch;
+  for (var i = 0; i < unmatched.length; i++) {
+    final o = unmatched[i];
+    if (!used.contains(o.id)) continue;
+    final id = 'g$stamp$i';
+    rename[o.id] = id;
+    kept.add(StudioGroup(id, o.name, o.leds, color: o.color));
+  }
+  for (final t in tracks) {
+    final to = rename[t.group];
+    if (to != null) t.group = to;
+  }
+  // The board's pieces before the kept ones: past studioMaxGroups a group
+  // can't be played on its own.
+  groups
+    ..removeWhere((g) => g.id.startsWith('scan'))
+    ..addAll(fresh)
+    ..addAll(kept);
+  return rename;
+}
+
 /// A picture made in any design program (PNG, BMP, JPG, GIF).
 class StudioImage {
   final String id;

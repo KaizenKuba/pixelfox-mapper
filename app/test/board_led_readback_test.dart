@@ -173,4 +173,39 @@ void main() {
     final seg = tester.widget<SegmentedButton<Object?>>(find.byWidgetPredicate((w) => w is SegmentedButton)).segments;
     expect(seg.last.enabled, isFalse);
   });
+
+  testWidgets('the tree save also sets WLED 2D page: vertical, zig-zag, 23 x 34 (Mamfred 29.12)', (tester) async {
+    final b = FakeBoard();
+    await _openAndSaveTree(tester, b);
+    final panel = ((b.led['matrix'] as Map)['panels'] as List).first as Map;
+    expect(panel['w'], 23);
+    expect(panel['h'], 34);
+    expect(panel['v'], isTrue);
+    expect(find.textContaining('✓ La placa confirmó'), findsOneWidget);
+  });
+
+  testWidgets('relay pins are saved, keep the other Pixel Fox settings and are read back', (tester) async {
+    final b = FakeBoard();
+    b.um = {
+      'PixelFox': {'autoShowFx': 7, 'relayPins': [-1, -1, -1, -1, -1, -1, -1, -1], 'relayActiveLow': false, 'other': 3},
+    };
+    tester.view.physicalSize = const Size(1400, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(home: BoardLedScreen(wled: WledClient('127.0.0.1'))));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextFormField, 'Pines GPIO del relé 1, 2, 3…'), '25, 26');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Guardar en la placa'));
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+    }, () => b.client);
+    final pf = (b.um['PixelFox'] as Map).cast<String, dynamic>();
+    expect(pf['relayPins'], [25, 26, -1, -1, -1, -1, -1, -1]);
+    expect(pf['other'], 3);
+    expect(find.textContaining('✓ La placa confirmó'), findsOneWidget);
+  });
 }

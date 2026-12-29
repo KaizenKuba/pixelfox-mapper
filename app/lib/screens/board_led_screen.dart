@@ -18,7 +18,31 @@ import 'led_output_card.dart';
 /// brightness limiter and the microphone pins.
 class BoardLedScreen extends StatefulWidget {
   final WledClient wled;
-  const BoardLedScreen({super.key, required this.wled});
+
+  /// Shown inside the Studio ("Componentes"): no app bar of its own.
+  final bool embedded;
+
+  /// Called after the board confirmed a save, so the Studio reads the new
+  /// map and keeps the show (Mamfred 29.12: go back and forth without
+  /// losing work).
+  final VoidCallback? onSaved;
+
+  /// False while the Studio shows its Timeline: the screen stays alive (no
+  /// lost edits) but stops asking the board and stops the order test.
+  final bool active;
+
+  /// Saving and restarting the board (true) or done (false): the Studio
+  /// sends nothing to the board meanwhile.
+  final ValueChanged<bool>? onBusy;
+
+  const BoardLedScreen({
+    super.key,
+    required this.wled,
+    this.embedded = false,
+    this.onSaved,
+    this.active = true,
+    this.onBusy,
+  });
 
   @override
   State<BoardLedScreen> createState() => _BoardLedScreenState();
@@ -41,6 +65,15 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   MicSetup _mic = MicSetup.standard;
   MicSetup _micSaved = MicSetup.standard;
 
+  /// The board's cfg.json as read: the relay settings are written back
+  /// with the other Pixel Fox usermod settings it holds.
+  Map<String, dynamic> _cfg = const {};
+  RelaySetup _relays = RelaySetup.none;
+  RelaySetup _relaysSaved = RelaySetup.none;
+
+  /// The relay pins field could not be read as numbers.
+  bool _relayTextBad = false;
+
   /// "Probar el orden en el letrero" is showing the test frame.
   bool _testing = false;
 
@@ -59,6 +92,15 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
     super.initState();
     _load();
     _micTimer = Timer.periodic(const Duration(seconds: 2), (_) => _readMic());
+  }
+
+  @override
+  void didUpdateWidget(BoardLedScreen old) {
+    super.didUpdateWidget(old);
+    if (old.active && !widget.active && _testing) {
+      widget.wled.release();
+      setState(() => _testing = false);
+    }
   }
 
   @override
@@ -92,6 +134,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         matrixName: tr('Matriz', 'Matrix'),
       );
       final mic = MicSetup.fromCfg(cfg);
+      final relays = RelaySetup.fromCfg(cfg);
       if (!mounted) return;
       setState(() {
         // The limiter as the board has it now (it may differ from the file).
@@ -100,6 +143,10 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
         _chipIds = [for (final o in outs) chipFor(o.type, o.order)?.id];
         _mic = mic;
         _micSaved = mic;
+        _cfg = cfg;
+        _relays = relays;
+        _relaysSaved = relays;
+        _relayTextBad = false;
         _error = null;
       });
     } on Exception catch (e) {
@@ -108,7 +155,11 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   }
 
   /// The board's own microphone check (/json/info, "Pixel Fox mic").
+  bool _micReading = false;
+
   Future<void> _readMic() async {
+    if (!widget.active || _micReading) return;
+    _micReading = true;
     try {
       final info = await widget.wled.infoJson();
       final u = info['u'] as Map?;
@@ -122,6 +173,8 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       });
     } on Exception {
       // The board is busy (restarting): try again on the next tick.
+    } finally {
+      _micReading = false;
     }
   }
 
@@ -207,7 +260,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   Future<void> _save() async {
     final l = _layout;
     if (l == null) return;
-    final problem = checkLayout(l, en: S.lang.value == 'en') ?? _micProblem(l);
+    final problem = checkLayout(l, en: S.lang.value == 'en') ?? _micProblem(l) ?? _relayProblem(l);
     if (problem != null) {
       setState(() => _error = problem);
       return;
@@ -219,13 +272,21 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       _error = null;
       _done = null;
     });
+    widget.onBusy?.call(true);
+    setState(() {});
     final w = widget.wled;
     try {
       final map = l.toLedMap();
       final mapText = map.toWledJson();
-      await w.setConfig({...l.cfg(), if (_mic != _micSaved) ..._mic.toCfg()});
+      final sendRelays = !_relays.sameAs(_relaysSaved);
+      await w.setConfig(_mergeCfg([l.cfg(), if (_mic != _micSaved) _mic.toCfg(), if (sendRelays) _relays.toCfg(_cfg)]));
       await w.uploadLedmap(mapText);
-      await w.setMatrix(map.width, map.height);
+      final sole = l.soleMatrix();
+      await w.setMatrix(
+        map.width,
+        map.height,
+        panel: sole != null && sole.width == map.width && sole.height == map.height ? sole.wledPanel() : null,
+      );
       await _upload(l.groupsJson(), '/pfgroups.json');
       // The scanned shapes with today's LED numbers; none = an empty file,
       // so an old scan can't come back.
@@ -249,10 +310,12 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       // Read everything back: say plainly when the board did not keep it
       // (Mamfred 28.12: WLED showed another count, pin and matrix).
       final sentMic = _mic != _micSaved ? _mic : null;
-      final wrong = back ? await _checkBoard(l, mapText, sentMic) : null;
+      final sentRelays = sendRelays ? _relays : null;
+      final wrong = back ? await _checkBoard(l, mapText, sentMic, sentRelays) : null;
       if (!mounted) return;
       setState(() {
         if (wrong != null && wrong.isEmpty && sentMic != null) _micSaved = sentMic;
+        if (wrong != null && wrong.isEmpty && sentRelays != null) _relaysSaved = sentRelays;
         if (back && wrong == null) {
           _error = tr(
             'Se guardó, pero no pude leer la placa para revisarlo. Toca «Guardar en la placa» otra vez en un momento.',
@@ -263,6 +326,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
             '✓ La placa confirmó lo guardado: ${_summary(l)}. En el Estudio cada parte tiene su propia pista.',
             '✓ The board confirmed what was saved: ${_summary(l)}. In the Studio every piece has its own track.',
           );
+          widget.onSaved?.call();
         } else if (back) {
           _error = [
             tr('La placa NO quedó como lo guardaste:', 'The board did NOT keep what you saved:'),
@@ -283,22 +347,26 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       if (mounted) setState(() => _error = '${S.of('error')}: $e');
     } finally {
       if (mounted) setState(() => _sending = false);
+      widget.onBusy?.call(false);
     }
   }
 
   /// What the board has now compared with [l] (and [mic] when it was
   /// sent): empty = all kept, null = the board could not be read. Right
   /// after the restart a read can time out, so it is tried a few times.
-  Future<List<String>?> _checkBoard(BoardLayout l, String mapText, MicSetup? mic) async {
+  Future<List<String>?> _checkBoard(BoardLayout l, String mapText, MicSetup? mic, RelaySetup? relays) async {
     for (var i = 0; i < _readBackTries; i++) {
       try {
         final cfg = await widget.wled.config();
+        if (mounted) _cfg = cfg;
         final map = await widget.wled.ledmap();
         final en = S.lang.value == 'en';
         return [
           ...boardMismatches(l, cfg, map, wantMap: mapText, en: en),
           if (mic != null && !mic.sameOnBoard(MicSetup.fromCfg(cfg)))
             tr('El micrófono no quedó como lo guardaste.', 'The microphone was not kept as you saved it.'),
+          if (relays != null && !relays.sameAs(RelaySetup.fromCfg(cfg)))
+            tr('Los relés no quedaron como los guardaste.', 'The relays were not kept as you saved them.'),
         ];
       } on Exception {
         await Future<void>.delayed(const Duration(seconds: 2));
@@ -356,6 +424,35 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
 
   Future<void> _upload(String text, String path) => widget.wled.uploadFile(Uint8List.fromList(utf8.encode(text)), path);
 
+  /// Joins cfg.json parts ("hw" from the layout, "um" from the microphone
+  /// and the relays) without one replacing the other.
+  static Map<String, dynamic> _mergeCfg(List<Map<String, dynamic>> parts) {
+    final out = <String, dynamic>{};
+    for (final p in parts) {
+      for (final e in p.entries) {
+        final old = out[e.key];
+        out[e.key] = old is Map<String, dynamic> && e.value is Map<String, dynamic>
+            ? _mergeCfg([old, e.value as Map<String, dynamic>])
+            : e.value;
+      }
+    }
+    return out;
+  }
+
+  String? _relayProblem(BoardLayout l) {
+    if (_relayTextBad) {
+      return tr(
+        'Escribe los pines de los relés como números, por ejemplo: 25, 26',
+        'Write the relay pins as numbers, e.g. 25, 26',
+      );
+    }
+    final taken = {for (final o in l.outputs) ...o.led.pins, ..._mic.usedPins};
+    // Relays the board already has are only checked against the LED and mic
+    // pins (an ESP32-S3 can use GPIO 34-39 as outputs).
+    final changed = !_relays.sameAs(_relaysSaved);
+    return _relays.problem(taken: taken, en: S.lang.value == 'en', classicEsp32: changed && _analogOk);
+  }
+
   String? _micProblem(BoardLayout l) {
     final pins = {for (final o in l.outputs) ...o.led.pins};
     final bad = _mic.problem(en: S.lang.value == 'en');
@@ -371,62 +468,68 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
   @override
   Widget build(BuildContext context) {
     final l = _layout;
+    final body = _body(l);
+    if (widget.embedded) return Material(child: body);
     return Scaffold(
       appBar: AppBar(title: Text(tr('Placa y LED', 'Board and LEDs'))),
-      body: _error != null && l == null
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Text(_error!, textAlign: TextAlign.center),
-                  ),
-                  FilledButton.icon(
-                    onPressed: () {
-                      setState(() => _error = null);
-                      _load();
-                    },
-                    icon: const Icon(Icons.refresh),
-                    label: Text(tr('Leer otra vez', 'Read again')),
-                  ),
-                ],
-              ),
-            )
-          : l == null
-          ? const Center(child: CircularProgressIndicator())
-          : LayoutBuilder(
-              builder: (context, c) {
-                final wide = c.maxWidth >= 1000;
-                final editor = _editor(l);
-                final map = _mapPanel(l, wide);
-                if (!wide) {
-                  // The map stays out of the list, so dragging a piece
-                  // up or down moves it instead of scrolling.
-                  return Column(
-                    children: [
-                      Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: map),
-                      Expanded(
-                        child: ListView(padding: const EdgeInsets.all(16), children: editor),
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+      body: body,
+    );
+  }
+
+  Widget _body(BoardLayout? l) {
+    return _error != null && l == null
+        ? Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Text(_error!, textAlign: TextAlign.center),
+                ),
+                FilledButton.icon(
+                  onPressed: () {
+                    setState(() => _error = null);
+                    _load();
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: Text(tr('Leer otra vez', 'Read again')),
+                ),
+              ],
+            ),
+          )
+        : l == null
+        ? const Center(child: CircularProgressIndicator())
+        : LayoutBuilder(
+            builder: (context, c) {
+              final wide = c.maxWidth >= 1000;
+              final editor = _editor(l);
+              final map = _mapPanel(l, wide);
+              if (!wide) {
+                // The map stays out of the list, so dragging a piece
+                // up or down moves it instead of scrolling.
+                return Column(
                   children: [
-                    SizedBox(
-                      width: 520,
-                      child: ListView(padding: const EdgeInsets.all(16), children: editor),
-                    ),
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 0), child: map),
                     Expanded(
-                      child: Padding(padding: const EdgeInsets.all(16), child: map),
+                      child: ListView(padding: const EdgeInsets.all(16), children: editor),
                     ),
                   ],
                 );
-              },
-            ),
-    );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 520,
+                    child: ListView(padding: const EdgeInsets.all(16), children: editor),
+                  ),
+                  Expanded(
+                    child: Padding(padding: const EdgeInsets.all(16), child: map),
+                  ),
+                ],
+              );
+            },
+          );
   }
 
   Widget _mapPanel(BoardLayout l, bool wide) {
@@ -516,6 +619,7 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
       const SizedBox(height: 8),
       _powerCard(l),
       _micCard(),
+      _relayCard(),
       const SizedBox(height: 8),
       _testCard(),
       const SizedBox(height: 8),
@@ -662,6 +766,63 @@ class _BoardLedScreenState extends State<BoardLedScreen> with LangAware {
                 ),
                 style: t.bodySmall,
               ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _relayCard() {
+    final t = Theme.of(context).textTheme;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(tr('Relés', 'Relays'), style: t.titleMedium),
+            const SizedBox(height: 6),
+            TextFormField(
+              key: ValueKey('relays-$_rev'),
+              initialValue: _relays.pinsText,
+              decoration: InputDecoration(
+                labelText: tr('Pines GPIO del relé 1, 2, 3…', 'GPIO pins of relay 1, 2, 3…'),
+                hintText: tr(
+                  'ej.: 25, 26 («-» = relé sin pin, vacío = sin relés)',
+                  'e.g. 25, 26 ("-" = relay without a pin, empty = no relays)',
+                ),
+                errorText: _relayTextBad
+                    ? tr('Solo números separados por comas', 'Numbers separated by commas only')
+                    : null,
+              ),
+              onChanged: (v) => setState(() {
+                final pins = RelaySetup.parsePins(v);
+                _relayTextBad = pins == null;
+                if (pins != null) _relays = RelaySetup(pins, activeLow: _relays.activeLow);
+              }),
+            ),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              value: _relays.activeLow,
+              title: Text(tr('El módulo se enciende con LOW', 'The module turns on with LOW')),
+              subtitle: Text(
+                tr(
+                  'Márcalo si el relé queda encendido cuando el show lo apaga (muchos módulos chinos).',
+                  'Tick it if the relay is on when the show switches it off (many cheap modules).',
+                ),
+              ),
+              onChanged: (v) => setState(() => _relays = RelaySetup(_relays.pins, activeLow: v ?? false)),
+            ),
+            Text(
+              tr(
+                'En el Estudio, la pista «Salidas» enciende cada relé mientras dura su bloque. '
+                    'Usa un módulo con optoacoplador, nunca un motor directo al pin.',
+                'In the Studio the "Outputs" track switches each relay on while its block lasts. '
+                    'Use a module with an optocoupler, never a motor straight on the pin.',
+              ),
+              style: t.bodySmall,
+            ),
           ],
         ),
       ),
@@ -894,10 +1055,12 @@ class _PieceRow extends StatelessWidget {
             if (m != null)
               Text(
                 tr(
-                  'Por columnas = los LED suben o bajan por cada tubo (como el árbol). En WLED, «2D Configuration» '
-                      'siempre muestra una cuadrícula simple: el orden real va en el mapa de la placa.',
-                  'By columns = the LEDs run up or down each tube (like the tree). In WLED, "2D Configuration" always '
-                      'shows a plain grid: the real order is in the board map.',
+                  'Por columnas = los LED suben o bajan por cada tubo (como el árbol). Si la placa es una sola '
+                      'matriz, «2D Configuration» de WLED muestra lo mismo (esquina, vertical, zigzag); con varias partes '
+                      'muestra una cuadrícula simple. El orden real siempre va en el mapa de la placa.',
+                  'By columns = the LEDs run up or down each tube (like the tree). When the board is one matrix, '
+                      'WLED\'s "2D Configuration" shows the same (corner, vertical, zig-zag); with several parts it shows a '
+                      'plain grid. The real order is always in the board map.',
                 ),
                 style: t.bodySmall,
               ),

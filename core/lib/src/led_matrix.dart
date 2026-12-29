@@ -57,6 +57,12 @@ class MatrixLayout {
     return LedMap(name, width, height, grid);
   }
 
+  /// WLED's 2D panel set-up (Config > 2D) for this matrix, so WLED's own
+  /// page shows the same corner, direction and zig-zag as Pixel Fox
+  /// (Mamfred 29.12: "Pixel Fox builds the matrix the other way round").
+  Map<String, dynamic> wledPanel() =>
+      {'b': _bottom, 'r': _right, 'v': vertical, 's': serpentine, 'x': 0, 'y': 0, 'w': width, 'h': height};
+
   Map<String, dynamic> toJson() => {
         'w': width,
         'h': height,

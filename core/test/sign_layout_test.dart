@@ -275,4 +275,30 @@ void main() {
       expect(again.toWledJson().contains('[\n0,1,2,-1,-1,3,4'), isTrue);
     });
   });
+
+  group('WLED 2D page matches a board that is one matrix (Mamfred 29.12)', () {
+    const tree = MatrixLayout(23, 34, vertical: true, serpentine: true);
+    const out = LedOutput(type: 22, order: 0, pins: [2], count: 782);
+
+    test('the tree: top left, vertical, zig-zag, 23 x 34', () {
+      final l = BoardLayout([BoardOutput(out, [const SignPiece.matrix('Matriz', tree)])]);
+      expect(l.soleMatrix()!.wledPanel(), {'b': false, 'r': false, 'v': true, 's': true, 'x': 0, 'y': 0, 'w': 23, 'h': 34});
+    });
+
+    test('a bottom-right start is WLED bottom + right', () {
+      const m = MatrixLayout(8, 8, start: MatrixStart.bottomRight);
+      expect(m.wledPanel()['b'], isTrue);
+      expect(m.wledPanel()['r'], isTrue);
+      expect(m.wledPanel()['v'], isFalse);
+    });
+
+    test('fox and tree together: no single panel, the ledmap decides', () {
+      final l = BoardLayout([
+        BoardOutput(out, [const SignPiece.strip('Cinta', 190), const SignPiece.matrix('Matriz', tree, x: 27)]),
+      ]);
+      expect(l.soleMatrix(), isNull);
+      final moved = BoardLayout([BoardOutput(out, [const SignPiece.matrix('Matriz', tree, x: 3)])]);
+      expect(moved.soleMatrix(), isNull);
+    });
+  });
 }

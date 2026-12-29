@@ -54,6 +54,7 @@ class SignHealth {
       _firmware(info, latestPf),
       _clock(info),
       _restarts(info),
+      _lastRestart(info),
       _wifi(info),
       _power(info),
       _speed(info),
@@ -129,6 +130,67 @@ HealthCheck? _restarts(Map<String, dynamic> info) {
   return HealthCheck(HealthLevel.ok, 'Encendido', 'Uptime', 'Funcionando sin parar desde hace ${_duration(up, true)}', 'Running for ${_duration(up, false)}');
 }
 
+/// What the Pixel Fox firmware (0.41+) remembers from before its last
+/// restart: /json/info u["Pixel Fox board"] = "memory 41 kB (lowest 18 kB,
+/// block 20 kB) - last restart: hung, the watchdog restarted it after 12
+/// min, lowest memory 3 kB, effect 45". Null on older firmware.
+class BoardRecord {
+  final int freeKb;
+  final int lowestKb;
+  final int blockKb;
+
+  /// 'hung', 'crashed' or 'power' when the board restarted by itself.
+  final String? restart;
+  final int? afterMin;
+  final int? lowestBeforeKb;
+
+  const BoardRecord(this.freeKb, this.lowestKb, this.blockKb, {this.restart, this.afterMin, this.lowestBeforeKb});
+
+  static BoardRecord? fromInfo(Map<String, dynamic> info) {
+    final line = _map(info['u'])['Pixel Fox board'];
+    final text = line is List && line.isNotEmpty ? '${line.first}' : null;
+    if (text == null) return null;
+    final m = RegExp(r'memory (\d+) kB \(lowest (\d+) kB, block (\d+) kB\)').firstMatch(text);
+    if (m == null) return null;
+    final why = text.contains('watchdog')
+        ? 'hung'
+        : text.contains('crashed')
+        ? 'crashed'
+        : text.contains('brownout')
+        ? 'power'
+        : null;
+    final before = RegExp(r'after (\d+) min, lowest memory (\d+) kB').firstMatch(text);
+    return BoardRecord(
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+      restart: why,
+      afterMin: before == null ? null : int.parse(before.group(1)!),
+      lowestBeforeKb: before == null ? null : int.parse(before.group(2)!),
+    );
+  }
+
+  /// Plain words for the last restart, or null when it was a normal start.
+  String? restartText(bool es) {
+    if (restart == null) return null;
+    final what = switch (restart) {
+      'hung' => es ? 'se colgó y el vigilante la reinició sola' : 'it hung and the watchdog restarted it',
+      'crashed' => es ? 'tuvo un error y se reinició sola' : 'it crashed and restarted',
+      _ => es ? 'le faltó corriente (bajón de voltaje): revisa la fuente y los cables' : 'the power dipped (brownout): check the supply and the wires',
+    };
+    final when = afterMin == null ? '' : (es ? ' a los $afterMin min' : ' after $afterMin min');
+    final mem = lowestBeforeKb == null ? '' : (es ? '; memoria mínima antes: $lowestBeforeKb KB' : '; lowest memory before: $lowestBeforeKb KB');
+    return es ? 'Último reinicio: $what$when$mem.' : 'Last restart: $what$when$mem.';
+  }
+}
+
+HealthCheck? _lastRestart(Map<String, dynamic> info) {
+  final r = BoardRecord.fromInfo(info);
+  final es = r?.restartText(true);
+  if (r == null || es == null) return null;
+  return HealthCheck(r.restart == 'power' ? HealthLevel.bad : HealthLevel.warn, 'Reinicio', 'Restart', es, r.restartText(false)!);
+}
+
 HealthCheck? _wifi(Map<String, dynamic> info) {
   final w = _map(info['wifi']);
   final rssi = _int(w['rssi']);
@@ -183,19 +245,24 @@ HealthCheck? _speed(Map<String, dynamic> info) {
 HealthCheck? _memory(Map<String, dynamic> info) {
   final heap = _int(info['freeheap']);
   if (heap == null) return null;
+  // Pixel Fox 0.41+: the lowest free memory since the board started says
+  // more than one look now (a show upload needs extra for a moment).
+  final lowest = BoardRecord.fromInfo(info)?.lowestKb;
+  final lowestEs = lowest == null ? '' : ' (mínimo desde que encendió: $lowest KB)';
+  final lowestEn = lowest == null ? '' : ' (lowest since it started: $lowest KB)';
   final kb = heap ~/ 1024;
   // ESP8266 boards always run with much less free memory.
   final small = '${info['arch'] ?? ''}'.contains('8266');
   final critical = small ? criticalHeap8266 : criticalHeap;
   final low = small ? lowHeap8266 : lowHeap;
   if (heap < critical) {
-    return HealthCheck(HealthLevel.bad, 'Memoria', 'Memory', 'Solo $kb KB libres: la placa puede reiniciarse. Usa menos segmentos o presets, o un show más corto.',
-        'Only $kb KB free: the board may restart. Use fewer segments or presets, or a shorter show.');
+    return HealthCheck(HealthLevel.bad, 'Memoria', 'Memory', 'Solo $kb KB libres$lowestEs: la placa puede colgarse. Usa menos segmentos o presets, o un show más corto.',
+        'Only $kb KB free$lowestEn: the board may hang. Use fewer segments or presets, or a shorter show.');
   }
-  if (heap < low) {
-    return HealthCheck(HealthLevel.warn, 'Memoria', 'Memory', '$kb KB libres (algo justo).', '$kb KB free (a bit low).');
+  if (heap < low || (lowest != null && lowest * 1024 < critical)) {
+    return HealthCheck(HealthLevel.warn, 'Memoria', 'Memory', '$kb KB libres$lowestEs (algo justo).', '$kb KB free$lowestEn (a bit low).');
   }
-  return HealthCheck(HealthLevel.ok, 'Memoria', 'Memory', '$kb KB libres', '$kb KB free');
+  return HealthCheck(HealthLevel.ok, 'Memoria', 'Memory', '$kb KB libres$lowestEs', '$kb KB free$lowestEn');
 }
 
 HealthCheck? _storage(Map<String, dynamic> info) {
