@@ -81,6 +81,13 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   int _outputs = 0;
 
   String? _sel;
+  final _trackScroll = ScrollController();
+  final _paletteScroll = ScrollController();
+
+  /// Where Supr, Space, Ctrl+Z... go. Taken back from the search box when a
+  /// block is added or picked, so Supr deletes the block and not letters
+  /// of the search (Mamfred 30.12).
+  final _keysFocus = FocusNode(debugLabel: 'studio keys');
   double _pps = 30;
   final List<String> _undo = [], _redo = [];
   String _saved = '';
@@ -457,6 +464,9 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
   @override
   void dispose() {
     _ticker.dispose();
+    _trackScroll.dispose();
+    _paletteScroll.dispose();
+    _keysFocus.dispose();
     _tryTimer?.cancel();
     _tryMicTimer?.cancel();
     if (_live) _wled?.release();
@@ -521,7 +531,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         // has; read groups replace them without breaking the tracks.
         final g = await groupsFromBoard(_wled!);
         if (g.isNotEmpty) {
-          final rename = mergeBoardGroups(_p.groups, g, _p.tracks);
+          final rename = mergeBoardGroups(_p, g);
           _selGroup = rename[_selGroup] ?? _selGroup;
           // Old undo steps hold the old pieces' LED numbers: going back to
           // them would light the wrong LEDs on the new board.
@@ -1055,6 +1065,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
     }
     _p.clips.add(c);
     _sel = c.id;
+    _keysFocus.requestFocus();
     _commit();
     if (c.kind == ClipKind.paint) {
       _seek(c.startMs + math.min(c.durMs ~/ 2, 1000));
@@ -1669,6 +1680,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
               const SingleActivator(LogicalKeyboardKey.keyV, control: true): _paste,
             },
       child: Focus(
+        focusNode: _keysFocus,
         autofocus: true,
         child: Scaffold(
           appBar: AppBar(
@@ -1850,27 +1862,35 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                   // Many tracks scroll, so the library and the preview keep room.
                   ConstrainedBox(
                     constraints: BoxConstraints(maxHeight: math.max(220.0, MediaQuery.sizeOf(context).height * 0.36)),
-                    child: SingleChildScrollView(
-                      child: Timeline(
-                        project: _p,
-                        posMs: _pos,
-                        pxPerSec: _pps,
-                        selectedId: _sel,
-                        fxThumbs: _fxThumbs,
-                        imageThumbs: _imgThumbs,
-                        designThumbs: _designThumbs,
-                        onSelect: (id) => setState(() {
-                          _sel = id;
-                          if (id != null) _groupMode = false;
-                        }),
-                        onSeek: _seek,
-                        onChanged: _reload,
-                        onCommit: _commit,
-                        onDrop: _add,
-                        onTrackMenu: _trackMenu,
-                        snapMs: _snapMs,
-                        trackInfo: _trackInfo,
-                        trackColor: _trackColor,
+                    // A bar that always shows, so it is clear more tracks
+                    // are below (Mamfred 30.12).
+                    child: Scrollbar(
+                      controller: _trackScroll,
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
+                        controller: _trackScroll,
+                        child: Timeline(
+                          project: _p,
+                          posMs: _pos,
+                          pxPerSec: _pps,
+                          selectedId: _sel,
+                          fxThumbs: _fxThumbs,
+                          imageThumbs: _imgThumbs,
+                          designThumbs: _designThumbs,
+                          onSelect: (id) => setState(() {
+                            _sel = id;
+                            if (id != null) _groupMode = false;
+                            _keysFocus.requestFocus();
+                          }),
+                          onSeek: _seek,
+                          onChanged: _reload,
+                          onCommit: _commit,
+                          onDrop: _add,
+                          onTrackMenu: _trackMenu,
+                          snapMs: _snapMs,
+                          trackInfo: _trackInfo,
+                          trackColor: _trackColor,
+                        ),
                       ),
                     ),
                   ),
@@ -2084,6 +2104,13 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       onRemove: () => _removeFromLibrary(im),
       removeTip: tr('Borrar de Mis imágenes', 'Delete from My pictures'),
     );
+    Widget relayTile() => item(
+      const PaletteItem(ClipKind.output, fx: 0, name: 'Relay 1'),
+      const DecoratedBox(
+        decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)])),
+      ),
+      tr('Relé', 'Relay'),
+    );
     final allPresets = [...designPresets, ...myDesigns.value];
 
     final folders = <(String, String, IconData, int)>[
@@ -2110,7 +2137,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
       ),
       ('mis', presetFolderName('mis', es), Icons.bookmark_outline, myDesigns.value.length),
       ('imagenes', tr('Mis imágenes', 'My pictures'), Icons.image_outlined, _allImages.length),
-      ('mas', tr('Pintura y relés', 'Painting and relays'), Icons.power_outlined, 1 + studioOutputs),
+      ('mas', tr('Pintura y relés', 'Painting and relays'), Icons.power_outlined, 2),
     ];
 
     final folderTiles = <Widget>[
@@ -2162,14 +2189,8 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
           ),
           tr('Pintura a mano', 'Hand painting'),
         ),
-        for (var k = 0; k < studioOutputs; k++)
-          item(
-            PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
-            const DecoratedBox(
-              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)])),
-            ),
-            '${tr('Relé', 'Relay')} ${k + 1}',
-          ),
+        // One relay tile: the output is chosen on the right (Mamfred 30.12).
+        relayTile(),
       ],
     ];
 
@@ -2213,15 +2234,7 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
                 ),
                 tr('Color fijo / degradado', 'Plain colour / gradient'),
               ),
-            for (var k = 0; k < studioOutputs; k++)
-              if (match('${tr('Relé', 'Relay')} ${k + 1}'))
-                item(
-                  PaletteItem(ClipKind.output, fx: k, name: 'Relay ${k + 1}'),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xFFFFC400), Color(0xFFFF9500)])),
-                  ),
-                  '${tr('Relé', 'Relay')} ${k + 1}',
-                ),
+            if (match(tr('Relé', 'Relay'))) relayTile(),
           ];
 
     final hint = q.isNotEmpty
@@ -2239,8 +2252,10 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
               'Drag "New design" to a track, set it up and press "Save as my effect".',
             ),
             'mas' => tr(
-              'Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...).',
-              'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...).',
+              'Los relés van a su propia pista: ponlos en cualquier momento del show (humo, neblina, luces...). '
+                  'La salida (Relé 1 a 8) se elige a la derecha.',
+              'Relays go on their own track: put them at any moment of the show (smoke, fog, lights...). '
+                  'The output (Relay 1 to 8) is chosen on the right.',
             ),
             _ => null,
           };
@@ -2258,119 +2273,167 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
             onChanged: (v) => setState(() => _search = v),
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 12, 2),
-          child: Text(tr('Biblioteca', 'Library'), style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant)),
-        ),
-        for (final (id, name, icon, count) in folders)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Material(
-              color: _folder == id ? fox.withValues(alpha: 0.12) : Colors.transparent,
-              borderRadius: BorderRadius.circular(7),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(7),
-                onTap: () => setState(() => _folder = id),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
-                  child: Row(
+        // Folders, buttons and tiles scroll together, so on a laptop the
+        // tiles never end up hidden under the folders (Mamfred 30.12).
+        Expanded(
+          child: Scrollbar(
+            controller: _paletteScroll,
+            child: CustomScrollView(
+              controller: _paletteScroll,
+              slivers: [
+                SliverToBoxAdapter(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(icon, size: 17, color: _folder == id ? fox : cs.onSurfaceVariant),
-                      const SizedBox(width: 10),
-                      Expanded(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 6, 12, 2),
                         child: Text(
-                          name,
-                          style: t.bodyMedium?.copyWith(
-                            color: _folder == id ? fox : null,
-                            fontWeight: _folder == id ? FontWeight.w600 : null,
+                          tr('Biblioteca', 'Library'),
+                          style: t.labelSmall?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                      for (final (id, name, icon, count) in folders)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Material(
+                            color: _folder == id ? fox.withValues(alpha: 0.12) : Colors.transparent,
+                            borderRadius: BorderRadius.circular(7),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(7),
+                              onTap: () => setState(() => _folder = id),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
+                                child: Row(
+                                  children: [
+                                    Icon(icon, size: 17, color: _folder == id ? fox : cs.onSurfaceVariant),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: Text(
+                                        name,
+                                        style: t.bodyMedium?.copyWith(
+                                          color: _folder == id ? fox : null,
+                                          fontWeight: _folder == id ? FontWeight.w600 : null,
+                                        ),
+                                      ),
+                                    ),
+                                    Text('$count', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                                  ],
+                                ),
+                              ),
+                            ),
                           ),
                         ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                        child: Row(
+                          children: [
+                            if (_folder != 'pf' && _folder != 'sonido' && _folder != 'imagenes' && _folder != 'mas')
+                              Expanded(
+                                child: Draggable<PaletteItem>(
+                                  data: const PaletteItem(ClipKind.design, name: 'design'),
+                                  dragAnchorStrategy: pointerDragAnchorStrategy,
+                                  feedback: Material(
+                                    color: Colors.transparent,
+                                    child: Chip(
+                                      avatar: const Icon(Icons.auto_awesome, size: 16),
+                                      label: Text(tr('Nuevo diseño', 'New design')),
+                                    ),
+                                  ),
+                                  child: OutlinedButton.icon(
+                                    icon: const Icon(Icons.add, size: 18),
+                                    label: Text(tr('Nuevo diseño', 'New design')),
+                                    onPressed: () => _addAtEnd(const PaletteItem(ClipKind.design, name: 'design')),
+                                  ),
+                                ),
+                              ),
+                            // Three ways to add a picture, small and on one line so they
+                            // don't cover the pictures below (Mamfred 30.12).
+                            if (_folder == 'imagenes')
+                              Expanded(
+                                child: Row(
+                                  children: [
+                                    _smallButton(
+                                      Icons.add_photo_alternate_outlined,
+                                      tr('Imagen', 'Picture'),
+                                      tr('Importar imagen', 'Import picture'),
+                                      _importImage,
+                                    ),
+                                    if (ScreenGrabber.supported)
+                                      _smallButton(
+                                        Icons.fiber_manual_record,
+                                        tr('Grabar', 'Record'),
+                                        tr('Grabar pantalla', 'Record screen'),
+                                        _recordScreen,
+                                        color: Colors.red,
+                                      ),
+                                    if (Platform.isWindows || Platform.isLinux)
+                                      _smallButton(
+                                        Icons.movie_outlined,
+                                        tr('Video', 'Video'),
+                                        tr('Abrir video', 'Open video'),
+                                        _openVideo,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
-                      Text('$count', style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                      if (hint != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+                          child: Text(hint, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
+                        ),
+                      Divider(height: 1, color: cs.outlineVariant),
                     ],
                   ),
                 ),
-              ),
+                if (tiles.isEmpty)
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(tr('Nada aquí todavía.', 'Nothing here yet.'), style: t.bodySmall),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.all(10),
+                    sliver: SliverGrid.count(
+                      crossAxisCount: 2,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      childAspectRatio: 2.05,
+                      children: tiles,
+                    ),
+                  ),
+              ],
             ),
           ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-          child: Row(
-            children: [
-              if (_folder != 'pf' && _folder != 'sonido' && _folder != 'imagenes' && _folder != 'mas')
-                Expanded(
-                  child: Draggable<PaletteItem>(
-                    data: const PaletteItem(ClipKind.design, name: 'design'),
-                    dragAnchorStrategy: pointerDragAnchorStrategy,
-                    feedback: Material(
-                      color: Colors.transparent,
-                      child: Chip(
-                        avatar: const Icon(Icons.auto_awesome, size: 16),
-                        label: Text(tr('Nuevo diseño', 'New design')),
-                      ),
-                    ),
-                    child: OutlinedButton.icon(
-                      icon: const Icon(Icons.add, size: 18),
-                      label: Text(tr('Nuevo diseño', 'New design')),
-                      onPressed: () => _addAtEnd(const PaletteItem(ClipKind.design, name: 'design')),
-                    ),
-                  ),
-                ),
-              // Three ways to add a picture: they wrap onto two lines in the
-              // narrow side panel instead of squeezing the words.
-              if (_folder == 'imagenes')
-                Expanded(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.add_photo_alternate_outlined, size: 18),
-                        label: Text(tr('Importar imagen', 'Import picture')),
-                        onPressed: _importImage,
-                      ),
-                      if (ScreenGrabber.supported)
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.fiber_manual_record, size: 18, color: Colors.red),
-                          label: Text(tr('Grabar pantalla', 'Record screen')),
-                          onPressed: _recordScreen,
-                        ),
-                      if (Platform.isWindows || Platform.isLinux)
-                        OutlinedButton.icon(
-                          icon: const Icon(Icons.movie_outlined, size: 18),
-                          label: Text(tr('Abrir video', 'Open video')),
-                          onPressed: _openVideo,
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
-        ),
-        if (hint != null)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-            child: Text(hint, style: t.bodySmall?.copyWith(color: cs.onSurfaceVariant)),
-          ),
-        Divider(height: 1, color: cs.outlineVariant),
-        Expanded(
-          child: tiles.isEmpty
-              ? Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Text(tr('Nada aquí todavía.', 'Nothing here yet.'), style: t.bodySmall),
-                )
-              : GridView.count(
-                  padding: const EdgeInsets.all(10),
-                  crossAxisCount: 2,
-                  mainAxisSpacing: 8,
-                  crossAxisSpacing: 8,
-                  childAspectRatio: 2.05,
-                  children: tiles,
-                ),
         ),
       ],
     );
   }
+
+  /// A compact button of the side panel: icon, a short word and the full
+  /// name as a tooltip.
+  Widget _smallButton(IconData icon, String label, String tip, VoidCallback onPressed, {Color? color}) => Expanded(
+    child: Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Tooltip(
+        message: tip,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            textStyle: const TextStyle(fontSize: 12),
+          ),
+          icon: Icon(icon, size: 16, color: color),
+          label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+          onPressed: onPressed,
+        ),
+      ),
+    ),
+  );
 
   Widget _previewArea() {
     final map = _p.map;

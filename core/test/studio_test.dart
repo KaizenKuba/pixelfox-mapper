@@ -387,6 +387,24 @@ void main() {
     }
   });
 
+  test('black on an upper track turns off the LEDs of the track below (Mamfred 30.12)', () {
+    final black = designPresets.firstWhere((d) => d.id == 'c-negro');
+    final red = designPresets.firstWhere((d) => d.id == 'c-rojo');
+    final top = StudioClip(id: 'b', track: 0, startMs: 0, durMs: 4000);
+    final low = StudioClip(id: 'r', track: 1, startMs: 0, durMs: 4000);
+    black.applyTo(top);
+    red.applyTo(low);
+    top
+      ..fadeInMs = 0
+      ..fadeOutMs = 0;
+    low
+      ..fadeInMs = 0
+      ..fadeOutMs = 0;
+    final p = StudioProject(tracks: [StudioTrack('a', Zone.all), StudioTrack('b', Zone.all)], clips: [top, low]);
+    e.loadShow(p.encode(zoneLeds: e.zoneCounts()));
+    expect(e.render(2000).fold<int>(0, (a, v) => a + v), 0);
+  });
+
   test('100+ built-in designs, all different and all light up', () {
     expect(designPresets.length, greaterThanOrEqualTo(100));
     expect(designPresets.map((d) => d.id).toSet().length, designPresets.length);
@@ -405,7 +423,11 @@ void main() {
           sum += v;
         }
       }
-      expect(sum, greaterThan(0), reason: '${d.id} is dark');
+      if (d.id == 'c-negro') {
+        expect(sum, 0, reason: 'black = LEDs off');
+      } else {
+        expect(sum, greaterThan(0), reason: '${d.id} is dark');
+      }
       seen.add(base64Encode(frames.toBytes()));
       final j = DesignPreset.fromJson(jsonDecode(jsonEncode(d.toJson())) as Map<String, dynamic>);
       expect(j.params.bytes(), d.params.bytes());

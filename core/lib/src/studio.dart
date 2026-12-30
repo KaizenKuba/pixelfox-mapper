@@ -473,19 +473,17 @@ const List<int> groupColors = [
 const int studioMaxGroups = 24;
 
 /// Puts the board's fresh scan groups ([fresh], ids scan0, scan1...) in
-/// place of the old ones in [groups] without breaking [tracks] (Componentes
-/// in the Studio, 0.41): a group is matched by name, keeps its colour and
-/// its tracks follow it to its new id. An old group no longer on the board
-/// that a track still uses stays as the user's own group (same LEDs), so
-/// that track never jumps to another piece or to the whole sign.
+/// place of the old ones in [p] after a save in Componentes: a group is
+/// matched by name, then by its very same LEDs, keeps its colour and its
+/// tracks follow it to its new id. A piece no longer on the board leaves
+/// every list (Mamfred 30.12): its empty tracks go, and a track of it that
+/// still has blocks stays, lighting the whole sign. On a board of several
+/// pieces each new piece gets its own track, as Componentes promises.
 /// Returns old id -> new id (for the Studio's selected group).
-Map<String, String> mergeBoardGroups(List<StudioGroup> groups, List<StudioGroup> fresh, List<StudioTrack> tracks) {
-  final old = groups.where((g) => g.id.startsWith('scan')).toList();
-  final used = {for (final t in tracks) ?t.group};
+Map<String, String> mergeBoardGroups(StudioProject p, List<StudioGroup> fresh) {
+  final unmatched = p.groups.where((g) => g.id.startsWith('scan')).toList();
   final rename = <String, String>{};
-  final unmatched = [...old];
   final open = [...fresh];
-  // First by name, then a renamed piece by its very same LEDs.
   for (final same in [
     (StudioGroup o, StudioGroup f) => o.name == f.name,
     (StudioGroup o, StudioGroup f) => o.leds.join(',') == f.leds.join(','),
@@ -499,26 +497,46 @@ Map<String, String> mergeBoardGroups(List<StudioGroup> groups, List<StudioGroup>
       rename[o.id] = f.id;
     }
   }
-  final kept = <StudioGroup>[];
-  final stamp = DateTime.now().microsecondsSinceEpoch;
-  for (var i = 0; i < unmatched.length; i++) {
-    final o = unmatched[i];
-    if (!used.contains(o.id)) continue;
-    final id = 'g$stamp$i';
-    rename[o.id] = id;
-    kept.add(StudioGroup(id, o.name, o.leds, color: o.color));
-  }
-  for (final t in tracks) {
+  final gone = {for (final o in unmatched) o.id};
+  final lost = <StudioTrack>{};
+  for (final t in p.tracks) {
     final to = rename[t.group];
-    if (to != null) t.group = to;
+    if (to != null) {
+      t.group = to;
+    } else if (gone.contains(t.group)) {
+      lost.add(t);
+      t.group = null;
+      t.zone = Zone.all;
+    }
   }
-  // The board's pieces before the kept ones: past studioMaxGroups a group
-  // can't be played on its own.
-  groups
+  _dropEmptyTracks(p, lost);
+  // The board's pieces first: past studioMaxGroups a group can't be played
+  // on its own.
+  p.groups
     ..removeWhere((g) => g.id.startsWith('scan'))
-    ..addAll(fresh)
-    ..addAll(kept);
+    ..insertAll(0, fresh);
+  if (fresh.length > 1) _addTracksFor(p, fresh);
   return rename;
+}
+
+/// Removes the [lost] tracks (their piece left the board) that hold no
+/// block, moving later blocks up with their tracks.
+void _dropEmptyTracks(StudioProject p, Set<StudioTrack> lost) {
+  for (var i = p.tracks.length - 1; i >= 0; i--) {
+    if (!lost.contains(p.tracks[i]) || p.clips.any((c) => c.track == i)) continue;
+    p.tracks.removeAt(i);
+    for (final c in p.clips) {
+      if (c.track > i) c.track--;
+    }
+  }
+}
+
+/// One track per board piece that has none yet, named like the piece.
+void _addTracksFor(StudioProject p, List<StudioGroup> pieces) {
+  for (final g in pieces.take(studioMaxGroups)) {
+    if (p.tracks.any((t) => t.group == g.id)) continue;
+    p.tracks.add(StudioTrack(g.name, Zone.all, group: g.id));
+  }
 }
 
 /// A picture made in any design program (PNG, BMP, JPG, GIF).
@@ -744,6 +762,44 @@ class StudioProject {
 
   StudioProject copy() => StudioProject.fromJson(toJson());
 
+  /// A picture or video made over the whole sign (one row per LED found
+  /// on the map, in strip order) that plays on a group track: the group's
+  /// own rows instead of the whole picture squeezed onto fewer LEDs
+  /// (Mamfred 30.12: the flag on the matrix of a board with a matrix and a
+  /// strip). Null when the picture is not such a picture.
+  List<int>? _groupRows(StudioImage im, int zone, int h) {
+    final m = map;
+    if (zone < 3 || m == null) return null;
+    // Row of LED i in a whole-sign picture = its number among found LEDs.
+    final rank = List<int>.filled(m.length, -1);
+    var found = 0;
+    for (var i = 0; i < m.length; i++) {
+      if (m.leds[i] != null) rank[i] = found++;
+    }
+    if (found < 2 || im.height != found) return null;
+    final ledsInGroup = {for (final i in groups[zone - 3].leds) i};
+    final rows = [
+      for (var i = 0; i < m.length; i++)
+        if (rank[i] >= 0 && ledsInGroup.contains(i)) rank[i],
+    ];
+    return rows.length == h && rows.length < found ? rows : null;
+  }
+
+  static Uint8List _pickRows(Uint8List cols, int w, int h, List<int> rows) {
+    final out = Uint8List(w * rows.length * 3);
+    var k = 0;
+    for (var x = 0; x < w; x++) {
+      final base = x * h * 3;
+      for (final r in rows) {
+        final o = base + r * 3;
+        out[k++] = cols[o];
+        out[k++] = cols[o + 1];
+        out[k++] = cols[o + 2];
+      }
+    }
+    return out;
+  }
+
   /// The /pfstudio.bin file for the board. [zoneLeds] = LEDs on the map
   /// for the whole sign, the logo and the text (pictures get one row per
   /// LED, up to [maxRows]; a tall picture keeps fewer columns so it stays
@@ -813,6 +869,11 @@ class StudioProject {
         if (mode == 0) {
           h = math.max(1, math.min(maxRows, zoneCount(zone)));
           w = math.max(1, math.min(math.min(maxColumns, im.width), pictureBytes ~/ (h * 3)));
+          final rows = _groupRows(im, zone, h);
+          if (rows != null) {
+            pics.add((() => _pickRows(im.columns(w, im.height), w, im.height, rows), mode, w, h));
+            return pics.length - 1;
+          }
         } else {
           // Kept in the ESP32's RAM: at most 32 rows and 128 columns.
           h = math.max(1, math.min(32, im.height));

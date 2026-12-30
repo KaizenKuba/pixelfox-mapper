@@ -192,7 +192,7 @@ const _grey = 0xFF606060, _deepRed = 0xFF600000, _navy = 0xFF000840;
 const _rainbow = [_red, _orange, _yellow, _green, _cyan, _blue, _violet];
 const _chile = [_red, _white, _blue];
 
-/// The built-in designs: 24 colours, 83 effects and 16 occasions.
+/// The built-in designs: 25 colours, 83 effects and 16 occasions.
 final List<DesignPreset> designPresets = [
   // ---------------------------------------------------------- Colores
   _p('c-rojo', 'Rojo', 'Red', 'colores', [_red]),
@@ -210,6 +210,8 @@ final List<DesignPreset> designPresets = [
   _p('c-rosado', 'Rosado', 'Pink', 'colores', [_pink]),
   _p('c-blanco-calido', 'Blanco cálido', 'Warm white', 'colores', [_warm]),
   _p('c-blanco', 'Blanco', 'White', 'colores', [_white]),
+  // Black = LEDs off: covers the tracks below for that time (Mamfred 30.12).
+  _p('c-negro', 'Negro', 'Black', 'colores', [_black]),
   _p('c-rojo-azul', 'Rojo | azul', 'Red | blue', 'colores', [_red, _blue], hard: true, dir: _x),
   _p('c-rojo-azul-45', 'Rojo y azul 45°', 'Red and blue 45°', 'colores', [_red, _blue],
       wave: DesignWave.solid, mode: DesignColorMode.location, hard: true, size: 64, dir: _x, ang: 160),
