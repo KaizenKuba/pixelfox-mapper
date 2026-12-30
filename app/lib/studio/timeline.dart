@@ -101,6 +101,42 @@ class _TimelineState extends State<Timeline> {
     super.dispose();
   }
 
+  /// A newly selected block that sits outside the visible part (for example
+  /// one just added at the end of a long track) is scrolled into view, so
+  /// adding an effect never looks like nothing happened (Mamfred 30.12).
+  @override
+  void didUpdateWidget(Timeline old) {
+    super.didUpdateWidget(old);
+    final id = widget.selectedId;
+    if (id == null || id == old.selectedId) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _reveal(id));
+  }
+
+  void _reveal(String id) {
+    if (!mounted || !_scroll.hasClients) return;
+    StudioClip? clip;
+    for (final c in p.clips) {
+      if (c.id == id) clip = c;
+    }
+    if (clip == null) return;
+    final pos = _scroll.position;
+    final left = clip.startMs / 1000 * pps, right = clip.endMs / 1000 * pps;
+    final viewL = pos.pixels, viewR = pos.pixels + pos.viewportDimension;
+    if (left >= viewL && right <= viewR) return;
+    final target = (right - pos.viewportDimension + 40).clamp(
+      0.0,
+      pos.maxScrollExtent,
+    );
+    final to = left < viewL || right - left > pos.viewportDimension
+        ? math.max(0.0, left - 40)
+        : target;
+    _scroll.animateTo(
+      to.clamp(0.0, pos.maxScrollExtent),
+      duration: const Duration(milliseconds: 250),
+      curve: Curves.easeOut,
+    );
+  }
+
   int _msAt(double x) => (x / pps * 1000).round();
 
   /// Snap to other clip edges, the playhead and 0 (within 8 px), else to 0.1 s.
@@ -108,12 +144,16 @@ class _TimelineState extends State<Timeline> {
     final edges = <int>[0, widget.posMs];
     for (final c in p.clips) {
       if (c.id == self.id) continue;
-      edges..add(c.startMs)..add(c.endMs);
+      edges
+        ..add(c.startMs)
+        ..add(c.endMs);
     }
     final tol = (8 / pps * 1000).round();
     int? best;
     for (final e in edges) {
-      if ((e - ms).abs() <= tol && (best == null || (e - ms).abs() < (best - ms).abs())) best = e;
+      if ((e - ms).abs() <= tol &&
+          (best == null || (e - ms).abs() < (best - ms).abs()))
+        best = e;
     }
     final g = math.max(1, widget.snapMs);
     return best ?? (ms / g).round() * g;
@@ -141,10 +181,14 @@ class _TimelineState extends State<Timeline> {
     _dy += d.delta.dy;
     c.startMs = math.max(0, _snap(_origStart + _msAt(_dx), c));
     final end = _snap(c.startMs + _origDur, c);
-    if ((end - (c.startMs + _origDur)).abs() < 300 && end - _origDur >= 0) c.startMs = end - _origDur;
+    if ((end - (c.startMs + _origDur)).abs() < 300 && end - _origDur >= 0)
+      c.startMs = end - _origDur;
     if (c.kind == ClipKind.output) {
       // Relays stay on their track; up / down changes the relay.
-      c.fx = (_origFx + (_dy / Timeline.laneH).round()).clamp(0, Timeline.lanes(p) - 1);
+      c.fx = (_origFx + (_dy / Timeline.laneH).round()).clamp(
+        0,
+        Timeline.lanes(p) - 1,
+      );
     } else {
       final y = Timeline.trackTop(p, _origTrack) + Timeline.rowH / 2 + _dy;
       final t = _trackAt(y);
@@ -176,148 +220,207 @@ class _TimelineState extends State<Timeline> {
     final h = Timeline.trackTop(p, p.tracks.length);
     final cs = Theme.of(context).colorScheme;
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final rowA = cs.surface, rowB = dark ? const Color(0xFF202022) : const Color(0xFFFAFAFB);
+    final rowA = cs.surface,
+        rowB = dark ? const Color(0xFF202022) : const Color(0xFFFAFAFB);
     return SizedBox(
       height: h + 14,
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        // Track headers: name, zone, eye.
-        SizedBox(
-          width: Timeline.headW,
-          child: Column(children: [
-            const SizedBox(height: Timeline.rulerH),
-            for (var t = 0; t < p.tracks.length; t++)
-              Container(
-                height: Timeline.trackH(p, t),
-                padding: const EdgeInsets.only(left: 10),
-                decoration: BoxDecoration(
-                  border: Border(
-                    bottom: BorderSide(color: cs.outlineVariant),
-                    right: BorderSide(color: cs.outlineVariant),
-                  ),
-                  color: cs.surface,
-                ),
-                child: Row(children: [
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Track headers: name, zone, eye.
+          SizedBox(
+            width: Timeline.headW,
+            child: Column(
+              children: [
+                const SizedBox(height: Timeline.rulerH),
+                for (var t = 0; t < p.tracks.length; t++)
                   Container(
-                    width: 4,
-                    height: 28,
+                    height: Timeline.trackH(p, t),
+                    padding: const EdgeInsets.only(left: 10),
                     decoration: BoxDecoration(
-                      color: widget.trackColor?.call(t) ?? cs.outline,
-                      borderRadius: BorderRadius.circular(2),
+                      border: Border(
+                        bottom: BorderSide(color: cs.outlineVariant),
+                        right: BorderSide(color: cs.outlineVariant),
+                      ),
+                      color: cs.surface,
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: InkWell(
-                      onTap: () => widget.onTrackMenu(t),
-                      child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(p.tracks[t].name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontWeight: FontWeight.w600)),
-                            Text(widget.trackInfo?.call(t) ?? zoneLabel(p.tracks[t].zone),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-                          ]),
-                    ),
-                  ),
-                  if (!p.tracks[t].outputs)
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: tr('Mostrar / ocultar', 'Show / hide'),
-                      icon: Icon(p.tracks[t].visible ? Icons.visibility_outlined : Icons.visibility_off_outlined,
-                          size: 18, color: cs.onSurfaceVariant),
-                      onPressed: () {
-                        p.tracks[t].visible = !p.tracks[t].visible;
-                        widget.onCommit();
-                      },
-                    ),
-                ]),
-              ),
-          ]),
-        ),
-        Expanded(
-          child: Scrollbar(
-            controller: _scroll,
-            thumbVisibility: true,
-            child: SingleChildScrollView(
-              controller: _scroll,
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                key: _areaKey,
-                width: width,
-                height: h,
-                child: Stack(clipBehavior: Clip.none, children: [
-                  // Ruler: click or drag to move the playhead.
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    width: width,
-                    height: Timeline.rulerH,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapDown: (d) => widget.onSeek(math.max(0, _msAt(d.localPosition.dx))),
-                      onHorizontalDragUpdate: (d) => widget.onSeek(math.max(0, _msAt(d.localPosition.dx))),
-                      child: CustomPaint(painter: _RulerPainter(pps, cs.onSurfaceVariant, cs.surface, cs.outlineVariant)),
-                    ),
-                  ),
-                  for (var t = 0; t < p.tracks.length; t++)
-                    Positioned(
-                      left: 0,
-                      top: Timeline.trackTop(p, t),
-                      width: width,
-                      height: Timeline.trackH(p, t),
-                      child: DragTarget<PaletteItem>(
-                        onAcceptWithDetails: (d) {
-                          final box = _areaKey.currentContext!.findRenderObject() as RenderBox;
-                          final local = box.globalToLocal(d.offset);
-                          final g = math.max(1, widget.snapMs);
-                          widget.onDrop(d.data, t, math.max(0, (_msAt(local.dx) / g).round() * g));
-                        },
-                        builder: (context, cand, _) => GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTapDown: (d) {
-                            widget.onSelect(null);
-                            widget.onSeek(math.max(0, _msAt(d.localPosition.dx)));
-                          },
-                          child: Container(
-                            decoration: BoxDecoration(
-                              color: cand.isNotEmpty ? fox.withValues(alpha: 0.12) : (t.isEven ? rowA : rowB),
-                              border: Border(bottom: BorderSide(color: cs.outlineVariant)),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 4,
+                          height: 28,
+                          decoration: BoxDecoration(
+                            color: widget.trackColor?.call(t) ?? cs.outline,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: InkWell(
+                            onTap: () => widget.onTrackMenu(t),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.tracks[t].name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                Text(
+                                  widget.trackInfo?.call(t) ??
+                                      zoneLabel(p.tracks[t].zone),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
                             ),
-                            child: p.tracks[t].outputs
-                                ? CustomPaint(painter: _LanePainter(Timeline.lanes(p), cs.outlineVariant, cs.onSurfaceVariant))
-                                : null,
+                          ),
+                        ),
+                        if (!p.tracks[t].outputs)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: tr('Mostrar / ocultar', 'Show / hide'),
+                            icon: Icon(
+                              p.tracks[t].visible
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                              size: 18,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            onPressed: () {
+                              p.tracks[t].visible = !p.tracks[t].visible;
+                              widget.onCommit();
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Scrollbar(
+              controller: _scroll,
+              thumbVisibility: true,
+              child: SingleChildScrollView(
+                controller: _scroll,
+                scrollDirection: Axis.horizontal,
+                child: SizedBox(
+                  key: _areaKey,
+                  width: width,
+                  height: h,
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Ruler: click or drag to move the playhead.
+                      Positioned(
+                        left: 0,
+                        top: 0,
+                        width: width,
+                        height: Timeline.rulerH,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTapDown: (d) => widget.onSeek(
+                            math.max(0, _msAt(d.localPosition.dx)),
+                          ),
+                          onHorizontalDragUpdate: (d) => widget.onSeek(
+                            math.max(0, _msAt(d.localPosition.dx)),
+                          ),
+                          child: CustomPaint(
+                            painter: _RulerPainter(
+                              pps,
+                              cs.onSurfaceVariant,
+                              cs.surface,
+                              cs.outlineVariant,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  for (final c in p.clips)
-                    if (c.track >= 0 && c.track < p.tracks.length) _clip(c),
-                  // Playhead.
-                  Positioned(
-                    left: widget.posMs / 1000 * pps - 1,
-                    top: 0,
-                    width: 2,
-                    height: h,
-                    child: IgnorePointer(child: Container(color: fox)),
+                      for (var t = 0; t < p.tracks.length; t++)
+                        Positioned(
+                          left: 0,
+                          top: Timeline.trackTop(p, t),
+                          width: width,
+                          height: Timeline.trackH(p, t),
+                          child: DragTarget<PaletteItem>(
+                            onAcceptWithDetails: (d) {
+                              final box =
+                                  _areaKey.currentContext!.findRenderObject()
+                                      as RenderBox;
+                              final local = box.globalToLocal(d.offset);
+                              final g = math.max(1, widget.snapMs);
+                              widget.onDrop(
+                                d.data,
+                                t,
+                                math.max(0, (_msAt(local.dx) / g).round() * g),
+                              );
+                            },
+                            builder: (context, cand, _) => GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTapDown: (d) {
+                                widget.onSelect(null);
+                                widget.onSeek(
+                                  math.max(0, _msAt(d.localPosition.dx)),
+                                );
+                              },
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: cand.isNotEmpty
+                                      ? fox.withValues(alpha: 0.12)
+                                      : (t.isEven ? rowA : rowB),
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: cs.outlineVariant,
+                                    ),
+                                  ),
+                                ),
+                                child: p.tracks[t].outputs
+                                    ? CustomPaint(
+                                        painter: _LanePainter(
+                                          Timeline.lanes(p),
+                                          cs.outlineVariant,
+                                          cs.onSurfaceVariant,
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ),
+                          ),
+                        ),
+                      for (final c in p.clips)
+                        if (c.track >= 0 && c.track < p.tracks.length) _clip(c),
+                      // Playhead.
+                      Positioned(
+                        left: widget.posMs / 1000 * pps - 1,
+                        top: 0,
+                        width: 2,
+                        height: h,
+                        child: IgnorePointer(child: Container(color: fox)),
+                      ),
+                    ],
                   ),
-                ]),
+                ),
               ),
             ),
           ),
-        ),
-      ]),
+        ],
+      ),
     );
   }
 
   Widget _clip(StudioClip c) {
     final sel = c.id == widget.selectedId;
     final hidden = !p.tracks[c.track].visible;
-    final left = c.startMs / 1000 * pps, w = math.max(6.0, c.durMs / 1000 * pps);
+    final left = c.startMs / 1000 * pps,
+        w = math.max(6.0, c.durMs / 1000 * pps);
     ui.Image? thumb;
     if (c.kind == ClipKind.effect) thumb = widget.fxThumbs[c.fx];
     if (c.kind == ClipKind.image) thumb = widget.imageThumbs[c.imageId];
@@ -327,14 +430,17 @@ class _TimelineState extends State<Timeline> {
       ClipKind.image => p.image(c.imageId)?.name ?? '?',
       ClipKind.color => tr('Color', 'Colour'),
       ClipKind.paint => tr('Pintura', 'Painting'),
-      ClipKind.output => w > 70 ? '${tr('Relé', 'Relay')} ${c.fx + 1}' : 'R${c.fx + 1}',
+      ClipKind.output =>
+        w > 70 ? '${tr('Relé', 'Relay')} ${c.fx + 1}' : 'R${c.fx + 1}',
       ClipKind.design => designLabel(c),
     };
     final label = c.sound ? '🎤 $name' : name;
     final colors = clipColors(c);
     final out = p.tracks[c.track].outputs;
     final top = out
-        ? Timeline.trackTop(p, c.track) + 3 + c.fx.clamp(0, Timeline.lanes(p) - 1) * Timeline.laneH
+        ? Timeline.trackTop(p, c.track) +
+              3 +
+              c.fx.clamp(0, Timeline.lanes(p) - 1) * Timeline.laneH
         : Timeline.trackTop(p, c.track) + 5;
     return Positioned(
       left: left,
@@ -343,92 +449,136 @@ class _TimelineState extends State<Timeline> {
       height: out ? Timeline.laneH - 2 : Timeline.rowH - 10,
       child: Opacity(
         opacity: hidden ? 0.35 : 1,
-        child: Stack(children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: () => widget.onSelect(c.id),
-              onPanStart: (_) => _start(c),
-              onPanUpdate: (d) => _move(c, d),
-              onPanEnd: (_) => widget.onCommit(),
-              child: MouseRegion(
-                cursor: SystemMouseCursors.grab,
-                child: Container(
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(out ? 4 : 7),
-                    border: Border.all(color: sel ? fox : Colors.black26, width: sel ? 2 : 0.5),
-                    boxShadow: sel ? [BoxShadow(color: fox.withValues(alpha: 0.35), blurRadius: 6)] : null,
-                    gradient: colors == null ? null : LinearGradient(colors: colors),
-                    color: colors == null ? const Color(0xFF2A2A2C) : null,
-                  ),
-                  child: Stack(fit: StackFit.expand, children: [
-                    if (thumb != null)
-                      CustomPaint(
-                        painter: _StripPainter(
-                          thumb,
-                          // Effect strips show 6 s at normal speed: repeat
-                          // them along the clip. Pictures fill the clip.
-                          c.kind == ClipKind.effect
-                              ? 6 * pps / ((0.1 + c.speed / 128) / (0.1 + 128 / 128))
-                              : c.kind == ClipKind.design
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => widget.onSelect(c.id),
+                onPanStart: (_) => _start(c),
+                onPanUpdate: (d) => _move(c, d),
+                onPanEnd: (_) => widget.onCommit(),
+                child: MouseRegion(
+                  cursor: SystemMouseCursors.grab,
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(out ? 4 : 7),
+                      border: Border.all(
+                        color: sel ? fox : Colors.black26,
+                        width: sel ? 2 : 0.5,
+                      ),
+                      boxShadow: sel
+                          ? [
+                              BoxShadow(
+                                color: fox.withValues(alpha: 0.35),
+                                blurRadius: 6,
+                              ),
+                            ]
+                          : null,
+                      gradient: colors == null
+                          ? null
+                          : LinearGradient(colors: colors),
+                      color: colors == null ? const Color(0xFF2A2A2C) : null,
+                    ),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        if (thumb != null)
+                          CustomPaint(
+                            painter: _StripPainter(
+                              thumb,
+                              // Effect strips show 6 s at normal speed: repeat
+                              // them along the clip. Pictures fill the clip.
+                              c.kind == ClipKind.effect
+                                  ? 6 *
+                                        pps /
+                                        ((0.1 + c.speed / 128) /
+                                            (0.1 + 128 / 128))
+                                  : c.kind == ClipKind.design
                                   ? w
                                   : w / c.repeat,
+                            ),
+                          ),
+                        // Fades as dark ramps.
+                        CustomPaint(
+                          painter: _FadePainter(
+                            c.fadeInMs / 1000 * pps,
+                            c.fadeOutMs / 1000 * pps,
+                          ),
                         ),
-                      ),
-                    // Fades as dark ramps.
-                    CustomPaint(painter: _FadePainter(c.fadeInMs / 1000 * pps, c.fadeOutMs / 1000 * pps)),
-                    Align(
-                      alignment: out ? Alignment.centerLeft : Alignment.topLeft,
-                      child: Container(
-                        margin: EdgeInsets.all(out ? 1 : 3),
-                        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
-                        decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(4)),
-                        child: Text(label,
-                            maxLines: 1,
-                            overflow: TextOverflow.clip,
-                            style: const TextStyle(fontSize: 11, color: Colors.white)),
-                      ),
+                        Align(
+                          alignment: out
+                              ? Alignment.centerLeft
+                              : Alignment.topLeft,
+                          child: Container(
+                            margin: EdgeInsets.all(out ? 1 : 3),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 1,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.clip,
+                              style: const TextStyle(
+                                fontSize: 11,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ]),
+                  ),
                 ),
               ),
             ),
-          ),
-          // Edge handles.
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: 8,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.resizeLeftRight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: (_) => _start(c),
-                onHorizontalDragUpdate: (d) => _left(c, d),
-                onHorizontalDragEnd: (_) => widget.onCommit(),
+            // Edge handles.
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              width: 8,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeLeftRight,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (_) => _start(c),
+                  onHorizontalDragUpdate: (d) => _left(c, d),
+                  onHorizontalDragEnd: (_) => widget.onCommit(),
+                ),
               ),
             ),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            bottom: 0,
-            width: 8,
-            child: MouseRegion(
-              cursor: SystemMouseCursors.resizeLeftRight,
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragStart: (_) => _start(c),
-                onHorizontalDragUpdate: (d) => _right(c, d),
-                onHorizontalDragEnd: (_) => widget.onCommit(),
-                child: sel
-                    ? Center(child: Container(width: 3, height: 18, color: Colors.white70))
-                    : null,
+            Positioned(
+              right: 0,
+              top: 0,
+              bottom: 0,
+              width: 8,
+              child: MouseRegion(
+                cursor: SystemMouseCursors.resizeLeftRight,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onHorizontalDragStart: (_) => _start(c),
+                  onHorizontalDragUpdate: (d) => _right(c, d),
+                  onHorizontalDragEnd: (_) => widget.onCommit(),
+                  child: sel
+                      ? Center(
+                          child: Container(
+                            width: 3,
+                            height: 18,
+                            color: Colors.white70,
+                          ),
+                        )
+                      : null,
+                ),
               ),
             ),
-          ),
-        ]),
+          ],
+        ),
       ),
     );
   }
@@ -442,17 +592,34 @@ class _RulerPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = bg);
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = line);
+    canvas.drawLine(
+      Offset(0, size.height - 0.5),
+      Offset(size.width, size.height - 0.5),
+      Paint()..color = line,
+    );
     final tick = Paint()..color = color.withValues(alpha: 0.5);
     // Label every 1, 2, 5 or 10 s depending on the zoom.
-    final step = pps >= 60 ? 1 : pps >= 30 ? 2 : pps >= 12 ? 5 : 10;
+    final step = pps >= 60
+        ? 1
+        : pps >= 30
+        ? 2
+        : pps >= 12
+        ? 5
+        : 10;
     for (var s = 0; s * pps < size.width; s++) {
       final x = s * pps;
       final major = s % step == 0;
-      canvas.drawLine(Offset(x, size.height - (major ? 10 : 4)), Offset(x, size.height), tick);
+      canvas.drawLine(
+        Offset(x, size.height - (major ? 10 : 4)),
+        Offset(x, size.height),
+        tick,
+      );
       if (major) {
         final tp = TextPainter(
-          text: TextSpan(text: '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}', style: TextStyle(fontSize: 10, color: color)),
+          text: TextSpan(
+            text: '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}',
+            style: TextStyle(fontSize: 10, color: color),
+          ),
           textDirection: TextDirection.ltr,
         )..layout();
         tp.paint(canvas, Offset(x + 3, 2));
@@ -480,7 +647,8 @@ class _LanePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_LanePainter old) => old.lanes != lanes || old.line != line;
+  bool shouldRepaint(_LanePainter old) =>
+      old.lanes != lanes || old.line != line;
 }
 
 class _FadePainter extends CustomPainter {
@@ -492,26 +660,29 @@ class _FadePainter extends CustomPainter {
     final p = Paint()..color = Colors.black.withValues(alpha: 0.55);
     if (inPx > 1) {
       canvas.drawPath(
-          Path()
-            ..moveTo(0, 0)
-            ..lineTo(math.min(inPx, size.width), 0)
-            ..lineTo(0, size.height)
-            ..close(),
-          p);
+        Path()
+          ..moveTo(0, 0)
+          ..lineTo(math.min(inPx, size.width), 0)
+          ..lineTo(0, size.height)
+          ..close(),
+        p,
+      );
     }
     if (outPx > 1) {
       canvas.drawPath(
-          Path()
-            ..moveTo(size.width, 0)
-            ..lineTo(size.width - math.min(outPx, size.width), 0)
-            ..lineTo(size.width, size.height)
-            ..close(),
-          p);
+        Path()
+          ..moveTo(size.width, 0)
+          ..lineTo(size.width - math.min(outPx, size.width), 0)
+          ..lineTo(size.width, size.height)
+          ..close(),
+        p,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(_FadePainter old) => old.inPx != inPx || old.outPx != outPx;
+  bool shouldRepaint(_FadePainter old) =>
+      old.inPx != inPx || old.outPx != outPx;
 }
 
 /// A clip's colour strip, repeated every [tile] pixels.
@@ -522,14 +693,25 @@ class _StripPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final src = Rect.fromLTWH(0, 0, image.width.toDouble(), image.height.toDouble());
+    final src = Rect.fromLTWH(
+      0,
+      0,
+      image.width.toDouble(),
+      image.height.toDouble(),
+    );
     final paint = Paint()..filterQuality = FilterQuality.medium;
     final step = tile.clamp(8.0, 100000.0);
     for (var x = 0.0; x < size.width; x += step) {
-      canvas.drawImageRect(image, src, Rect.fromLTWH(x, 0, step, size.height), paint);
+      canvas.drawImageRect(
+        image,
+        src,
+        Rect.fromLTWH(x, 0, step, size.height),
+        paint,
+      );
     }
   }
 
   @override
-  bool shouldRepaint(_StripPainter old) => old.image != image || old.tile != tile;
+  bool shouldRepaint(_StripPainter old) =>
+      old.image != image || old.tile != tile;
 }
