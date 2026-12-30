@@ -484,9 +484,12 @@ Map<String, String> mergeBoardGroups(StudioProject p, List<StudioGroup> fresh) {
   final unmatched = p.groups.where((g) => g.id.startsWith('scan')).toList();
   final rename = <String, String>{};
   final open = [...fresh];
+  bool sameLeds(StudioGroup o, StudioGroup f) => o.leds.join(',') == f.leds.join(',');
+  // Name and LEDs first: two pieces can share a name ("Cinta 2" twice).
   for (final same in [
+    (StudioGroup o, StudioGroup f) => o.name == f.name && sameLeds(o, f),
     (StudioGroup o, StudioGroup f) => o.name == f.name,
-    (StudioGroup o, StudioGroup f) => o.leds.join(',') == f.leds.join(','),
+    sameLeds,
   ]) {
     for (final f in [...open]) {
       final k = unmatched.indexWhere((o) => same(o, f));
@@ -515,15 +518,19 @@ Map<String, String> mergeBoardGroups(StudioProject p, List<StudioGroup> fresh) {
   p.groups
     ..removeWhere((g) => g.id.startsWith('scan'))
     ..insertAll(0, fresh);
-  if (fresh.length > 1) _addTracksFor(p, fresh);
+  // Only pieces that are new get a track: a track the user deleted on
+  // purpose does not come back on the next save.
+  if (fresh.length > 1) _addTracksFor(p, open);
   return rename;
 }
 
 /// Removes the [lost] tracks (their piece left the board) that hold no
-/// block, moving later blocks up with their tracks.
+/// block, moving later blocks up with their tracks. The last light track
+/// always stays, so blocks always have somewhere to go.
 void _dropEmptyTracks(StudioProject p, Set<StudioTrack> lost) {
   for (var i = p.tracks.length - 1; i >= 0; i--) {
     if (!lost.contains(p.tracks[i]) || p.clips.any((c) => c.track == i)) continue;
+    if (p.tracks.where((t) => !t.outputs).length <= 1) return;
     p.tracks.removeAt(i);
     for (final c in p.clips) {
       if (c.track > i) c.track--;
@@ -531,11 +538,20 @@ void _dropEmptyTracks(StudioProject p, Set<StudioTrack> lost) {
   }
 }
 
-/// One track per board piece that has none yet, named like the piece.
+/// One track per new board piece, named like the piece, on top of the
+/// light tracks (upper tracks are drawn over lower ones, so an effect put
+/// on it shows even where "Todos los LED" plays).
 void _addTracksFor(StudioProject p, List<StudioGroup> pieces) {
-  for (final g in pieces.take(studioMaxGroups)) {
-    if (p.tracks.any((t) => t.group == g.id)) continue;
-    p.tracks.add(StudioTrack(g.name, Zone.all, group: g.id));
+  final room = studioMaxGroups - p.tracks.where((t) => t.group != null).length;
+  final add = [
+    for (final g in pieces.take(math.max(0, room)))
+      if (!p.tracks.any((t) => t.group == g.id)) StudioTrack(g.name, Zone.all, group: g.id),
+  ];
+  if (add.isEmpty) return;
+  final at = p.firstLightTrack;
+  p.tracks.insertAll(at, add);
+  for (final c in p.clips) {
+    if (c.track >= at) c.track += add.length;
   }
 }
 

@@ -532,11 +532,15 @@ class _StudioScreenState extends State<StudioScreen> with SingleTickerProviderSt
         final g = await groupsFromBoard(_wled!);
         if (g.isNotEmpty) {
           final rename = mergeBoardGroups(_p, g);
-          _selGroup = rename[_selGroup] ?? _selGroup;
-          // Old undo steps hold the old pieces' LED numbers: going back to
-          // them would light the wrong LEDs on the new board.
+          // scan ids are positions: a removed piece's id may now name
+          // another piece, so it is dropped, not kept.
+          final sel = _selGroup;
+          _selGroup = sel == null ? null : rename[sel] ?? (sel.startsWith('scan') ? null : sel);
+          // Old undo steps hold the old pieces' LED numbers, and a copied
+          // block its old track number: both could land on the wrong piece.
           _undo.clear();
           _redo.clear();
+          _clipboard = null;
           _state = _stateText();
           _snack(
             tr(

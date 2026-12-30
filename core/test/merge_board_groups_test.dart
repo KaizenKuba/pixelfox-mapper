@@ -96,9 +96,74 @@ void main() {
         StudioGroup('scan0', 'Matriz 1', [0, 1]),
         StudioGroup('scan1', 'Cinta 2', [2, 3]),
       ]);
-      expect(p.tracks.where((t) => t.group == 'scan0').map((t) => t.name), ['Matriz 1']);
+      // Only the new piece: Matriz 1 was already there (its track may have
+      // been deleted on purpose).
+      expect(p.tracks.where((t) => t.group == 'scan0'), isEmpty);
       expect(p.tracks.where((t) => t.group == 'scan1').map((t) => t.name), ['Cinta 2']);
       expect(p.tracks.first.outputs, isTrue);
+    });
+
+    test('new piece tracks go on top of the light tracks and blocks keep their track', () {
+      final p = StudioProject(
+        groups: [StudioGroup('scan0', 'Matriz 1', [0, 1])],
+        tracks: [
+          StudioTrack('Salidas', Zone.all, outputs: true),
+          StudioTrack('Todos los LED', Zone.all),
+          StudioTrack('Matriz 1', Zone.all, group: 'scan0'),
+        ],
+        clips: [clipOn(1), clipOn(2)],
+      );
+      mergeBoardGroups(p, [
+        StudioGroup('scan0', 'Matriz 1', [0, 1]),
+        StudioGroup('scan1', 'Cinta 2', [2, 3]),
+      ]);
+      expect(p.tracks.map((t) => t.name), ['Salidas', 'Cinta 2', 'Todos los LED', 'Matriz 1']);
+      expect(p.clips.map((c) => p.tracks[c.track].name), ['Todos los LED', 'Matriz 1']);
+    });
+
+    test('a piece track the user deleted does not come back on the next save', () {
+      final p = StudioProject(
+        groups: [StudioGroup('scan0', 'Matriz 1', [0, 1]), StudioGroup('scan1', 'Cinta 2', [2, 3])],
+        tracks: [StudioTrack('Todos los LED', Zone.all), StudioTrack('Matriz 1', Zone.all, group: 'scan0')],
+      );
+      mergeBoardGroups(p, [
+        StudioGroup('scan0', 'Matriz 1', [0, 1]),
+        StudioGroup('scan1', 'Cinta 2', [2, 3]),
+      ]);
+      expect(p.tracks.map((t) => t.name), ['Todos los LED', 'Matriz 1']);
+    });
+
+    test('the last light track is never dropped', () {
+      final p = StudioProject(
+        groups: [StudioGroup('scan0', 'A', [0, 1]), StudioGroup('scan1', 'B', [2, 3])],
+        tracks: [
+          StudioTrack('Salidas', Zone.all, outputs: true),
+          StudioTrack('A', Zone.all, group: 'scan0'),
+          StudioTrack('B', Zone.all, group: 'scan1'),
+        ],
+      );
+      mergeBoardGroups(p, [
+        StudioGroup('scan0', 'C', [5, 6]),
+      ]);
+      expect(p.tracks.where((t) => !t.outputs), hasLength(1));
+    });
+
+    test('two pieces with the same name are told apart by their LEDs', () {
+      final p = StudioProject(
+        groups: [StudioGroup('scan0', 'Cinta 2', [0, 1]), StudioGroup('scan1', 'Cinta 2', [2, 3])],
+        tracks: [
+          StudioTrack('Todos', Zone.all),
+          StudioTrack('primera', Zone.all, group: 'scan0'),
+          StudioTrack('segunda', Zone.all, group: 'scan1'),
+        ],
+        clips: [clipOn(1), clipOn(2)],
+      );
+      // The first "Cinta 2" is removed; the second one is now scan0.
+      mergeBoardGroups(p, [
+        StudioGroup('scan0', 'Cinta 2', [2, 3]),
+      ]);
+      expect(p.tracks.firstWhere((t) => t.name == 'segunda').group, 'scan0');
+      expect(p.tracks.firstWhere((t) => t.name == 'primera').group, isNull);
     });
 
     test('a board of one piece adds no track (it is the whole sign)', () {
